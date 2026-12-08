@@ -1,0 +1,114 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:LL.App.ViewModels"
+        xmlns:loc="clr-namespace:LL.App.Localization"
+        x:Class="LL.App.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="{loc:Tr app.title}"
+        Width="1160"
+        Height="760"
+        MinWidth="1040"
+        MinHeight="680"
+        Background="{DynamicResource LlBgBrush}"
+        WindowStartupLocation="CenterScreen">
+
+  <DockPanel>
+    <!-- Top Glassmorphic Navigation Bar -->
+    <Border DockPanel.Dock="Top"
+            Height="64"
+            Background="{DynamicResource LlNavBgBrush}"
+            BorderBrush="{DynamicResource LlBorderBrush}"
+            BorderThickness="0,0,0,1"
+            Padding="24,0">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <!-- Brand Ring Mark + Title -->
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+          <Grid Width="28" Height="28">
+            <Ellipse Stroke="{DynamicResource LlTrackBrush}" StrokeThickness="4.5" />
+            <Arc StartAngle="-90"
+                 SweepAngle="245"
+                 Stretch="None"
+                 Stroke="{DynamicResource LlGradientAccentBrush}"
+                 StrokeThickness="4.5"
+                 StrokeLineCap="Round" />
+          </Grid>
+          <TextBlock Text="{loc:Tr app.brand_short}"
+                     FontFamily="{DynamicResource LlFontDisplay}"
+                     FontWeight="Black"
+                     FontSize="18"
+                     VerticalAlignment="Center" />
+        </StackPanel>
+
+        <!-- Section Navigation Pills -->
+        <StackPanel Grid.Column="1"
+                    Orientation="Horizontal"
+                    Spacing="6"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+          <Button Classes="ll-nav-pill"
+                  Classes.active="{Binding IsPlayActive}"
+                  Command="{Binding NavigateToCommand}"
+                  CommandParameter="{x:Static vm:LauncherSection.Play}"
+                  Content="{loc:Tr nav.play}" />
+          <Button Classes="ll-nav-pill"
+                  Classes.active="{Binding IsGraphicsActive}"
+                  Command="{Binding NavigateToCommand}"
+                  CommandParameter="{x:Static vm:LauncherSection.Graphics}"
+                  Content="{loc:Tr nav.graphics}" />
+          <Button Classes="ll-nav-pill"
+                  Classes.active="{Binding IsControlsActive}"
+                  Command="{Binding NavigateToCommand}"
+                  CommandParameter="{x:Static vm:LauncherSection.Controls}"
+                  Content="{loc:Tr nav.controls}" />
+          <Button Classes="ll-nav-pill"
+                  Classes.active="{Binding IsUpdatesActive}"
+                  Command="{Binding NavigateToCommand}"
+                  CommandParameter="{x:Static vm:LauncherSection.Updates}"
+                  Content="{loc:Tr nav.updates}" />
+          <Button Classes="ll-nav-pill"
+                  Classes.active="{Binding IsDiagnosticsActive}"
+                  Command="{Binding NavigateToCommand}"
+                  CommandParameter="{x:Static vm:LauncherSection.Diagnostics}"
+                  Content="{loc:Tr nav.diagnostics}" />
+          <Button Classes="ll-nav-pill"
+                  Classes.active="{Binding IsSettingsActive}"
+                  Command="{Binding NavigateToCommand}"
+                  CommandParameter="{x:Static vm:LauncherSection.Settings}"
+                  Content="{loc:Tr nav.settings}" />
+        </StackPanel>
+
+        <!-- Active Runtime Badge + Quick Theme Toggle -->
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <Border Classes="ll-card-soft" Padding="12,6" CornerRadius="{DynamicResource LlRadiusPill}">
+            <TextBlock Classes="ll-mono"
+                       Text="{Binding ActiveRuntimeSummary}"
+                       VerticalAlignment="Center" />
+          </Border>
+          <Button Classes="ll-secondary"
+                  Padding="12,7"
+                  Command="{Binding ToggleThemeCommand}"
+                  Content="{loc:Tr header.theme_toggle}" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- Bottom BYOF Legal Notice Strip -->
+    <Border DockPanel.Dock="Bottom"
+            Background="{DynamicResource LlSurfaceSoftBrush}"
+            BorderBrush="{DynamicResource LlBorderBrush}"
+            BorderThickness="0,1,0,0"
+            Padding="24,8">
+      <TextBlock Classes="ll-muted"
+                 FontSize="11"
+                 HorizontalAlignment="Center"
+                 Text="{loc:Tr app.byof_notice}" />
+    </Border>
+
+    <!-- Main Scrollable Content Area -->
+    <ScrollViewer Padding="28,24">
+      <ContentControl MaxWidth="1120"
+                      HorizontalAlignment="Stretch"
+                      Content="{Binding CurrentContent}" />
+    </ScrollViewer>
+  </DockPanel>
+</Window>

@@ -1,0 +1,52 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:LL.App.ViewModels"
+             xmlns:loc="clr-namespace:LL.App.Localization"
+             x:Class="LL.App.Views.ControlsView"
+             x:DataType="vm:ControlsViewModel">
+
+  <Border Classes="ll-card">
+    <StackPanel Spacing="18">
+      <StackPanel Spacing="4">
+        <TextBlock Classes="ll-section-title" Text="{loc:Tr controls.title}" />
+        <TextBlock Classes="ll-muted" Text="{loc:Tr controls.subtitle}" />
+      </StackPanel>
+
+      <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="20" RowSpacing="16">
+        <StackPanel Grid.Row="0" Grid.Column="0" Spacing="6">
+          <TextBlock Classes="ll-subhead" Text="{loc:Tr controls.input_mode_label}" />
+          <ComboBox Classes="ll-combo" ItemsSource="{Binding InputModeOptions}" SelectedItem="{Binding SelectedInputMode}" />
+          <TextBlock Classes="ll-muted" Text="{loc:Tr controls.input_mode_hint}" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="0" Grid.Column="1" Spacing="6">
+          <TextBlock Classes="ll-subhead" Text="{loc:Tr controls.prompts_label}" />
+          <ComboBox Classes="ll-combo" ItemsSource="{Binding PromptStyleOptions}" SelectedItem="{Binding SelectedPromptStyle}" />
+          <TextBlock Classes="ll-muted" Text="{loc:Tr controls.prompts_hint}" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="1" Grid.Column="0" Spacing="6">
+          <TextBlock Classes="ll-subhead" Text="{loc:Tr controls.mouse_sens_label}" />
+          <Slider Minimum="0.2" Maximum="4.0" Value="{Binding MouseSensitivity}" />
+          <TextBlock Classes="ll-mono" Text="{Binding MouseSensitivity, StringFormat={}{0:0.00}x}" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
+          <TextBlock Classes="ll-subhead" Text="{loc:Tr controls.ds_lightbar_label}" />
+          <TextBox Classes="ll-input" Text="{Binding DualSenseLightbar}" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="2" Grid.Column="0" Spacing="8">
+          <CheckBox IsChecked="{Binding MouseInvertY}" Content="{loc:Tr controls.mouse_invert_y}" />
+          <CheckBox IsChecked="{Binding WheelScrollInvert}" Content="{loc:Tr controls.wheel_invert}" />
+          <CheckBox IsChecked="{Binding VehicleAutoCenter}" Content="{loc:Tr controls.vehicle_autocenter}" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="2" Grid.Column="1" Spacing="8">
+          <CheckBox IsChecked="{Binding DualSenseTriggers}" Content="{loc:Tr controls.ds_triggers}" />
+          <CheckBox IsChecked="{Binding DualSenseTriggerRumble}" Content="{loc:Tr controls.ds_rumble}" />
+        </StackPanel>
+      </Grid>
+    </StackPanel>
+  </Border>
+</UserControl>

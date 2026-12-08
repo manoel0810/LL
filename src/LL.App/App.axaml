@@ -1,0 +1,41 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:LL.App.ViewModels"
+             xmlns:views="clr-namespace:LL.App.Views"
+             x:Class="LL.App.App"
+             RequestedThemeVariant="Dark">
+
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://LL.App/Styles/Tokens.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+
+  <Application.Styles>
+    <FluentTheme />
+    <StyleInclude Source="avares://LL.App/Styles/Controls.axaml" />
+  </Application.Styles>
+
+  <Application.DataTemplates>
+    <DataTemplate DataType="vm:PlayViewModel">
+      <views:PlayView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:GraphicsViewModel">
+      <views:GraphicsView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:ControlsViewModel">
+      <views:ControlsView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:UpdatesViewModel">
+      <views:UpdatesView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:DiagnosticsViewModel">
+      <views:DiagnosticsView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:SettingsViewModel">
+      <views:SettingsView />
+    </DataTemplate>
+  </Application.DataTemplates>
+</Application>

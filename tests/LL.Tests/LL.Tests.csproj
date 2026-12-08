@@ -23,5 +23,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\LL.Core\LL.Core.csproj" />
     <ProjectReference Include="..\..\src\LL.Infrastructure\LL.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\LL.App\LL.App.csproj" />
   </ItemGroup>
 </Project>

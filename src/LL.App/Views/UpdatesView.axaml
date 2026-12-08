@@ -1,0 +1,95 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:LL.App.ViewModels"
+             xmlns:loc="clr-namespace:LL.App.Localization"
+             x:Class="LL.App.Views.UpdatesView"
+             x:DataType="vm:UpdatesViewModel">
+
+  <StackPanel Spacing="18">
+    <!-- Larp-AMD Releases & Changelogs -->
+    <Border Classes="ll-card">
+      <StackPanel Spacing="14">
+        <StackPanel Spacing="4">
+          <TextBlock Classes="ll-section-title" Text="{loc:Tr updates.title}" />
+          <TextBlock Classes="ll-muted" Text="{loc:Tr updates.subtitle}" />
+        </StackPanel>
+
+        <TextBlock Classes="ll-subhead" Text="{loc:Tr updates.larp_section_title}" />
+
+        <WrapPanel Orientation="Horizontal">
+          <ComboBox Classes="ll-combo"
+                    Margin="0,0,10,8"
+                    MinWidth="260"
+                    ItemsSource="{Binding AvailableReleases}"
+                    SelectedItem="{Binding SelectedRelease}"
+                    DisplayMemberBinding="{Binding TagName}" />
+          <Button Classes="ll-secondary"
+                  Margin="0,0,10,8"
+                  IsEnabled="{Binding !IsBusy}"
+                  Command="{Binding CheckForUpdatesCommand}"
+                  Content="{loc:Tr updates.check_button}" />
+          <Button Classes="ll-primary"
+                  Margin="0,0,0,8"
+                  IsEnabled="{Binding !IsBusy}"
+                  Command="{Binding InstallSelectedReleaseCommand}"
+                  Content="{loc:Tr updates.install_selected}" />
+        </WrapPanel>
+
+        <ProgressBar Classes="ll-progress"
+                     Minimum="0"
+                     Maximum="100"
+                     Value="{Binding DownloadProgress}"
+                     IsVisible="{Binding IsBusy}" />
+
+        <Border Classes="ll-banner-warn" IsVisible="{Binding RequiresShaderRecompile}">
+          <TextBlock Foreground="{DynamicResource LlWarningFgBrush}"
+                     Text="{Binding ShaderRecompileBannerText}"
+                     TextWrapping="Wrap" />
+        </Border>
+
+        <Border Classes="ll-banner-info" IsVisible="{Binding SuggestsWaveLanesReset}">
+          <TextBlock Foreground="{DynamicResource LlInfoFgBrush}"
+                     Text="{loc:Tr updates.wave_lanes_reset_hint}"
+                     TextWrapping="Wrap" />
+        </Border>
+
+        <Border Classes="ll-card-soft" MaxHeight="240">
+          <ScrollViewer>
+            <TextBlock Classes="ll-mono" Text="{Binding ChangelogMarkdown}" TextWrapping="Wrap" />
+          </ScrollViewer>
+        </Border>
+
+        <!-- Installed Versions / 1-Click Rollback -->
+        <StackPanel Spacing="6">
+          <TextBlock Classes="ll-subhead" Text="{loc:Tr updates.installed_tags_label}" />
+          <WrapPanel Orientation="Horizontal">
+            <ComboBox Classes="ll-combo"
+                      Margin="0,0,10,8"
+                      MinWidth="240"
+                      ItemsSource="{Binding InstalledTags}"
+                      SelectedItem="{Binding SelectedInstalledTag}" />
+            <Button Classes="ll-secondary"
+                    Margin="0,0,0,8"
+                    Command="{Binding ActivateSelectedInstalledTagCommand}"
+                    Content="{loc:Tr updates.activate_rollback}" />
+          </WrapPanel>
+        </StackPanel>
+
+        <TextBlock Classes="ll-muted" Text="{Binding StatusMessage}" />
+      </StackPanel>
+    </Border>
+
+    <!-- LL Self-Updater -->
+    <Border Classes="ll-card">
+      <StackPanel Spacing="12">
+        <TextBlock Classes="ll-section-title" Text="{loc:Tr updates.self_section_title}" />
+        <TextBlock Classes="ll-muted" Text="{Binding SelfUpdateMessage}" />
+        <Button Classes="ll-secondary"
+                HorizontalAlignment="Left"
+                IsVisible="{Binding AvailableSelfUpdate, Converter={x:Static ObjectConverters.IsNotNull}}"
+                Command="{Binding StageSelfUpdateCommand}"
+                Content="{loc:Tr updates.self_stage_button}" />
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

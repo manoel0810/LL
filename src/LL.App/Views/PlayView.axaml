@@ -1,0 +1,114 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:LL.App.ViewModels"
+             xmlns:loc="clr-namespace:LL.App.Localization"
+             x:Class="LL.App.Views.PlayView"
+             x:DataType="vm:PlayViewModel">
+
+  <StackPanel Spacing="18">
+    <!-- Hero Launch Card -->
+    <Border Classes="ll-card">
+      <StackPanel Spacing="16">
+        <StackPanel Spacing="6">
+          <TextBlock Classes="ll-hero-title" Text="{loc:Tr play.hero_title}" />
+          <TextBlock Classes="ll-muted" Text="{loc:Tr play.hero_subtitle}" />
+        </StackPanel>
+
+        <Border Classes="ll-banner-info"
+                IsVisible="{Binding RecommendedBadgeText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+          <TextBlock Classes="ll-tabular"
+                     FontWeight="SemiBold"
+                     Foreground="{DynamicResource LlInfoFgBrush}"
+                     Text="{Binding RecommendedBadgeText}" />
+        </Border>
+
+        <StackPanel Spacing="6">
+          <TextBlock Classes="ll-subhead" Text="{loc:Tr play.game_exe_label}" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <TextBox Grid.Column="0"
+                     Classes="ll-input"
+                     Text="{Binding GameExecutablePath}"
+                     Watermark="{loc:Tr play.game_exe_watermark}" />
+            <Button Grid.Column="1"
+                    Classes="ll-secondary"
+                    Click="OnBrowseExecutableClick"
+                    Content="{loc:Tr play.browse_button}" />
+          </Grid>
+        </StackPanel>
+
+        <WrapPanel Orientation="Horizontal">
+          <Button Classes="ll-primary"
+                  Margin="0,0,12,8"
+                  IsEnabled="{Binding CanLaunch}"
+                  Command="{Binding LaunchCommand}"
+                  Content="{loc:Tr play.launch_cta}" />
+          <Button Classes="ll-secondary"
+                  Margin="0,0,12,8"
+                  Command="{Binding ApplyRecommendedSettingsCommand}"
+                  Content="{loc:Tr play.apply_recommended}" />
+          <Button Classes="ll-secondary"
+                  Margin="0,0,0,8"
+                  Command="{Binding RefreshHardwareCommand}"
+                  Content="{loc:Tr play.hardware_refresh}" />
+        </WrapPanel>
+
+        <TextBlock Classes="ll-muted" Text="{Binding StatusMessage}" />
+      </StackPanel>
+    </Border>
+
+    <!-- Hardware Telemetry + Preflight Strip -->
+    <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
+      <Border Grid.Column="0" Classes="ll-card">
+        <StackPanel Spacing="12">
+          <TextBlock Classes="ll-section-title" Text="{loc:Tr play.hardware_card_title}" />
+
+          <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="16" RowSpacing="8">
+            <TextBlock Grid.Row="0" Grid.Column="0" Classes="ll-muted" Text="{loc:Tr play.hardware_cpu}" />
+            <TextBlock Grid.Row="0" Grid.Column="1" Classes="ll-mono" Text="{Binding CpuSummary}" TextWrapping="Wrap" />
+
+            <TextBlock Grid.Row="1" Grid.Column="0" Classes="ll-muted" Text="{loc:Tr play.hardware_gpu}" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Classes="ll-mono" Text="{Binding GpuSummary}" TextWrapping="Wrap" />
+
+            <TextBlock Grid.Row="2" Grid.Column="0" Classes="ll-muted" Text="{loc:Tr play.hardware_memory}" />
+            <TextBlock Grid.Row="2" Grid.Column="1" Classes="ll-mono" Text="{Binding MemorySummary}" />
+
+            <TextBlock Grid.Row="3" Grid.Column="0" Classes="ll-muted" Text="{loc:Tr play.hardware_driver}" />
+            <TextBlock Grid.Row="3" Grid.Column="1" Classes="ll-mono" Text="{Binding DriverSummary}" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <Border Grid.Column="1" Classes="ll-card">
+        <StackPanel Spacing="12">
+          <TextBlock Classes="ll-section-title" Text="{loc:Tr play.preflight_title}" />
+
+          <Border Classes="ll-banner-ok" IsVisible="{Binding IsPreflightClean}">
+            <TextBlock Foreground="{DynamicResource LlSuccessFgBrush}"
+                       Text="{loc:Tr play.preflight_ok}"
+                       TextWrapping="Wrap" />
+          </Border>
+
+          <ItemsControl ItemsSource="{Binding PreflightIssues}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="vm:PreflightIssueDisplay">
+                <Border Classes="ll-banner-warn" Margin="0,0,0,8">
+                  <TextBlock Foreground="{DynamicResource LlWarningFgBrush}"
+                             Text="{Binding Message}"
+                             TextWrapping="Wrap" />
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- Live CLI Preview -->
+    <Border Classes="ll-card-soft">
+      <StackPanel Spacing="6">
+        <TextBlock Classes="ll-subhead" Text="{loc:Tr play.cli_preview_title}" />
+        <TextBlock Classes="ll-mono" Text="{Binding CliPreview}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

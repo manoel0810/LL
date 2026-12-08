@@ -67,12 +67,12 @@
 - [x] Implement `SelfUpdateService` (platform asset matching + SHA-256 verification + atomic staging)
 - [x] Implement `LarpProcessRunner`, `LogBundler` (username/path redaction), `FileConfigSerializer`, `PlatformShell`, and `JsonLocaleLoader`
 
-### Phase 3 — Avalonia UI & Design System (`LL.App`) *(Next)*
-- [ ] Implement `Tokens.axaml` (Dark/Light `ThemeDictionaries`), bundled `Inter Tight` / `Inter` / `JetBrains Mono` fonts, and shared control styles
-- [ ] Implement reactive `{loc:Tr ...}` / `Loc` localization binding over the bundled `locales/pt-BR.json` baseline (and any additional community `locales/<bcp47>.json` catalogs)
-- [ ] Build Navigation Shell + **Play**, **Graphics**, **Controls**, **Updates & Changelogs**, **Diagnostics**, and **Settings** views
-- [ ] Wire `CommunityToolkit.Mvvm` ViewModels with reactive preflight checks and live process telemetry
+### Phase 3 — Avalonia UI & Design System (`LL.App`) *(Completed)*
+- [x] Implement `Tokens.axaml` (Dark/Light `ThemeDictionaries`), bundled `Inter` font + fallback stack, and shared control styles
+- [x] Implement reactive `{loc:Tr ...}` / `Loc` localization binding over the bundled `locales/pt-BR.json` baseline (and any additional community `locales/<bcp47>.json` catalogs)
+- [x] Build Navigation Shell + **Play**, **Graphics**, **Controls**, **Updates & Changelogs**, **Diagnostics**, and **Settings** views
+- [x] Wire `CommunityToolkit.Mvvm` ViewModels with reactive preflight checks and live command preview
 
-### Phase 4 — Cross-Platform CI/CD & Packaging
+### Phase 4 — Cross-Platform CI/CD & Packaging *(Next)*
 - [x] Add automated PR build & governance workflow across `windows-latest`, `macos-latest`, and `ubuntu-latest` (`.github/workflows/ci.yml`, [`docs/CI_CD.md`](CI_CD.md))
 - [ ] Add tagged release workflow (`release.yml`) publishing self-contained builds (`win-x64`, `osx-arm64`, `linux-x64`) with `.sha256` manifests for LL self-updates

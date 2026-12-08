@@ -1,0 +1,78 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:LL.App.ViewModels"
+             xmlns:loc="clr-namespace:LL.App.Localization"
+             x:Class="LL.App.Views.DiagnosticsView"
+             x:DataType="vm:DiagnosticsViewModel">
+
+  <StackPanel Spacing="18">
+    <!-- Security Warning Banner -->
+    <Border Classes="ll-banner-error">
+      <TextBlock Foreground="{DynamicResource LlErrorFgBrush}"
+                 FontWeight="SemiBold"
+                 Text="{loc:Tr diagnostics.security_warning}"
+                 TextWrapping="Wrap" />
+    </Border>
+
+    <!-- Last Exit Advice -->
+    <Border Classes="ll-banner-warn" IsVisible="{Binding HasLastAdvice}">
+      <StackPanel Spacing="4">
+        <TextBlock Classes="ll-subhead"
+                   Foreground="{DynamicResource LlWarningFgBrush}"
+                   Text="{loc:Tr diagnostics.last_advice_title}" />
+        <TextBlock Foreground="{DynamicResource LlWarningFgBrush}"
+                   Text="{Binding LastAdviceText}"
+                   TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
+    <!-- Expert Settings & Sanitized Log Bundler -->
+    <Border Classes="ll-card">
+      <StackPanel Spacing="16">
+        <StackPanel Spacing="4">
+          <TextBlock Classes="ll-section-title" Text="{loc:Tr diagnostics.title}" />
+          <TextBlock Classes="ll-muted" Text="{loc:Tr diagnostics.subtitle}" />
+        </StackPanel>
+
+        <TextBlock Classes="ll-subhead" Text="{loc:Tr diagnostics.expert_title}" />
+
+        <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="20" RowSpacing="14">
+          <StackPanel Grid.Row="0" Grid.Column="0" Spacing="6">
+            <TextBlock Classes="ll-muted" Text="{loc:Tr diagnostics.wave_width_label}" />
+            <ComboBox Classes="ll-combo" ItemsSource="{Binding WaveWidthOptions}" SelectedItem="{Binding SelectedWaveWidth}" />
+          </StackPanel>
+
+          <StackPanel Grid.Row="0" Grid.Column="1" Spacing="6">
+            <TextBlock Classes="ll-muted" Text="{loc:Tr diagnostics.compile_threads_label}" />
+            <ComboBox Classes="ll-combo" ItemsSource="{Binding CompileThreadOptions}" SelectedItem="{Binding SelectedCompileThreads}" />
+          </StackPanel>
+
+          <StackPanel Grid.Row="1" Grid.Column="0" Spacing="6">
+            <TextBlock Classes="ll-muted" Text="{loc:Tr diagnostics.amd_leave_out_label}" />
+            <TextBox Classes="ll-input" Text="{Binding AmdLeaveOut}" />
+          </StackPanel>
+
+          <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
+            <TextBlock Classes="ll-muted" Text="{loc:Tr diagnostics.leave_out_label}" />
+            <TextBox Classes="ll-input" Text="{Binding LeaveOutHashesText}" />
+          </StackPanel>
+        </Grid>
+
+        <CheckBox IsChecked="{Binding NoMods}" Content="{loc:Tr diagnostics.no_mods_label}" />
+
+        <WrapPanel Orientation="Horizontal">
+          <Button Classes="ll-primary"
+                  Margin="0,0,12,8"
+                  Command="{Binding ExportSanitizedLogsCommand}"
+                  Content="{loc:Tr diagnostics.export_logs_button}" />
+          <Button Classes="ll-secondary"
+                  Margin="0,0,0,8"
+                  Command="{Binding ResetDefaultsCommand}"
+                  Content="{loc:Tr diagnostics.reset_defaults}" />
+        </WrapPanel>
+
+        <TextBlock Classes="ll-mono" Text="{Binding StatusMessage}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

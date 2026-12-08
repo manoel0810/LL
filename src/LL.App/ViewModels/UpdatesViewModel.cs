@@ -1,0 +1,284 @@
+using System.Collections.ObjectModel;
+using System.Reflection;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using LL.App.Services;
+using LL.Core.Abstractions;
+using LL.Core.Common;
+using LL.Core.Localization;
+using LL.Core.Updates;
+
+namespace LL.App.ViewModels;
+
+/// <summary>
+/// ViewModel managing both <c>iceboerg00/larp-amd</c> runtime releases (with rollback) and LL launcher self-updates.
+/// </summary>
+public sealed partial class UpdatesViewModel : ViewModelBase
+{
+    private readonly ILarpUpdateService _larpUpdater;
+    private readonly ILarpRuntimeManager _runtimeManager;
+    private readonly ISelfUpdateService _selfUpdater;
+    private readonly ILocalizationService _localization;
+    private readonly LauncherStateStore _state;
+
+    public UpdatesViewModel(
+        ILarpUpdateService larpUpdater,
+        ILarpRuntimeManager runtimeManager,
+        ISelfUpdateService selfUpdater,
+        ILocalizationService localization,
+        LauncherStateStore state)
+    {
+        ArgumentNullException.ThrowIfNull(larpUpdater);
+        ArgumentNullException.ThrowIfNull(runtimeManager);
+        ArgumentNullException.ThrowIfNull(selfUpdater);
+        ArgumentNullException.ThrowIfNull(localization);
+        ArgumentNullException.ThrowIfNull(state);
+
+        _larpUpdater = larpUpdater;
+        _runtimeManager = runtimeManager;
+        _selfUpdater = selfUpdater;
+        _localization = localization;
+        _state = state;
+
+        _statusMessage = _localization.Translate("updates.status_ready");
+        _selfUpdateMessage = _localization.Translate(
+            "updates.self_up_to_date",
+            new Dictionary<string, string> { ["version"] = CurrentAppVersion.ToString(3) });
+
+        _localization.CurrentLocaleChanged += (_, _) => RefreshLocalizedFields();
+    }
+
+    public ObservableCollection<LarpReleaseInfo> AvailableReleases { get; } = [];
+
+    public ObservableCollection<string> InstalledTags { get; } = [];
+
+    [ObservableProperty]
+    private LarpReleaseInfo? _selectedRelease;
+
+    [ObservableProperty]
+    private string? _selectedInstalledTag;
+
+    [ObservableProperty]
+    private string _changelogMarkdown = string.Empty;
+
+    [ObservableProperty]
+    private bool _requiresShaderRecompile;
+
+    [ObservableProperty]
+    private bool _suggestsWaveLanesReset;
+
+    [ObservableProperty]
+    private string _shaderRecompileBannerText = string.Empty;
+
+    [ObservableProperty]
+    private double _downloadProgress;
+
+    [ObservableProperty]
+    private bool _isBusy;
+
+    [ObservableProperty]
+    private string _statusMessage;
+
+    [ObservableProperty]
+    private LarpReleaseInfo? _availableSelfUpdate;
+
+    [ObservableProperty]
+    private string _selfUpdateMessage;
+
+    public static Version CurrentAppVersion =>
+        Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 1, 0);
+
+    partial void OnSelectedReleaseChanged(LarpReleaseInfo? value)
+    {
+        if (value is null)
+        {
+            ChangelogMarkdown = string.Empty;
+            RequiresShaderRecompile = false;
+            SuggestsWaveLanesReset = false;
+            ShaderRecompileBannerText = string.Empty;
+            return;
+        }
+
+        ChangelogMarkdown = value.BodyMarkdown;
+        ChangelogAnalysis analysis = ChangelogParser.Analyze(value.BodyMarkdown);
+        RequiresShaderRecompile = analysis.RequiresShaderRecompile;
+        SuggestsWaveLanesReset = analysis.SuggestsWaveLanesReset;
+        ShaderRecompileBannerText = analysis.RequiresShaderRecompile
+            ? _localization.Translate(
+                "updates.shader_recompile_warning",
+                new Dictionary<string, string> { ["version"] = value.TagName })
+            : string.Empty;
+    }
+
+    [RelayCommand]
+    public async Task RefreshLocalStateAsync(CancellationToken cancellationToken = default)
+    {
+        Result<IReadOnlyList<string>> installed = await _runtimeManager.GetInstalledTagsAsync(cancellationToken).ConfigureAwait(false);
+        if (installed.IsSuccess)
+        {
+            InstalledTags.Clear();
+            foreach (string tag in installed.Value)
+            {
+                InstalledTags.Add(tag);
+            }
+        }
+
+        Result<string?> active = await _runtimeManager.GetActiveTagAsync(cancellationToken).ConfigureAwait(false);
+        if (active.IsSuccess)
+        {
+            _state.UpdateActiveRuntimeTag(active.Value);
+            SelectedInstalledTag = active.Value;
+        }
+    }
+
+    [RelayCommand]
+    public async Task CheckForUpdatesAsync(CancellationToken cancellationToken = default)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        StatusMessage = _localization.Translate("updates.status_fetching");
+        try
+        {
+            Result<IReadOnlyList<LarpReleaseInfo>> larpRes = await _larpUpdater.FetchReleasesAsync(cancellationToken).ConfigureAwait(false);
+            if (larpRes.IsSuccess)
+            {
+                AvailableReleases.Clear();
+                foreach (LarpReleaseInfo rel in larpRes.Value)
+                {
+                    AvailableReleases.Add(rel);
+                }
+
+                SelectedRelease = AvailableReleases.FirstOrDefault();
+                StatusMessage = _localization.Translate("updates.status_ready");
+            }
+            else
+            {
+                StatusMessage = larpRes.Error?.Message ?? string.Empty;
+            }
+
+            Result<LarpReleaseInfo?> selfRes = await _selfUpdater.CheckForUpdateAsync(CurrentAppVersion, cancellationToken).ConfigureAwait(false);
+            if (selfRes.IsSuccess)
+            {
+                AvailableSelfUpdate = selfRes.Value;
+                SelfUpdateMessage = selfRes.Value is not null
+                    ? _localization.Translate(
+                        "updates.self_available",
+                        new Dictionary<string, string>
+                        {
+                            ["tag"] = selfRes.Value.TagName,
+                            ["title"] = selfRes.Value.Title
+                        })
+                    : _localization.Translate(
+                        "updates.self_up_to_date",
+                        new Dictionary<string, string> { ["version"] = CurrentAppVersion.ToString(3) });
+            }
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    public async Task InstallSelectedReleaseAsync(CancellationToken cancellationToken = default)
+    {
+        if (IsBusy || SelectedRelease is null)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        DownloadProgress = 0;
+        StatusMessage = _localization.Translate("updates.status_installing");
+
+        try
+        {
+            Progress<double> progress = new(p => DownloadProgress = p * 100.0);
+            Result<string> result = await _larpUpdater.InstallReleaseAsync(SelectedRelease, progress, cancellationToken).ConfigureAwait(false);
+
+            if (result.IsSuccess)
+            {
+                await RefreshLocalStateAsync(cancellationToken).ConfigureAwait(false);
+                StatusMessage = _localization.Translate(
+                    "updates.status_installed",
+                    new Dictionary<string, string> { ["tag"] = SelectedRelease.TagName });
+            }
+            else
+            {
+                StatusMessage = result.Error?.Message ?? string.Empty;
+            }
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    public async Task ActivateSelectedInstalledTagAsync(CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(SelectedInstalledTag))
+        {
+            return;
+        }
+
+        Result result = await _runtimeManager.ActivateTagAsync(SelectedInstalledTag, cancellationToken).ConfigureAwait(false);
+        if (result.IsSuccess)
+        {
+            _state.UpdateActiveRuntimeTag(SelectedInstalledTag);
+            StatusMessage = _localization.Translate(
+                "updates.status_rollback_ok",
+                new Dictionary<string, string> { ["tag"] = SelectedInstalledTag });
+        }
+        else
+        {
+            StatusMessage = result.Error?.Message ?? string.Empty;
+        }
+    }
+
+    [RelayCommand]
+    public async Task StageSelfUpdateAsync(CancellationToken cancellationToken = default)
+    {
+        if (IsBusy || AvailableSelfUpdate is null)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        DownloadProgress = 0;
+        try
+        {
+            Progress<double> progress = new(p => DownloadProgress = p * 100.0);
+            Result result = await _selfUpdater.ApplyUpdateAsync(AvailableSelfUpdate, progress, cancellationToken).ConfigureAwait(false);
+            SelfUpdateMessage = result.IsSuccess
+                ? _localization.Translate(
+                    "updates.self_staged",
+                    new Dictionary<string, string> { ["tag"] = AvailableSelfUpdate.TagName })
+                : result.Error?.Message ?? string.Empty;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private void RefreshLocalizedFields()
+    {
+        OnSelectedReleaseChanged(SelectedRelease);
+        SelfUpdateMessage = AvailableSelfUpdate is not null
+            ? _localization.Translate(
+                "updates.self_available",
+                new Dictionary<string, string>
+                {
+                    ["tag"] = AvailableSelfUpdate.TagName,
+                    ["title"] = AvailableSelfUpdate.Title
+                })
+            : _localization.Translate(
+                "updates.self_up_to_date",
+                new Dictionary<string, string> { ["version"] = CurrentAppVersion.ToString(3) });
+    }
+}

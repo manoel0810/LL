@@ -1,0 +1,163 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <Style Selector="TextBlock">
+    <Setter Property="FontFamily" Value="{DynamicResource LlFontBody}" />
+    <Setter Property="Foreground" Value="{DynamicResource LlInkBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.ll-hero-title">
+    <Setter Property="FontFamily" Value="{DynamicResource LlFontDisplay}" />
+    <Setter Property="FontSize" Value="28" />
+    <Setter Property="FontWeight" Value="ExtraBold" />
+    <Setter Property="Foreground" Value="{DynamicResource LlInkBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.ll-section-title">
+    <Setter Property="FontFamily" Value="{DynamicResource LlFontDisplay}" />
+    <Setter Property="FontSize" Value="18" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Foreground" Value="{DynamicResource LlInkBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.ll-subhead">
+    <Setter Property="FontFamily" Value="{DynamicResource LlFontDisplay}" />
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource LlInkBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.ll-muted">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="{DynamicResource LlMutedBrush}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+
+  <Style Selector="TextBlock.ll-mono">
+    <Setter Property="FontFamily" Value="{DynamicResource LlFontMono}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontFeatures" Value="tnum" />
+    <Setter Property="Foreground" Value="{DynamicResource LlInkSecondaryBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.ll-tabular">
+    <Setter Property="FontFeatures" Value="tnum" />
+  </Style>
+
+  <Style Selector="Border.ll-card">
+    <Setter Property="Background" Value="{DynamicResource LlSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LlBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusCard}" />
+    <Setter Property="Padding" Value="22" />
+  </Style>
+
+  <Style Selector="Border.ll-card-soft">
+    <Setter Property="Background" Value="{DynamicResource LlSurfaceSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LlBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusControl}" />
+    <Setter Property="Padding" Value="16" />
+  </Style>
+
+  <Style Selector="Border.ll-banner-info">
+    <Setter Property="Background" Value="{DynamicResource LlInfoBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LlInfoBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusControl}" />
+    <Setter Property="Padding" Value="14,12" />
+  </Style>
+
+  <Style Selector="Border.ll-banner-warn">
+    <Setter Property="Background" Value="{DynamicResource LlWarningBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LlWarningBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusControl}" />
+    <Setter Property="Padding" Value="14,12" />
+  </Style>
+
+  <Style Selector="Border.ll-banner-error">
+    <Setter Property="Background" Value="{DynamicResource LlErrorBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LlErrorBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusControl}" />
+    <Setter Property="Padding" Value="14,12" />
+  </Style>
+
+  <Style Selector="Border.ll-banner-ok">
+    <Setter Property="Background" Value="{DynamicResource LlSuccessBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LlSuccessBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusControl}" />
+    <Setter Property="Padding" Value="14,12" />
+  </Style>
+
+  <Style Selector="Button.ll-primary">
+    <Setter Property="Background" Value="{DynamicResource LlGradientAccentBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource LlOnAccentBrush}" />
+    <Setter Property="FontFamily" Value="{DynamicResource LlFontDisplay}" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="Padding" Value="20,12" />
+    <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusControl}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+
+  <Style Selector="Button.ll-secondary">
+    <Setter Property="Background" Value="{DynamicResource LlSurfaceElevatedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource LlInkBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LlBorderStrongBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Padding" Value="16,10" />
+    <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusControl}" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+
+  <Style Selector="Button.ll-nav-pill">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource LlMutedBrush}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="FontFamily" Value="{DynamicResource LlFontDisplay}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Padding" Value="14,8" />
+    <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusControl}" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+
+  <Style Selector="Button.ll-nav-pill.active">
+    <Setter Property="Background" Value="{DynamicResource LlSurfaceElevatedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource LlInkBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LlAccentVioletBrush}" />
+  </Style>
+
+  <Style Selector="TextBox.ll-input">
+    <Setter Property="Background" Value="{DynamicResource LlSurfaceSoftBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource LlInkBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LlBorderStrongBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusControl}" />
+    <Setter Property="Padding" Value="12,9" />
+  </Style>
+
+  <Style Selector="ComboBox.ll-combo">
+    <Setter Property="Background" Value="{DynamicResource LlSurfaceSoftBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource LlInkBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LlBorderStrongBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusControl}" />
+    <Setter Property="Padding" Value="12,8" />
+    <Setter Property="MinWidth" Value="180" />
+  </Style>
+
+  <Style Selector="ProgressBar.ll-progress">
+    <Setter Property="Height" Value="8" />
+    <Setter Property="CornerRadius" Value="999" />
+    <Setter Property="Background" Value="{DynamicResource LlTrackBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource LlGradientAccentBrush}" />
+  </Style>
+</Styles>

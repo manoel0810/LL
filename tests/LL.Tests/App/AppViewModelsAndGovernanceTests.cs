@@ -1,0 +1,221 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using LL.App;
+using LL.App.Localization;
+using LL.App.Services;
+using LL.App.ViewModels;
+using LL.Core.Abstractions;
+using LL.Core.Common;
+using LL.Core.Configuration;
+using LL.Core.Diagnostics;
+using LL.Core.Hardware;
+using LL.Core.Localization;
+using LL.Core.Presets;
+using LL.Core.Updates;
+using LL.Infrastructure.System;
+using Microsoft.Extensions.DependencyInjection;
+using NSubstitute;
+using Xunit;
+
+namespace LL.Tests.Ui;
+
+public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
+{
+    private readonly string _tempDir = Path.Combine(Path.GetTempPath(), $"ll-app-test-{Guid.NewGuid():N}");
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_tempDir))
+        {
+            Directory.Delete(_tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void BuildServiceProvider_ResolvesFullUiAndDomainGraph()
+    {
+        WorkspacePaths paths = new(_tempDir, _tempDir);
+        using ServiceProvider provider = global::LL.App.App.BuildServiceProvider(paths);
+
+        MainWindowViewModel mainVm = provider.GetRequiredService<MainWindowViewModel>();
+
+        Assert.NotNull(mainVm.Play);
+        Assert.NotNull(mainVm.Graphics);
+        Assert.NotNull(mainVm.Controls);
+        Assert.NotNull(mainVm.Updates);
+        Assert.NotNull(mainVm.Diagnostics);
+        Assert.NotNull(mainVm.Settings);
+        Assert.Equal(LauncherSection.Play, mainVm.ActiveSection);
+        Assert.True(mainVm.IsPlayActive);
+    }
+
+    [Fact]
+    public void LocAndTrExtension_WhenLocaleChanges_RaisesIndexerNotificationAndUpdatesValue()
+    {
+        LocalizationResolver resolver = new();
+        resolver.LoadCatalogs(
+        [
+            new LocaleCatalog(
+                new LocaleDescriptor("pt-BR", "Português (Brasil)", "Portuguese (Brazil)"),
+                new Dictionary<string, string> { ["nav.play"] = "Jogar" }),
+            new LocaleCatalog(
+                new LocaleDescriptor("en-US", "English (US)", "English (US)"),
+                new Dictionary<string, string> { ["nav.play"] = "Play" })
+        ]);
+
+        Loc.SetCurrent(resolver);
+        List<string?> changedProps = [];
+        Loc.Current.PropertyChanged += (_, e) => changedProps.Add(e.PropertyName);
+
+        Assert.Equal("Jogar", Loc.Current["nav.play"]);
+
+        resolver.SetLocale("en-US");
+
+        Assert.Equal("Play", Loc.Current["nav.play"]);
+        Assert.Contains("Item[]", changedProps);
+
+        TrExtension ext = new("nav.play");
+        Assert.Equal("nav.play", ext.Key);
+    }
+
+    [Fact]
+    public async Task PlayAndDiagnosticsViewModels_RecommendedPresetAndFailedExit_TriggerCrashAdvice()
+    {
+        IHardwareDetector hwDetector = Substitute.For<IHardwareDetector>();
+        hwDetector.DetectAsync(Arg.Any<CancellationToken>())
+            .Returns(Result<HardwareProfile>.Success(new HardwareProfile(
+                HostOs.Windows,
+                "Ryzen 7 5800X3D",
+                16,
+                32_768,
+                16_384,
+                "AMD Radeon RX 7800 XT",
+                GpuVendor.Amd,
+                GpuArchitecture.AmdRdna3,
+                16_384,
+                "24.12.1",
+                "0x747E",
+                true)));
+
+        ILarpProcessRunner runner = Substitute.For<ILarpProcessRunner>();
+        runner.RunAsync(Arg.Any<string>(), Arg.Any<LarpInvocationPlan>(), Arg.Any<IProgress<string>?>(), Arg.Any<CancellationToken>())
+            .Returns(Result<int>.Success(-2005270523));
+
+        IConfigSerializer configSerializer = Substitute.For<IConfigSerializer>();
+        configSerializer.LoadAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Result<IniDocument>.Success(IniDocument.Empty()));
+        configSerializer.SaveAsync(Arg.Any<string>(), Arg.Any<IniDocument>(), Arg.Any<CancellationToken>())
+            .Returns(Result.Success());
+
+        WorkspacePaths paths = new(_tempDir, _tempDir);
+        LauncherStateStore state = new(configSerializer, paths);
+        state.UpdateActiveRuntimeTag("amd-4.6");
+
+        LocalizationResolver localization = new();
+        localization.LoadCatalogs([
+            new LocaleCatalog(
+                new LocaleDescriptor("pt-BR", "Português (Brasil)", "Portuguese (Brazil)"),
+                new Dictionary<string, string>
+                {
+                    ["play.status_idle"] = "Idle",
+                    ["play.launching"] = "Launching",
+                    ["play.status_exited_error"] = "Exited {exitCode}",
+                    ["play.recommended_badge"] = "{vramGb} GB ({consoleProfile})",
+                    ["crash.device_removed"] = "Device removed {exitCode}"
+                })
+        ]);
+
+        PlayViewModel playVm = new(hwDetector, new SmartPresetEngine(), runner, new CrashAdvisor(), localization, state);
+        DiagnosticsViewModel diagVm = new(state, Substitute.For<ILogBundler>(), localization, paths);
+
+        await playVm.RefreshHardwareAsync();
+        playVm.GameExecutablePath = @"D:\Game\game.exe";
+        playVm.ApplyRecommendedSettings();
+
+        Assert.True(playVm.CanLaunch);
+        Assert.Equal(ConsoleProfile.SeriesX, state.Profile.Console);
+
+        await playVm.LaunchAsync();
+
+        Assert.True(diagVm.HasLastAdvice);
+        Assert.Equal("Device removed -2005270523", diagVm.LastAdviceText);
+
+        state.UpdateProfile(state.Profile with { NoMods = true, WaveWidth = ShaderWaveWidth.Lanes32 });
+        diagVm.ResetDefaults();
+        Assert.False(state.Profile.NoMods);
+        Assert.Equal(ShaderWaveWidth.Default, state.Profile.WaveWidth);
+    }
+
+    [Fact]
+    public async Task UpdatesViewModel_CheckAndSelectRelease_DetectsShaderRecompileAndWaveReset()
+    {
+        LarpReleaseInfo release = new(
+            "amd-4.6",
+            "4.6",
+            DateTimeOffset.UtcNow,
+            "**Shader recompile: yes**\nIf you had set `wave_lanes = 32`, set it back to `default`.",
+            []);
+
+        ILarpUpdateService larpUpdater = Substitute.For<ILarpUpdateService>();
+        larpUpdater.FetchReleasesAsync(Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<LarpReleaseInfo>>.Success([release]));
+
+        ILarpRuntimeManager runtimeManager = Substitute.For<ILarpRuntimeManager>();
+        runtimeManager.GetInstalledTagsAsync(Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<string>>.Success(["amd-4.6", "amd-4.5"]));
+        runtimeManager.GetActiveTagAsync(Arg.Any<CancellationToken>())
+            .Returns(Result<string?>.Success("amd-4.6"));
+
+        ISelfUpdateService selfUpdater = Substitute.For<ISelfUpdateService>();
+        selfUpdater.CheckForUpdateAsync(Arg.Any<Version>(), Arg.Any<CancellationToken>())
+            .Returns(Result<LarpReleaseInfo?>.Success(null));
+
+        LocalizationResolver localization = new();
+        WorkspacePaths paths = new(_tempDir, _tempDir);
+        LauncherStateStore state = new(Substitute.For<IConfigSerializer>(), paths);
+
+        UpdatesViewModel vm = new(larpUpdater, runtimeManager, selfUpdater, localization, state);
+        await vm.RefreshLocalStateAsync();
+        await vm.CheckForUpdatesAsync();
+
+        Assert.Equal("amd-4.6", state.ActiveRuntimeTag);
+        Assert.True(vm.RequiresShaderRecompile);
+        Assert.True(vm.SuggestsWaveLanesReset);
+        Assert.Equal(2, vm.InstalledTags.Count);
+    }
+
+    [Fact]
+    public void ViewsAndPtBrCatalog_EveryTrKeyExistsAndZeroHardcodedHexColorsExistInViews()
+    {
+        string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string viewsDir = Path.Combine(repoRoot, "src", "LL.App", "Views");
+        string ptBrPath = Path.Combine(repoRoot, "locales", "pt-BR.json");
+
+        using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(ptBrPath));
+        HashSet<string> definedKeys = doc.RootElement.EnumerateObject().Select(static p => p.Name).ToHashSet(StringComparer.Ordinal);
+
+        string[] axamlFiles = Directory.GetFiles(viewsDir, "*.axaml", SearchOption.AllDirectories);
+        Assert.NotEmpty(axamlFiles);
+
+        foreach (string file in axamlFiles)
+        {
+            string content = File.ReadAllText(file);
+
+            // Enforce Design System invariant: zero hardcoded hex colors in Views.
+            Assert.DoesNotMatch(HexColorRegex(), content);
+
+            // Enforce i18n invariant: every {loc:Tr ...} key must exist in baseline pt-BR.json.
+            foreach (Match match in TrKeyRegex().Matches(content))
+            {
+                string key = match.Groups["key"].Value;
+                Assert.True(definedKeys.Contains(key), $"Key '{key}' referenced in '{Path.GetFileName(file)}' is missing from locales/pt-BR.json.");
+            }
+        }
+    }
+
+    [GeneratedRegex(@"#[0-9A-Fa-f]{6,8}\b", RegexOptions.CultureInvariant)]
+    private static partial Regex HexColorRegex();
+
+    [GeneratedRegex(@"\{loc:Tr\s+(?<key>[a-zA-Z0-9_.-]+)\}", RegexOptions.CultureInvariant)]
+    private static partial Regex TrKeyRegex();
+}

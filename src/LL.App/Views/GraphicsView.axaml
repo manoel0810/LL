@@ -1,0 +1,72 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:LL.App.ViewModels"
+             xmlns:loc="clr-namespace:LL.App.Localization"
+             x:Class="LL.App.Views.GraphicsView"
+             x:DataType="vm:GraphicsViewModel">
+
+  <Border Classes="ll-card">
+    <StackPanel Spacing="18">
+      <StackPanel Spacing="4">
+        <TextBlock Classes="ll-section-title" Text="{loc:Tr graphics.title}" />
+        <TextBlock Classes="ll-muted" Text="{loc:Tr graphics.subtitle}" />
+      </StackPanel>
+
+      <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="20" RowSpacing="16">
+        <StackPanel Grid.Row="0" Grid.Column="0" Spacing="6">
+          <TextBlock Classes="ll-subhead" Text="{loc:Tr graphics.console_label}" />
+          <ComboBox Classes="ll-combo" ItemsSource="{Binding ConsoleOptions}" SelectedItem="{Binding SelectedConsole}" />
+          <TextBlock Classes="ll-muted" Text="{loc:Tr graphics.console_hint}" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="0" Grid.Column="1" Spacing="6">
+          <TextBlock Classes="ll-subhead" Text="{loc:Tr graphics.display_mode_label}" />
+          <ComboBox Classes="ll-combo" ItemsSource="{Binding DisplayModeOptions}" SelectedItem="{Binding SelectedDisplayMode}" />
+          <TextBlock Classes="ll-muted" Text="{loc:Tr graphics.display_mode_hint}" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="1" Grid.Column="0" Spacing="6">
+          <TextBlock Classes="ll-subhead" Text="{loc:Tr graphics.upscaler_label}" />
+          <ComboBox Classes="ll-combo" ItemsSource="{Binding UpscalerOptions}" SelectedItem="{Binding SelectedUpscaler}" />
+          <TextBlock Classes="ll-muted" Text="{loc:Tr graphics.upscaler_hint}" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
+          <TextBlock Classes="ll-subhead" Text="{loc:Tr graphics.framegen_label}" />
+          <ComboBox Classes="ll-combo" ItemsSource="{Binding FrameGenerationOptions}" SelectedItem="{Binding SelectedFrameGeneration}" />
+          <TextBlock Classes="ll-muted" Text="{loc:Tr graphics.framegen_hint}" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="2" Grid.Column="0" Spacing="6">
+          <TextBlock Classes="ll-subhead" Text="{loc:Tr graphics.pacing_label}" />
+          <ComboBox Classes="ll-combo" ItemsSource="{Binding FrameGenPacingOptions}" SelectedItem="{Binding SelectedFrameGenPacing}" />
+          <TextBlock Classes="ll-muted" Text="{loc:Tr graphics.pacing_hint}" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="2" Grid.Column="1" Spacing="6">
+          <TextBlock Classes="ll-subhead" Text="{loc:Tr graphics.low_latency_label}" />
+          <ComboBox Classes="ll-combo" ItemsSource="{Binding LowLatencyOptions}" SelectedItem="{Binding SelectedLowLatency}" />
+          <TextBlock Classes="ll-muted" Text="{loc:Tr graphics.low_latency_hint}" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="3" Grid.Column="0" Spacing="6">
+          <TextBlock Classes="ll-subhead" Text="{loc:Tr graphics.stream_budget_label}" />
+          <TextBox Classes="ll-input" Text="{Binding StreamBudgetText}" />
+          <TextBlock Classes="ll-muted" Text="{loc:Tr graphics.stream_budget_hint}" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="3" Grid.Column="1" Spacing="10" VerticalAlignment="Center">
+          <CheckBox IsChecked="{Binding HdrEnabled}" Content="{loc:Tr graphics.hdr_label}" />
+          <CheckBox IsChecked="{Binding FgHudless}" Content="{loc:Tr graphics.fg_hudless_label}" />
+        </StackPanel>
+      </Grid>
+
+      <StackPanel Orientation="Horizontal" Spacing="12">
+        <Button Classes="ll-primary"
+                Command="{Binding SaveOptionsCommand}"
+                Content="{loc:Tr graphics.save_button}" />
+        <TextBlock Classes="ll-muted" VerticalAlignment="Center" Text="{Binding StatusMessage}" />
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

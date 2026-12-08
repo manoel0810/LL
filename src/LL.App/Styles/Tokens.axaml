@@ -1,0 +1,112 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <!-- Shared Geometry & Typography Tokens -->
+  <CornerRadius x:Key="LlRadiusCard">22</CornerRadius>
+  <CornerRadius x:Key="LlRadiusControl">14</CornerRadius>
+  <CornerRadius x:Key="LlRadiusChip">8</CornerRadius>
+  <CornerRadius x:Key="LlRadiusPill">999</CornerRadius>
+
+  <FontFamily x:Key="LlFontDisplay">avares://Avalonia.Fonts.Inter/Assets#Inter, Inter Tight, Inter, PingFang SC, Microsoft YaHei, Noto Sans CJK, Segoe UI, sans-serif</FontFamily>
+  <FontFamily x:Key="LlFontBody">avares://Avalonia.Fonts.Inter/Assets#Inter, Inter, PingFang SC, Microsoft YaHei, Noto Sans CJK, Segoe UI, sans-serif</FontFamily>
+  <FontFamily x:Key="LlFontMono">JetBrains Mono, Cascadia Mono, SF Mono, Consolas, monospace</FontFamily>
+
+  <!-- Brand Gradient & Accent Tokens (PortWatch VI Vice/Sunset) -->
+  <Color x:Key="LlAccentVioletColor">#7A5CFF</Color>
+  <Color x:Key="LlAccentPinkColor">#FF2E7E</Color>
+  <Color x:Key="LlAccentOrangeColor">#FF8A3D</Color>
+  <Color x:Key="LlAccentGoldColor">#FFC24D</Color>
+
+  <SolidColorBrush x:Key="LlAccentVioletBrush" Color="{StaticResource LlAccentVioletColor}" />
+  <SolidColorBrush x:Key="LlAccentPinkBrush" Color="{StaticResource LlAccentPinkColor}" />
+  <SolidColorBrush x:Key="LlAccentOrangeBrush" Color="{StaticResource LlAccentOrangeColor}" />
+  <SolidColorBrush x:Key="LlAccentGoldBrush" Color="{StaticResource LlAccentGoldColor}" />
+  <SolidColorBrush x:Key="LlOnAccentBrush" Color="#FFFFFF" />
+
+  <LinearGradientBrush x:Key="LlGradientAccentBrush" StartPoint="0%,50%" EndPoint="100%,50%">
+    <GradientStop Color="#7A5CFF" Offset="0.0" />
+    <GradientStop Color="#FF2E7E" Offset="0.55" />
+    <GradientStop Color="#FF8A3D" Offset="1.0" />
+  </LinearGradientBrush>
+
+  <LinearGradientBrush x:Key="LlGradientSoftBrush" StartPoint="0%,50%" EndPoint="100%,50%">
+    <GradientStop Color="#1F7A5CFF" Offset="0.0" />
+    <GradientStop Color="#1FFF2E7E" Offset="0.55" />
+    <GradientStop Color="#1FFF8A3D" Offset="1.0" />
+  </LinearGradientBrush>
+
+  <!-- Theme-Adaptive Color Tokens (Dark & Light) -->
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Dark">
+      <SolidColorBrush x:Key="LlBgBrush" Color="#0B0C12" />
+      <SolidColorBrush x:Key="LlSurfaceBrush" Color="#12131C" />
+      <SolidColorBrush x:Key="LlSurfaceSoftBrush" Color="#161722" />
+      <SolidColorBrush x:Key="LlSurfaceElevatedBrush" Color="#1D1F2C" />
+      <SolidColorBrush x:Key="LlNavBgBrush" Color="#CC0B0C12" />
+      <SolidColorBrush x:Key="LlBorderBrush" Color="#262838" />
+      <SolidColorBrush x:Key="LlBorderStrongBrush" Color="#34374A" />
+      <SolidColorBrush x:Key="LlTrackBrush" Color="#262838" />
+      <SolidColorBrush x:Key="LlInkBrush" Color="#ECEEF3" />
+      <SolidColorBrush x:Key="LlInkSecondaryBrush" Color="#C9CCD6" />
+      <SolidColorBrush x:Key="LlMutedBrush" Color="#9297A7" />
+      <SolidColorBrush x:Key="LlFaintBrush" Color="#6D7283" />
+
+      <SolidColorBrush x:Key="LlSuccessBgBrush" Color="#0F2A1F" />
+      <SolidColorBrush x:Key="LlSuccessBorderBrush" Color="#1D5A3F" />
+      <SolidColorBrush x:Key="LlSuccessFgBrush" Color="#4FD69A" />
+
+      <SolidColorBrush x:Key="LlWarningBgBrush" Color="#2A1A0C" />
+      <SolidColorBrush x:Key="LlWarningBorderBrush" Color="#5C3B1A" />
+      <SolidColorBrush x:Key="LlWarningFgBrush" Color="#FFA66B" />
+
+      <SolidColorBrush x:Key="LlErrorBgBrush" Color="#2C1214" />
+      <SolidColorBrush x:Key="LlErrorBorderBrush" Color="#5C2428" />
+      <SolidColorBrush x:Key="LlErrorFgBrush" Color="#FF8A8E" />
+
+      <SolidColorBrush x:Key="LlInfoBgBrush" Color="#171530" />
+      <SolidColorBrush x:Key="LlInfoBorderBrush" Color="#3B3363" />
+      <SolidColorBrush x:Key="LlInfoFgBrush" Color="#AD9BFF" />
+
+      <SolidColorBrush x:Key="LlVendorAmdBrush" Color="#FF7B7B" />
+      <SolidColorBrush x:Key="LlVendorNvidiaBrush" Color="#A3D94A" />
+      <SolidColorBrush x:Key="LlVendorIntelBrush" Color="#6CB6FF" />
+      <SolidColorBrush x:Key="LlVendorAppleBrush" Color="#C9CED8" />
+    </ResourceDictionary>
+
+    <ResourceDictionary x:Key="Light">
+      <SolidColorBrush x:Key="LlBgBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="LlSurfaceBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="LlSurfaceSoftBrush" Color="#F6F7FA" />
+      <SolidColorBrush x:Key="LlSurfaceElevatedBrush" Color="#EEF0F5" />
+      <SolidColorBrush x:Key="LlNavBgBrush" Color="#D1FFFFFF" />
+      <SolidColorBrush x:Key="LlBorderBrush" Color="#EBECF1" />
+      <SolidColorBrush x:Key="LlBorderStrongBrush" Color="#DFE1E9" />
+      <SolidColorBrush x:Key="LlTrackBrush" Color="#E3E5EC" />
+      <SolidColorBrush x:Key="LlInkBrush" Color="#0D0E14" />
+      <SolidColorBrush x:Key="LlInkSecondaryBrush" Color="#2B2D38" />
+      <SolidColorBrush x:Key="LlMutedBrush" Color="#6B6F7E" />
+      <SolidColorBrush x:Key="LlFaintBrush" Color="#9A9EAC" />
+
+      <SolidColorBrush x:Key="LlSuccessBgBrush" Color="#E8F8F0" />
+      <SolidColorBrush x:Key="LlSuccessBorderBrush" Color="#B7E7CF" />
+      <SolidColorBrush x:Key="LlSuccessFgBrush" Color="#0D7A4E" />
+
+      <SolidColorBrush x:Key="LlWarningBgBrush" Color="#FFF3E8" />
+      <SolidColorBrush x:Key="LlWarningBorderBrush" Color="#F5CFA8" />
+      <SolidColorBrush x:Key="LlWarningFgBrush" Color="#A14708" />
+
+      <SolidColorBrush x:Key="LlErrorBgBrush" Color="#FFF1F1" />
+      <SolidColorBrush x:Key="LlErrorBorderBrush" Color="#F3C2C4" />
+      <SolidColorBrush x:Key="LlErrorFgBrush" Color="#B4262B" />
+
+      <SolidColorBrush x:Key="LlInfoBgBrush" Color="#FAF9FF" />
+      <SolidColorBrush x:Key="LlInfoBorderBrush" Color="#DDD7FF" />
+      <SolidColorBrush x:Key="LlInfoFgBrush" Color="#5136D6" />
+
+      <SolidColorBrush x:Key="LlVendorAmdBrush" Color="#C8102E" />
+      <SolidColorBrush x:Key="LlVendorNvidiaBrush" Color="#4A7A00" />
+      <SolidColorBrush x:Key="LlVendorIntelBrush" Color="#0A5FB4" />
+      <SolidColorBrush x:Key="LlVendorAppleBrush" Color="#4B5160" />
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

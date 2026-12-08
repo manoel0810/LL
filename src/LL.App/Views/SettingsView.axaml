@@ -1,0 +1,67 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:LL.App.ViewModels"
+             xmlns:loc="clr-namespace:LL.App.Localization"
+             x:Class="LL.App.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+
+  <Border Classes="ll-card">
+    <StackPanel Spacing="18">
+      <StackPanel Spacing="4">
+        <TextBlock Classes="ll-section-title" Text="{loc:Tr settings.title}" />
+        <TextBlock Classes="ll-muted" Text="{loc:Tr settings.subtitle}" />
+      </StackPanel>
+
+      <!-- Language Selector (Dynamic External JSON Discovery) -->
+      <StackPanel Spacing="6">
+        <TextBlock Classes="ll-subhead" Text="{loc:Tr settings.language}" />
+        <WrapPanel Orientation="Horizontal">
+          <ComboBox Classes="ll-combo"
+                    Margin="0,0,10,8"
+                    MinWidth="260"
+                    ItemsSource="{Binding LocaleOptions}"
+                    SelectedItem="{Binding SelectedLocale}"
+                    DisplayMemberBinding="{Binding DisplayLabel}" />
+          <Button Classes="ll-secondary"
+                  Margin="0,0,0,8"
+                  Command="{Binding ReloadLocalesCommand}"
+                  Content="{loc:Tr settings.reload_locales}" />
+        </WrapPanel>
+        <TextBlock Classes="ll-muted" Text="{loc:Tr settings.language_hint}" />
+      </StackPanel>
+
+      <!-- Theme Selector -->
+      <StackPanel Spacing="6">
+        <TextBlock Classes="ll-subhead" Text="{loc:Tr settings.theme}" />
+        <ComboBox Classes="ll-combo"
+                  ItemsSource="{Binding ThemeOptions}"
+                  SelectedItem="{Binding SelectedTheme}"
+                  DisplayMemberBinding="{Binding DisplayName}" />
+        <TextBlock Classes="ll-muted" Text="{loc:Tr settings.theme_hint}" />
+      </StackPanel>
+
+      <!-- Compatibility Wrapper (macOS / Linux) -->
+      <StackPanel Spacing="6">
+        <TextBlock Classes="ll-subhead" Text="{loc:Tr settings.wrapper_label}" />
+        <TextBox Classes="ll-input" Text="{Binding CompatibilityWrapperPath}" />
+        <TextBlock Classes="ll-muted" Text="{loc:Tr settings.wrapper_hint}" />
+      </StackPanel>
+
+      <!-- Workspace Directory & Repository Links -->
+      <StackPanel Spacing="6">
+        <TextBlock Classes="ll-subhead" Text="{loc:Tr settings.workspace_label}" />
+        <TextBlock Classes="ll-mono" Text="{Binding WorkspaceDirectory}" TextWrapping="Wrap" />
+        <WrapPanel Orientation="Horizontal">
+          <Button Classes="ll-secondary"
+                  Margin="0,8,10,0"
+                  Command="{Binding OpenWorkspaceCommand}"
+                  Content="{loc:Tr settings.open_workspace}" />
+          <Button Classes="ll-secondary"
+                  Margin="0,8,0,0"
+                  Command="{Binding OpenLarpRepoCommand}"
+                  Content="{loc:Tr settings.open_larp_repo}" />
+        </WrapPanel>
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</UserControl>
