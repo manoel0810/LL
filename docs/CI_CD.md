@@ -50,5 +50,8 @@ In GitHub repository **Settings → Branches → Branch protection rules** for `
 
 On version tags (`v*.*.*`), a dedicated release workflow will:
 1. Run full `build-and-test` across Windows, macOS, and Linux.
-2. Publish self-contained binaries for `win-x64`, `win-arm64`, `osx-arm64`, `osx-x64`, `linux-x64`, and `linux-arm64`.
+2. Publish self-contained binaries for `win-x64`, `win-arm64`, `osx-arm64`, `osx-x64`, `linux-x64`, and `linux-arm64` with native platform icons:
+   - **Windows**: `Assets/ll-icon.ico` embedded directly in `LL.App.exe` via `<ApplicationIcon>`.
+   - **macOS**: Assembled `LL.app` bundle containing `Packaging/macos/Info.plist` and `Assets/ll-icon.icns` in `Contents/Resources/`, plus runtime Dock icon via Avalonia.
+   - **Linux**: Runtime XDG window icon via Avalonia plus `Packaging/linux/ll.desktop`, `install-desktop.sh`, and `Assets/ll-icon-512.png` for desktop launcher integration.
 3. Generate `.sha256` checksum files alongside each archive so LL's **Self-Updater** (`ISelfUpdateService`) can verify integrity before applying updates.

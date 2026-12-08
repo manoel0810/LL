@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=LL — Larp Launcher
+GenericName=Game Compatibility Launcher
+Comment=Launcher and updater for the larp Xbox Series X|S compatibility layer
+Exec=LL.App
+Icon=ll-launcher
+Terminal=false
+Categories=Game;Utility;
+StartupWMClass=LL.App

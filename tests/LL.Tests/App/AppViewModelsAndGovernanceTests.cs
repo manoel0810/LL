@@ -257,6 +257,34 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         }
     }
 
+    [Fact]
+    public void PlatformIconsAndPackagingFiles_ExistWithValidHeaders()
+    {
+        string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string assetsDir = Path.Combine(repoRoot, "src", "LL.App", "Assets");
+        string packagingDir = Path.Combine(repoRoot, "src", "LL.App", "Packaging");
+
+        byte[] icoBytes = File.ReadAllBytes(Path.Combine(assetsDir, "ll-icon.ico"));
+        Assert.True(icoBytes.Length > 22);
+        Assert.Equal([0x00, 0x00, 0x01, 0x00, 0x06, 0x00], icoBytes[..6]);
+
+        byte[] icnsBytes = File.ReadAllBytes(Path.Combine(assetsDir, "ll-icon.icns"));
+        Assert.True(icnsBytes.Length > 16);
+        Assert.Equal("icns"u8.ToArray(), icnsBytes[..4]);
+
+        byte[] pngBytes = File.ReadAllBytes(Path.Combine(assetsDir, "ll-icon.png"));
+        Assert.Equal([0x89, 0x50, 0x4E, 0x47], pngBytes[..4]);
+
+        byte[] png512Bytes = File.ReadAllBytes(Path.Combine(assetsDir, "ll-icon-512.png"));
+        Assert.Equal([0x89, 0x50, 0x4E, 0x47], png512Bytes[..4]);
+
+        string plist = File.ReadAllText(Path.Combine(packagingDir, "macos", "Info.plist"));
+        Assert.Contains("ll-icon.icns", plist, StringComparison.Ordinal);
+
+        string desktop = File.ReadAllText(Path.Combine(packagingDir, "linux", "ll.desktop"));
+        Assert.Contains("Icon=ll-launcher", desktop, StringComparison.Ordinal);
+    }
+
     [GeneratedRegex(@"#[0-9A-Fa-f]{6,8}\b", RegexOptions.CultureInvariant)]
     private static partial Regex HexColorRegex();
 
