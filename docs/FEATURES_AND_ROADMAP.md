@@ -65,6 +65,7 @@
 - [x] Implement cross-platform `HardwareDetector` (Windows CIM/Registry VRAM, macOS `system_profiler`, Linux `lspci`/sysfs/`/proc/meminfo`)
 - [x] Implement `GitHubReleaseClient` + `Sha256Verifier` + `LarpRuntimeManager` (versioned installs + isolated `data/` preservation + 1-click rollback)
 - [x] Implement `SelfUpdateService` (platform asset matching + SHA-256 verification + atomic staging)
+- [x] Apply staged self-updates: "Reiniciar e instalar" hands off to a detached helper that swaps files after LL exits and relaunches it
 - [x] Implement `LarpProcessRunner`, `LogBundler` (username/path redaction), `FileConfigSerializer`, `PlatformShell`, and `JsonLocaleLoader`
 
 ### Phase 3 — Avalonia UI & Design System (`LL.App`) *(Completed)*

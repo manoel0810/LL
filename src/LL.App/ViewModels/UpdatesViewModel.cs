@@ -20,25 +20,29 @@ public sealed partial class UpdatesViewModel : ViewModelBase
     private readonly ISelfUpdateService _selfUpdater;
     private readonly ILocalizationService _localization;
     private readonly LauncherStateStore _state;
+    private readonly IAppShutdown _shutdown;
 
     public UpdatesViewModel(
         ILarpUpdateService larpUpdater,
         ILarpRuntimeManager runtimeManager,
         ISelfUpdateService selfUpdater,
         ILocalizationService localization,
-        LauncherStateStore state)
+        LauncherStateStore state,
+        IAppShutdown shutdown)
     {
         ArgumentNullException.ThrowIfNull(larpUpdater);
         ArgumentNullException.ThrowIfNull(runtimeManager);
         ArgumentNullException.ThrowIfNull(selfUpdater);
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(shutdown);
 
         _larpUpdater = larpUpdater;
         _runtimeManager = runtimeManager;
         _selfUpdater = selfUpdater;
         _localization = localization;
         _state = state;
+        _shutdown = shutdown;
 
         _statusMessage = _localization.Translate("updates.status_ready");
         _selfUpdateMessage = _localization.Translate(
@@ -86,6 +90,19 @@ public sealed partial class UpdatesViewModel : ViewModelBase
 
     [ObservableProperty]
     private string _selfUpdateMessage;
+
+    /// <summary>Directory of the downloaded, verified LL build waiting to be installed; null until staged.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSelfUpdateStaged))]
+    private string? _stagedSelfUpdatePath;
+
+    public bool IsSelfUpdateStaged => StagedSelfUpdatePath is not null;
+
+    [ObservableProperty]
+    private bool _isSelfUpdateDownloading;
+
+    [ObservableProperty]
+    private double _selfUpdateProgress;
 
     public static Version CurrentAppVersion =>
         Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 1, 0);
@@ -265,27 +282,72 @@ public sealed partial class UpdatesViewModel : ViewModelBase
             return;
         }
 
+        LarpReleaseInfo release = AvailableSelfUpdate;
         IsBusy = true;
-        DownloadProgress = 0;
+        IsSelfUpdateDownloading = true;
+        SelfUpdateProgress = 0;
+        StagedSelfUpdatePath = null;
+        SelfUpdateMessage = _localization.Translate(
+            "updates.self_downloading",
+            new Dictionary<string, string> { ["tag"] = release.TagName });
         try
         {
-            Progress<double> progress = new(p => DownloadProgress = p * 100.0);
-            Result result = await _selfUpdater.ApplyUpdateAsync(AvailableSelfUpdate, progress, cancellationToken).ConfigureAwait(false);
-            SelfUpdateMessage = result.IsSuccess
-                ? _localization.Translate(
+            Progress<double> progress = new(p => SelfUpdateProgress = p * 100.0);
+            Result<string> result = await _selfUpdater.StageUpdateAsync(release, progress, cancellationToken).ConfigureAwait(true);
+            if (result.IsSuccess)
+            {
+                StagedSelfUpdatePath = result.Value;
+                SelfUpdateMessage = _localization.Translate(
                     "updates.self_staged",
-                    new Dictionary<string, string> { ["tag"] = AvailableSelfUpdate.TagName })
-                : result.Error?.Message ?? string.Empty;
+                    new Dictionary<string, string> { ["tag"] = release.TagName });
+            }
+            else
+            {
+                SelfUpdateMessage = InstallFailedMessage(result.Error?.Message);
+            }
         }
         finally
         {
+            IsSelfUpdateDownloading = false;
             IsBusy = false;
         }
     }
 
+    /// <summary>Hands the staged build to the update helper and closes LL so its files can be replaced.</summary>
+    [RelayCommand]
+    public void InstallStagedSelfUpdate()
+    {
+        if (IsBusy || StagedSelfUpdatePath is null)
+        {
+            return;
+        }
+
+        Result result = _selfUpdater.LaunchInstaller(StagedSelfUpdatePath);
+        if (result.IsFailure)
+        {
+            SelfUpdateMessage = InstallFailedMessage(result.Error?.Message);
+            return;
+        }
+
+        SelfUpdateMessage = _localization.Translate(
+            "updates.self_installing",
+            new Dictionary<string, string> { ["tag"] = AvailableSelfUpdate?.TagName ?? string.Empty });
+        _shutdown.RequestShutdown();
+    }
+
+    private string InstallFailedMessage(string? error) =>
+        _localization.Translate(
+            "updates.self_install_failed",
+            new Dictionary<string, string> { ["error"] = error ?? string.Empty });
+
     private void RefreshLocalizedFields()
     {
         OnSelectedReleaseChanged(SelectedRelease);
+        if (IsSelfUpdateStaged)
+        {
+            return;
+        }
+
         SelfUpdateMessage = AvailableSelfUpdate is not null
             ? _localization.Translate(
                 "updates.self_available",

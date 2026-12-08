@@ -65,6 +65,7 @@ public sealed class HeadlessUiRenderTests
             fakeSelf.CheckForUpdateAsync(Arg.Any<Version>(), Arg.Any<CancellationToken>())
                 .Returns(Result<LarpReleaseInfo?>.Success(null));
             services.AddSingleton(fakeSelf);
+            services.AddSingleton(Substitute.For<IAppShutdown>());
 
             services.AddSingleton<LauncherStateStore>();
             services.AddSingleton<SaveBackupsViewModel>();

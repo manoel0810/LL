@@ -93,12 +93,22 @@
     <Border Classes="ll-card">
       <StackPanel Spacing="12">
         <TextBlock Classes="ll-section-title" Text="{loc:Tr updates.self_section_title}" />
-        <TextBlock Classes="ll-muted" Text="{Binding SelfUpdateMessage}" />
+        <TextBlock Classes="ll-muted" Text="{Binding SelfUpdateMessage}" TextWrapping="Wrap" />
+        <ProgressBar Classes="ll-progress"
+                     Minimum="0"
+                     Maximum="100"
+                     Value="{Binding SelfUpdateProgress}"
+                     IsVisible="{Binding IsSelfUpdateDownloading}" />
         <Button Classes="ll-secondary"
                 HorizontalAlignment="Left"
                 IsVisible="{Binding AvailableSelfUpdate, Converter={x:Static ObjectConverters.IsNotNull}}"
                 Command="{Binding StageSelfUpdateCommand}"
                 Content="{loc:Tr updates.self_stage_button}" />
+        <Button Classes="ll-primary"
+                HorizontalAlignment="Left"
+                IsVisible="{Binding IsSelfUpdateStaged}"
+                Command="{Binding InstallStagedSelfUpdateCommand}"
+                Content="{loc:Tr updates.self_install_button}" />
       </StackPanel>
     </Border>
   </StackPanel>

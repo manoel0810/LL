@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
 using LL.Core.Abstractions;
 using LL.Core.Common;
 using LL.Core.Updates;
@@ -10,7 +12,8 @@ public sealed record SelfUpdateRepositoryOptions(string Owner = "manoel0810", st
 
 /// <summary>
 /// Checks GitHub Releases for LL updates, matches the host OS/architecture asset,
-/// verifies SHA-256 checksums, and stages an atomic self-update package.
+/// verifies SHA-256 checksums, stages the package, and hands the file swap to a detached helper
+/// that runs after LL exits and relaunches it.
 /// </summary>
 public sealed class SelfUpdateService : ISelfUpdateService
 {
@@ -62,7 +65,7 @@ public sealed class SelfUpdateService : ISelfUpdateService
         return Result<LarpReleaseInfo?>.Success(null);
     }
 
-    public async Task<Result> ApplyUpdateAsync(
+    public async Task<Result<string>> StageUpdateAsync(
         LarpReleaseInfo release,
         IProgress<double>? progress = null,
         CancellationToken cancellationToken = default)
@@ -74,17 +77,30 @@ public sealed class SelfUpdateService : ISelfUpdateService
 
         if (asset is null)
         {
-            return Result.Failure(
+            return Result<string>.Failure(
                 "self_update.asset_not_found",
                 $"No release package found for platform '{ridToken}' in release '{release.TagName}'.");
         }
 
-        string stageRoot = Path.Combine(_paths.SelfUpdateStagingDirectory, release.TagName);
+        if (!asset.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+        {
+            return Result<string>.Failure(
+                "self_update.unsupported_package",
+                $"Release package '{asset.Name}' is not a .zip archive.");
+        }
+
+        string stageRoot = Path.Combine(_paths.SelfUpdateStagingDirectory, SanitizeTag(release.TagName));
         string packagePath = Path.Combine(stageRoot, asset.Name);
         string unpackedDir = Path.Combine(stageRoot, "unpacked");
 
         try
         {
+            // Older staged packages are never applied once a newer one is staged.
+            if (Directory.Exists(_paths.SelfUpdateStagingDirectory))
+            {
+                Directory.Delete(_paths.SelfUpdateStagingDirectory, recursive: true);
+            }
+
             Directory.CreateDirectory(stageRoot);
 
             Result downloadResult = await _releaseClient.DownloadFileAsync(
@@ -95,7 +111,7 @@ public sealed class SelfUpdateService : ISelfUpdateService
 
             if (downloadResult.IsFailure)
             {
-                return downloadResult;
+                return Result<string>.Failure(downloadResult.Error!);
             }
 
             string? expectedSha = asset.Sha256Digest;
@@ -113,21 +129,21 @@ public sealed class SelfUpdateService : ISelfUpdateService
                 }
             }
 
-            if (!string.IsNullOrWhiteSpace(expectedSha))
+            if (string.IsNullOrWhiteSpace(expectedSha))
             {
-                Result verify = await Sha256Verifier.VerifyFileAsync(packagePath, expectedSha, cancellationToken).ConfigureAwait(false);
-                if (verify.IsFailure)
-                {
-                    return verify;
-                }
+                return Result<string>.Failure(
+                    "self_update.checksum_missing",
+                    $"Release '{release.TagName}' has no SHA-256 checksum for '{asset.Name}'.");
             }
 
-            if (asset.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            Result verify = await Sha256Verifier.VerifyFileAsync(packagePath, expectedSha, cancellationToken).ConfigureAwait(false);
+            if (verify.IsFailure)
             {
-                LarpUpdateService.ExtractZipSafely(packagePath, unpackedDir);
+                return Result<string>.Failure(verify.Error!);
             }
 
-            return Result.Success();
+            LarpUpdateService.ExtractZipSafely(packagePath, unpackedDir);
+            return Result<string>.Success(ResolvePayloadRoot(unpackedDir));
         }
         catch (OperationCanceledException)
         {
@@ -135,8 +151,167 @@ public sealed class SelfUpdateService : ISelfUpdateService
         }
         catch (Exception ex)
         {
-            return Result.Failure("self_update.stage_failed", ex.Message);
+            return Result<string>.Failure("self_update.stage_failed", ex.Message);
         }
+    }
+
+    public Result LaunchInstaller(string stagedPayloadDirectory)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(stagedPayloadDirectory);
+
+        string? processPath = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(processPath))
+        {
+            return Result.Failure("self_update.unknown_executable", "Could not resolve the running LL executable.");
+        }
+
+        string entryFileName = Path.GetFileName(processPath);
+        string installDir = Path.GetFullPath(_paths.AppBaseDirectory);
+
+        Result preflight = ValidateInstall(stagedPayloadDirectory, installDir, entryFileName);
+        if (preflight.IsFailure)
+        {
+            return preflight;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(_paths.LogsDirectory);
+            string logPath = Path.Combine(_paths.LogsDirectory, "self-update.log");
+            int processId = Environment.ProcessId;
+            ProcessStartInfo startInfo;
+
+            if (OperatingSystem.IsWindows())
+            {
+                string scriptPath = Path.Combine(_paths.SelfUpdateStagingDirectory, "apply-update.ps1");
+                File.WriteAllText(
+                    scriptPath,
+                    BuildWindowsInstallerScript(processId, stagedPayloadDirectory, installDir, entryFileName, logPath),
+                    new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+
+                startInfo = new ProcessStartInfo("powershell.exe")
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    WorkingDirectory = _paths.SelfUpdateStagingDirectory
+                };
+                foreach (string arg in (string[])["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", scriptPath])
+                {
+                    startInfo.ArgumentList.Add(arg);
+                }
+            }
+            else
+            {
+                string scriptPath = Path.Combine(_paths.SelfUpdateStagingDirectory, "apply-update.sh");
+                File.WriteAllText(
+                    scriptPath,
+                    BuildUnixInstallerScript(processId, stagedPayloadDirectory, installDir, entryFileName, logPath).ReplaceLineEndings("\n"),
+                    new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+                startInfo = new ProcessStartInfo("/bin/sh")
+                {
+                    UseShellExecute = false,
+                    WorkingDirectory = _paths.SelfUpdateStagingDirectory
+                };
+                startInfo.ArgumentList.Add(scriptPath);
+            }
+
+            using Process? helper = Process.Start(startInfo);
+            return helper is null
+                ? Result.Failure("self_update.launch_failed", "Could not start the update helper.")
+                : Result.Success();
+        }
+        catch (Exception ex)
+        {
+            return Result.Failure("self_update.launch_failed", ex.Message);
+        }
+    }
+
+    /// <summary>Checks that the staged payload can replace the running install before LL shuts down.</summary>
+    public static Result ValidateInstall(string payloadDirectory, string installDirectory, string entryFileName)
+    {
+        if (!File.Exists(Path.Combine(payloadDirectory, entryFileName)))
+        {
+            return Result.Failure(
+                "self_update.payload_mismatch",
+                $"The update package does not contain '{entryFileName}'. Self-update only works from a published LL build.");
+        }
+
+        try
+        {
+            string probe = Path.Combine(installDirectory, $".ll-write-probe-{Guid.NewGuid():N}");
+            using (File.Create(probe, 1, FileOptions.DeleteOnClose))
+            {
+            }
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+        {
+            return Result.Failure(
+                "self_update.install_dir_readonly",
+                $"LL cannot write to its install folder '{installDirectory}'. Move LL to a writable folder or update it manually.");
+        }
+
+        return Result.Success();
+    }
+
+    public static string BuildWindowsInstallerScript(int processId, string source, string destination, string entryFileName, string logPath)
+    {
+        static string Q(string value) => "'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";
+
+        return $$"""
+            $ErrorActionPreference = 'Continue'
+            $log = {{Q(logPath)}}
+            $src = {{Q(source)}}
+            $dst = {{Q(destination)}}
+            $exe = Join-Path $dst {{Q(entryFileName)}}
+            function Write-Log([string]$m) { Add-Content -LiteralPath $log -Value ("[{0:u}] {1}" -f (Get-Date), $m) }
+            Write-Log "Waiting for LL (PID {{processId}}) to exit."
+            Wait-Process -Id {{processId}} -Timeout 120 -ErrorAction SilentlyContinue
+            Start-Sleep -Milliseconds 500
+            Write-Log "Copying '$src' -> '$dst'."
+            & robocopy.exe $src $dst /E /IS /IT /R:20 /W:1 /NP /NFL /NDL /NJH /NJS | Out-Null
+            $rc = $LASTEXITCODE
+            if ($rc -ge 8) { Write-Log "robocopy failed with exit code $rc; LL was not fully updated." } else { Write-Log "Update applied (robocopy $rc)." }
+            Start-Process -FilePath $exe -WorkingDirectory $dst
+            """;
+    }
+
+    public static string BuildUnixInstallerScript(int processId, string source, string destination, string entryFileName, string logPath)
+    {
+        static string Q(string value) => "'" + value.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
+
+        return $$"""
+            #!/bin/sh
+            LOG={{Q(logPath)}}
+            SRC={{Q(source)}}
+            DST={{Q(destination)}}
+            EXE="$DST"/{{Q(entryFileName)}}
+            echo "[$(date -u)] Waiting for LL (PID {{processId}}) to exit." >>"$LOG"
+            i=0
+            while kill -0 {{processId}} 2>/dev/null && [ "$i" -lt 240 ]; do sleep 0.5; i=$((i+1)); done
+            if cp -Rf "$SRC"/. "$DST"/ >>"$LOG" 2>&1; then echo "[$(date -u)] Update applied." >>"$LOG"; else echo "[$(date -u)] Copy failed; LL was not fully updated." >>"$LOG"; fi
+            chmod +x "$EXE" 2>/dev/null
+            nohup "$EXE" >/dev/null 2>&1 &
+            """;
+    }
+
+    /// <summary>Release zips wrap the build in a single top-level folder; unwrap it.</summary>
+    public static string ResolvePayloadRoot(string unpackedDirectory)
+    {
+        string current = unpackedDirectory;
+        while (Directory.GetFiles(current).Length == 0 && Directory.GetDirectories(current) is [string onlyChild])
+        {
+            current = onlyChild;
+        }
+
+        return current;
+    }
+
+    private static string SanitizeTag(string tagName)
+    {
+        char[] invalid = Path.GetInvalidFileNameChars();
+        string safe = new(tagName.Select(c => Array.IndexOf(invalid, c) >= 0 ? '_' : c).ToArray());
+        return safe is "" or "." or ".." ? "_" : safe;
     }
 
     public static ReleaseAssetInfo? MatchPlatformAsset(IReadOnlyList<ReleaseAssetInfo> assets, string ridToken)

@@ -47,6 +47,7 @@ public sealed partial class App : Application
         ServiceCollection services = new();
         services.AddLlServices(workspacePaths);
 
+        services.AddSingleton<IAppShutdown, AvaloniaAppShutdown>();
         services.AddSingleton<LauncherStateStore>();
         services.AddSingleton<SaveBackupsViewModel>();
         services.AddSingleton<PlayViewModel>();
