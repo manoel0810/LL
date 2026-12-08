@@ -61,13 +61,13 @@
 - [x] Implement `IniParser` (comment-preserving), `LarpConfigMapper`, `ChangelogParser`, `SmartPresetEngine`, `CrashAdvisor`, and `LocalizationResolver` (`ILocalizationService`)
 - [x] Achieve 90%+ unit test coverage on `LL.Core` with `xUnit` (32/32 tests passing, 91.61% line coverage)
 
-### Phase 2 — Infrastructure & Dual Updater (`LL.Infrastructure`) *(Next)*
-- [ ] Implement cross-platform `HardwareDetector` (Windows DXGI/WMI, macOS `system_profiler`, Linux `vulkaninfo`/`lspci`/`/proc/meminfo`)
-- [ ] Implement `GitHubReleaseClient` + `Sha256Verifier` + `LarpRuntimeManager` (versioned installs + `data/` preservation + rollback)
-- [ ] Implement `SelfUpdateService` (platform asset matching + atomic updater handoff)
-- [ ] Implement `LarpProcessRunner`, `LogBundler` (username/path redaction), and `JsonLocaleLoader`
+### Phase 2 — Infrastructure & Dual Updater (`LL.Infrastructure`) *(Completed)*
+- [x] Implement cross-platform `HardwareDetector` (Windows CIM/Registry VRAM, macOS `system_profiler`, Linux `lspci`/sysfs/`/proc/meminfo`)
+- [x] Implement `GitHubReleaseClient` + `Sha256Verifier` + `LarpRuntimeManager` (versioned installs + isolated `data/` preservation + 1-click rollback)
+- [x] Implement `SelfUpdateService` (platform asset matching + SHA-256 verification + atomic staging)
+- [x] Implement `LarpProcessRunner`, `LogBundler` (username/path redaction), `FileConfigSerializer`, `PlatformShell`, and `JsonLocaleLoader`
 
-### Phase 3 — Avalonia UI & Design System (`LL.App`)
+### Phase 3 — Avalonia UI & Design System (`LL.App`) *(Next)*
 - [ ] Implement `Tokens.axaml` (Dark/Light `ThemeDictionaries`), bundled `Inter Tight` / `Inter` / `JetBrains Mono` fonts, and shared control styles
 - [ ] Implement reactive `{loc:Tr ...}` / `Loc` localization binding over the bundled `locales/pt-BR.json` baseline (and any additional community `locales/<bcp47>.json` catalogs)
 - [ ] Build Navigation Shell + **Play**, **Graphics**, **Controls**, **Updates & Changelogs**, **Diagnostics**, and **Settings** views
