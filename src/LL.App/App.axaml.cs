@@ -56,6 +56,7 @@ public sealed partial class App : Application
         services.AddSingleton<UpdatesViewModel>();
         services.AddSingleton<DiagnosticsViewModel>();
         services.AddSingleton<SettingsViewModel>();
+        services.AddSingleton<FirstRunWizardViewModel>();
         services.AddSingleton<MainWindowViewModel>();
 
         return services.BuildServiceProvider();

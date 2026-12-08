@@ -30,6 +30,12 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private readonly WorkspacePaths _paths;
     private bool _isSyncing;
 
+    /// <summary>Raised when the user asks to run the setup wizard again from Settings.</summary>
+    public event EventHandler? SetupWizardRequested;
+
+    [RelayCommand]
+    public void OpenSetupWizard() => SetupWizardRequested?.Invoke(this, EventArgs.Empty);
+
     public SettingsViewModel(
         ILocalizationService localization,
         ILocaleLoader localeLoader,

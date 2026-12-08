@@ -64,6 +64,9 @@ public sealed partial class LauncherStateStore : ObservableObject
     [ObservableProperty]
     private bool _sidebarCollapsed;
 
+    [ObservableProperty]
+    private bool _firstRunWizardCompleted;
+
     /// <summary>Unknown-source title executables (by SHA-256) the user chose to trust; persisted in user settings.</summary>
     public IReadOnlyList<string> TrustedTitleSha256 { get; private set; } = [];
 
@@ -90,6 +93,7 @@ public sealed partial class LauncherStateStore : ObservableObject
                 GameExecutablePath = s.GameExecutablePath ?? string.Empty;
                 CompatibilityWrapperPath = s.CompatibilityWrapperPath ?? string.Empty;
                 SidebarCollapsed = s.SidebarCollapsed;
+                FirstRunWizardCompleted = s.FirstRunWizardCompleted;
                 TrustedTitleSha256 = s.TrustedTitleSha256 ?? [];
                 Profile = s.Profile ?? LaunchProfile.Default;
             }
@@ -111,6 +115,7 @@ public sealed partial class LauncherStateStore : ObservableObject
             GameExecutablePath = GameExecutablePath,
             CompatibilityWrapperPath = CompatibilityWrapperPath,
             SidebarCollapsed = SidebarCollapsed,
+            FirstRunWizardCompleted = FirstRunWizardCompleted,
             TrustedTitleSha256 = TrustedTitleSha256,
             Profile = Profile
         };
@@ -197,6 +202,18 @@ public sealed partial class LauncherStateStore : ObservableObject
         {
             TriggerAutoSave();
         }
+    }
+
+    /// <summary>Records that the first-run wizard was finished or dismissed so it does not reopen on its own.</summary>
+    public void MarkFirstRunWizardCompleted()
+    {
+        if (FirstRunWizardCompleted)
+        {
+            return;
+        }
+
+        FirstRunWizardCompleted = true;
+        TriggerAutoSave();
     }
 
     public void NotifyInstallationsChanged() => InstallationsChanged?.Invoke(this, EventArgs.Empty);

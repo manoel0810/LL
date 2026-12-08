@@ -12,6 +12,16 @@
         <TextBlock Classes="ll-muted" Text="{loc:Tr settings.subtitle}" />
       </StackPanel>
 
+      <!-- Setup wizard -->
+      <StackPanel Spacing="6">
+        <TextBlock Classes="ll-subhead" Text="{loc:Tr settings.wizard_label}" />
+        <Button Classes="ll-secondary"
+                HorizontalAlignment="Left"
+                Command="{Binding OpenSetupWizardCommand}"
+                Content="{loc:Tr settings.wizard_open}" />
+        <TextBlock Classes="ll-muted" Text="{loc:Tr settings.wizard_hint}" />
+      </StackPanel>
+
       <!-- Language Selector (Dynamic External JSON Discovery) -->
       <StackPanel Spacing="6">
         <TextBlock Classes="ll-subhead" Text="{loc:Tr settings.language}" />

@@ -92,7 +92,7 @@ Bundled font assets in `LL.App/Assets/Fonts/` ensure identical rendering across 
   - Status Badges & Chips: `999px` (pill) or `8px` (`LlRadiusChip`)
 - **Card Framing**: `1px` solid `LlBorderBrush`, `20px–24px` inner padding, `16px` gap between sibling cards.
 - **SPA Navigation Shell**:
-  - Collapsible left SPA rail (`236px` expanded / `86px` collapsed with animated width transition) featuring the **original interlocking geometric `LL` monogram** (`Assets/ll-icon.png`), launcher version badge (`v0.2.1`), icon+label navigation pills, and active `larp` installation status card. The vector double-chevron toggle (`Button.ll-rail-toggle`) sits to the right of the brand when expanded and moves **below the centered logo** when collapsed (rotating 180°); collapsed pills become centered icon-only buttons with tooltips.
+  - Collapsible left SPA rail (`236px` expanded / `86px` collapsed with animated width transition) featuring the **original interlocking geometric `LL` monogram** (`Assets/ll-icon.png`), launcher version badge (`v0.2.2`), icon+label navigation pills, and active `larp` installation status card. The vector double-chevron toggle (`Button.ll-rail-toggle`) sits to the right of the brand when expanded and moves **below the centered logo** when collapsed (rotating 180°); collapsed pills become centered icon-only buttons with tooltips.
   - **Collapsible Cards** (`Button.ll-accordion-header`): full-width rounded header with a bare animated chevron (`Path.ll-chevron`, no circular chrome, muted → violet on hover, rotates `-90°` when collapsed), optional count pill (`Border.ll-accordion-count`), and a one-line muted summary (`TextBlock.ll-accordion-summary`, e.g. detected GPU or latest release tag) shown only while collapsed.
   - Top SPA header bar (`58px` height) displaying the active section title, version badge, **expandable Notifications drawer toggle** (clicking any alert navigates to its target screen), prominent **Quick Theme Toggle button**, and zero-clipping inner-bordered `ScrollViewer` (`CrossFade` `200ms`).
   - Responsive layout supporting minimum `1040×680` desktop windows cleanly with fluid grid wrapping.
@@ -122,7 +122,13 @@ Bundled font assets in `LL.App/Assets/Fonts/` ensure identical rendering across 
 4. **Updates & Changelogs**
    - Automatically fetches `iceboerg00/larp-amd` and `manoel0810/LL` releases upon opening the view.
    - Renders changelogs as rich structured Markdown typography (bold headings, bullet lists, italics, inline monospace code chips via `MarkdownDocumentParser`; brushes are bound to theme resources so Dark/Light switching repaints instantly) instead of raw Markdown text, with prominent **"Shader Recompile Required"** alerts, 1-click non-destructive installs (automatically syncing the Home installation list), and **Installed Versions / Rollback** list.
-5. **Diagnostics & Problems**
+5. **First-Run Setup Wizard** (optional)
+   - Shown once on a real first run (no game path, no active `larp` runtime, wizard never finished) as a `640px` modal (`Border.ll-modal.ll-wizard` over `Border.ll-modal-scrim`, `ZIndex 50`). Header: *Etapa N de 3* counter, title and a **Fechar** button; below it three `Border.ll-wizard-segment` bars (`LlTrackBrush`, `.reached` → `LlGradientAccentBrush`).
+   - **Step 1 — Game folder**: `TextBox.ll-input` + *Procurar...* folder picker; `ll-banner-ok` when `game_scarlett_master.exe` is found, `ll-banner-warn` otherwise. *Continuar* stays disabled until the folder is valid.
+   - **Step 2 — larp version**: `ComboBox.ll-combo` of `iceboerg00/larp-amd` releases (newest first) labelled *Recomendada* (latest stable) and *Instalada*; the primary action reads *Instalar e continuar* or *Usar esta versão* (activate only), with an `ll-progress` bar while fetching/installing and *Tentar novamente* when offline.
+   - **Step 3 — Recommended settings**: mono hardware summary plus an `ll-card-soft` list of the `SmartPresetEngine` recommendation (console profile, display mode, upscaler, frame generation, low latency, stream budget, HDR10); *Aplicar e concluir* or *Concluir sem aplicar*.
+   - Footer: *Voltar* (steps 2–3) and *Pular etapa* on every step; closing at any point keeps what was already applied and never reopens automatically. **Settings → Abrir assistente de configuração** runs it again.
+6. **Diagnostics & Problems**
    - Symptom-to-fix cards (e.g., *Device Removed `-2005270523`*, *Shader Build Crash `-1073741819`*, *FSR Flicker*, *Blue Map on 8 GB VRAM*).
    - Expert overrides (`LARP_LEAVE_OUT`, `LARP_AMD_LEAVE_OUT`, `compile_threads`, `pipeline_hold`) separated clearly with a **Reset to Defaults** action.
    - **Export Sanitized Log Zip** button wrapping `larp.exe zip-logs` + launcher diagnostics with usernames stripped.

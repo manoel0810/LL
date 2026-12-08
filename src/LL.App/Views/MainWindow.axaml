@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:LL.App.ViewModels"
         xmlns:loc="clr-namespace:LL.App.Localization"
+        xmlns:views="clr-namespace:LL.App.Views"
         x:Class="LL.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="{loc:Tr app.title}"
@@ -433,6 +434,15 @@
           </StackPanel>
         </StackPanel>
       </Border>
+    </Border>
+
+    <!-- Optional first-run setup wizard (game folder → larp release → recommended settings) -->
+    <Border Grid.Column="0"
+            Grid.ColumnSpan="2"
+            ZIndex="50"
+            Classes="ll-modal-scrim"
+            IsVisible="{Binding Wizard.IsOpen}">
+      <views:FirstRunWizardView DataContext="{Binding Wizard}" />
     </Border>
   </Grid>
 </Window>

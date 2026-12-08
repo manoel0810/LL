@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using LL.App.Services;
 using LL.Core.Configuration;
 using LL.Core.Localization;
+using LL.Core.Setup;
 
 namespace LL.App.ViewModels;
 
@@ -33,6 +34,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         UpdatesViewModel updates,
         DiagnosticsViewModel diagnostics,
         SettingsViewModel settings,
+        FirstRunWizardViewModel wizard,
         ILocalizationService localization,
         LauncherStateStore state)
     {
@@ -42,6 +44,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         ArgumentNullException.ThrowIfNull(updates);
         ArgumentNullException.ThrowIfNull(diagnostics);
         ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(wizard);
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(state);
 
@@ -51,6 +54,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Updates = updates;
         Diagnostics = diagnostics;
         Settings = settings;
+        Wizard = wizard;
         _localization = localization;
         _state = state;
 
@@ -62,6 +66,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _appVersionTag = string.Empty;
 
         Play.NavigateRequested += (_, section) => NavigateTo(section);
+        Settings.SetupWizardRequested += (_, _) => Wizard.Open();
         Play.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(PlayViewModel.NotificationCount))
@@ -81,6 +86,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     public UpdatesViewModel Updates { get; }
     public DiagnosticsViewModel Diagnostics { get; }
     public SettingsViewModel Settings { get; }
+    public FirstRunWizardViewModel Wizard { get; }
 
     [ObservableProperty]
     private LauncherSection _activeSection = LauncherSection.Play;
@@ -204,6 +210,14 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         await Play.RefreshHardwareAsync(cancellationToken).ConfigureAwait(false);
         Play.RefreshDerivedState();
         RefreshHeaderChrome();
+
+        if (FirstRunWizardPolicy.ShouldShow(
+                _state.FirstRunWizardCompleted,
+                hasGamePath: !string.IsNullOrWhiteSpace(_state.GameExecutablePath),
+                hasActiveRuntime: _state.ActiveInstallation is not null || !string.IsNullOrWhiteSpace(_state.ActiveRuntimeTag)))
+        {
+            Wizard.Open();
+        }
 
         await Play.RefreshHomeFeedAsync(cancellationToken).ConfigureAwait(false);
         await Play.Saves.RefreshAsync(cancellationToken).ConfigureAwait(false);
