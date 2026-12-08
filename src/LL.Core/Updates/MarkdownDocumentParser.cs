@@ -16,7 +16,8 @@ public enum MarkdownSpanKind
 {
     Plain = 0,
     Bold = 1,
-    Code = 2
+    Code = 2,
+    Italic = 3
 }
 
 public sealed record MarkdownSpan(MarkdownSpanKind Kind, string Text);
@@ -75,6 +76,20 @@ public static partial class MarkdownDocumentParser
         return blocks;
     }
 
+    /// <summary>
+    /// Parses a single Markdown line (e.g. a changelog bullet item) into inline spans, stripping list markers.
+    /// </summary>
+    public static MarkdownBlock ParseBulletItem(string? item)
+    {
+        string trimmed = (item ?? string.Empty).Trim();
+        if (trimmed.StartsWith("- ", StringComparison.Ordinal) || trimmed.StartsWith("* ", StringComparison.Ordinal))
+        {
+            trimmed = trimmed[2..].Trim();
+        }
+
+        return new MarkdownBlock(MarkdownBlockKind.Bullet, ParseSpans(trimmed));
+    }
+
     internal static IReadOnlyList<MarkdownSpan> ParseSpans(string line)
     {
         // Strip markdown link syntax [label](url) -> label for clean native text rendering.
@@ -92,6 +107,18 @@ public static partial class MarkdownDocumentParser
             if (match.Groups["bold"].Success)
             {
                 spans.Add(new MarkdownSpan(MarkdownSpanKind.Bold, match.Groups["bold"].Value));
+            }
+            else if (match.Groups["bold2"].Success)
+            {
+                spans.Add(new MarkdownSpan(MarkdownSpanKind.Bold, match.Groups["bold2"].Value));
+            }
+            else if (match.Groups["italic"].Success)
+            {
+                spans.Add(new MarkdownSpan(MarkdownSpanKind.Italic, match.Groups["italic"].Value));
+            }
+            else if (match.Groups["italic2"].Success)
+            {
+                spans.Add(new MarkdownSpan(MarkdownSpanKind.Italic, match.Groups["italic2"].Value));
             }
             else if (match.Groups["code"].Success)
             {
@@ -117,6 +144,7 @@ public static partial class MarkdownDocumentParser
     [GeneratedRegex(@"\[(?<label>[^\]]+)\]\([^\)]+\)", RegexOptions.CultureInvariant)]
     private static partial Regex MarkdownLinkRegex();
 
-    [GeneratedRegex(@"\*\*(?<bold>.+?)\*\*|`(?<code>[^`]+)`", RegexOptions.CultureInvariant)]
+    // Order matters: code spans win over emphasis, and bold (**) is matched before single-star italics.
+    [GeneratedRegex(@"`(?<code>[^`]+)`|\*\*(?<bold>.+?)\*\*|(?<![\w_])__(?<bold2>.+?)__(?![\w_])|(?<![\w*])\*(?<italic>[^*\s](?:[^*]*?[^*\s])?)\*(?![\w*])|(?<![\w_])_(?<italic2>[^_\s](?:[^_]*?[^_\s])?)_(?![\w_])", RegexOptions.CultureInvariant)]
     private static partial Regex InlineTokenRegex();
 }

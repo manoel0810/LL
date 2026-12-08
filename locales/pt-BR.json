@@ -10,6 +10,7 @@
   "app.subtitle": "Launcher e atualizador para a camada de compatibilidade larp",
   "app.byof_notice": "Traga seus próprios arquivos (BYOF): o LL não contém arquivos, chaves ou assets de jogos.",
   "app.brand_short": "LL",
+  "app.brand_tagline": "LARP LAUNCHER",
   "app.version_tag": "v{version}",
   "nav.play": "Jogar",
   "nav.graphics": "Gráficos",

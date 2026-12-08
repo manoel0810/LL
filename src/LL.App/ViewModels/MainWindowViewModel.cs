@@ -111,8 +111,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     public double SidebarWidth => IsSidebarCollapsed ? 86.0 : 236.0;
 
-    public string SidebarToggleGlyph => IsSidebarCollapsed ? "»" : "«";
-
     public bool IsPlayActive => ActiveSection == LauncherSection.Play;
     public bool IsGraphicsActive => ActiveSection == LauncherSection.Graphics;
     public bool IsControlsActive => ActiveSection == LauncherSection.Controls;
@@ -123,7 +121,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     partial void OnIsSidebarCollapsedChanged(bool value)
     {
         OnPropertyChanged(nameof(SidebarWidth));
-        OnPropertyChanged(nameof(SidebarToggleGlyph));
     }
 
     partial void OnActiveSectionChanged(LauncherSection value)

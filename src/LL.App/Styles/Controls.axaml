@@ -226,19 +226,92 @@
     <Setter Property="RenderTransform" Value="scale(1.01)" />
   </Style>
 
-  <!-- Collapsible Accordion Header Button -->
+  <!-- Collapsible Accordion Card (header button + animated chevron + one-line collapsed summary) -->
   <Style Selector="Button.ll-accordion-header">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="Padding" Value="4,2" />
+    <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusControl}" />
+    <Setter Property="Padding" Value="10,8" />
+    <Setter Property="Margin" Value="-10,-8" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="Cursor" Value="Hand" />
   </Style>
 
   <Style Selector="Button.ll-accordion-header:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource LlSurfaceSoftBrush}" />
+  </Style>
+
+  <Style Selector="Button.ll-accordion-header:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource LlSurfaceElevatedBrush}" />
+  </Style>
+
+  <Style Selector="Border.ll-accordion-chevron">
+    <Setter Property="Width" Value="28" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusPill}" />
+    <Setter Property="Background" Value="{DynamicResource LlSurfaceSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LlBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Button.ll-accordion-header:pointerover Border.ll-accordion-chevron">
+    <Setter Property="BorderBrush" Value="{DynamicResource LlAccentVioletBrush}" />
+  </Style>
+
+  <Style Selector="Path.ll-chevron">
+    <Setter Property="Width" Value="12" />
+    <Setter Property="Height" Value="12" />
+    <Setter Property="Stretch" Value="Uniform" />
+    <Setter Property="StrokeThickness" Value="2" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="StrokeJoin" Value="Round" />
+    <Setter Property="Stroke" Value="{DynamicResource LlInkSecondaryBrush}" />
+    <Setter Property="Data" Value="M 6,9 L 12,15 L 18,9" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="RenderTransform" Value="rotate(0deg)" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <Style Selector="Button.ll-accordion-header.collapsed Path.ll-chevron">
+    <Setter Property="RenderTransform" Value="rotate(-90deg)" />
+  </Style>
+
+  <Style Selector="TextBlock.ll-accordion-summary">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource LlMutedBrush}" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    <Setter Property="TextWrapping" Value="NoWrap" />
+  </Style>
+
+  <Style Selector="Border.ll-accordion-count">
+    <Setter Property="Background" Value="{DynamicResource LlInfoBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LlInfoBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusPill}" />
+    <Setter Property="Padding" Value="8,2" />
+    <Setter Property="MinWidth" Value="24" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Border.ll-accordion-count > TextBlock">
+    <Setter Property="HorizontalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="StackPanel.ll-accordion-body">
+    <Setter Property="Margin" Value="0,16,0,0" />
+  </Style>
+
+  <Style Selector="TextBlock.ll-markdown-compact">
+    <Setter Property="Foreground" Value="{DynamicResource LlInkSecondaryBrush}" />
   </Style>
 
   <!-- Hero Overlay Button (high contrast over dark banner without harsh white border) -->
@@ -312,6 +385,86 @@
     <Setter Property="Foreground" Value="{DynamicResource LlInkBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource LlAccentVioletBrush}" />
     <Setter Property="RenderTransform" Value="translateX(4px)" />
+  </Style>
+
+  <!-- Collapsible SPA Rail: brand header layout + collapse toggle (declared after nav pills so collapsed overrides win) -->
+  <Style Selector="Grid.ll-rail-brand">
+    <Setter Property="Margin" Value="2,0,2,22" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+  </Style>
+
+  <Style Selector="Grid.ll-rail-brand > Button.ll-rail-toggle">
+    <Setter Property="Grid.Row" Value="0" />
+    <Setter Property="Grid.Column" Value="2" />
+  </Style>
+
+  <Style Selector="Border.ll-rail.collapsed Grid.ll-rail-brand">
+    <Setter Property="Margin" Value="0,0,0,18" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Border.ll-rail.collapsed Grid.ll-rail-brand > Button.ll-rail-toggle">
+    <Setter Property="Grid.Row" Value="1" />
+    <Setter Property="Grid.Column" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="Margin" Value="0,12,0,0" />
+  </Style>
+
+  <Style Selector="Button.ll-rail-toggle">
+    <Setter Property="Width" Value="28" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusChip}" />
+    <Setter Property="Background" Value="{DynamicResource LlSurfaceSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LlBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Foreground" Value="{DynamicResource LlInkSecondaryBrush}" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+
+  <Style Selector="Button.ll-rail-toggle:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource LlSurfaceElevatedBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LlAccentVioletBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource LlInkBrush}" />
+  </Style>
+
+  <Style Selector="Path.ll-rail-toggle-icon">
+    <Setter Property="Width" Value="12" />
+    <Setter Property="Height" Value="12" />
+    <Setter Property="Stretch" Value="Uniform" />
+    <Setter Property="StrokeThickness" Value="2" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="StrokeJoin" Value="Round" />
+    <Setter Property="Stroke" Value="{Binding $parent[Button].Foreground}" />
+    <Setter Property="Data" Value="M 11,6 L 5,12 L 11,18 M 19,6 L 13,12 L 19,18" />
+    <Setter Property="RenderTransform" Value="rotate(0deg)" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.20" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <Style Selector="Border.ll-rail.collapsed Path.ll-rail-toggle-icon">
+    <Setter Property="RenderTransform" Value="rotate(180deg)" />
+  </Style>
+
+  <!-- Collapsed rail: icon-only pills centered, no horizontal nudge so icons stay aligned -->
+  <Style Selector="Border.ll-rail.collapsed Button.ll-nav-pill">
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="Padding" Value="0,10" />
+    <Setter Property="RenderTransform" Value="translateX(0px)" />
+  </Style>
+
+  <Style Selector="Border.ll-rail.collapsed Button.ll-nav-pill:pointerover">
+    <Setter Property="RenderTransform" Value="scale(1.04)" />
+  </Style>
+
+  <Style Selector="Border.ll-rail.collapsed Button.ll-nav-pill.active">
+    <Setter Property="RenderTransform" Value="translateX(0px)" />
   </Style>
 
   <!-- Carousel Arrows & Dots -->

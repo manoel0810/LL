@@ -2,6 +2,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:LL.App.ViewModels"
              xmlns:loc="clr-namespace:LL.App.Localization"
+             xmlns:controls="clr-namespace:LL.App.Controls"
+             xmlns:updates="clr-namespace:LL.Core.Updates;assembly=LL.Core"
              x:Class="LL.App.Views.PlayView"
              x:DataType="vm:PlayViewModel">
 
@@ -182,28 +184,24 @@
 
         <!-- Collapsible Hardware & Preflight Card -->
         <Border Classes="ll-card">
-          <StackPanel Spacing="12">
+          <StackPanel Spacing="0">
             <Button Classes="ll-accordion-header"
+                    Classes.collapsed="{Binding !IsHardwareExpanded}"
                     Command="{Binding ToggleHardwareExpandedCommand}">
-              <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Grid.Column="0"
-                           Classes="ll-section-title"
-                           VerticalAlignment="Center"
-                           Text="{loc:Tr play.hardware_card_title}" />
-                <TextBlock Grid.Column="1"
-                           Classes="ll-mono"
-                           VerticalAlignment="Center"
-                           Text="▾"
-                           IsVisible="{Binding IsHardwareExpanded}" />
-                <TextBlock Grid.Column="1"
-                           Classes="ll-mono"
-                           VerticalAlignment="Center"
-                           Text="▸"
-                           IsVisible="{Binding !IsHardwareExpanded}" />
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                  <TextBlock Classes="ll-section-title" Text="{loc:Tr play.hardware_card_title}" />
+                  <TextBlock Classes="ll-accordion-summary"
+                             IsVisible="{Binding !IsHardwareExpanded}"
+                             Text="{Binding GpuSummary}" />
+                </StackPanel>
+                <Border Grid.Column="2" Classes="ll-accordion-chevron">
+                  <Path Classes="ll-chevron" />
+                </Border>
               </Grid>
             </Button>
 
-            <StackPanel Spacing="12" IsVisible="{Binding IsHardwareExpanded}">
+            <StackPanel Classes="ll-accordion-body" Spacing="12" IsVisible="{Binding IsHardwareExpanded}">
               <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="14" RowSpacing="6">
                 <TextBlock Grid.Row="0" Grid.Column="0" Classes="ll-muted" Text="{loc:Tr play.hardware_cpu}" />
                 <TextBlock Grid.Row="0" Grid.Column="1" Classes="ll-mono" Text="{Binding CpuSummary}" TextWrapping="Wrap" />
@@ -256,38 +254,29 @@
       <StackPanel Grid.Column="1" Spacing="16">
         <!-- Collapsible Notifications Card -->
         <Border Classes="ll-card">
-          <StackPanel Spacing="12">
+          <StackPanel Spacing="0">
             <Button Classes="ll-accordion-header"
+                    Classes.collapsed="{Binding !IsNotificationsExpanded}"
                     Command="{Binding ToggleNotificationsExpandedCommand}">
-              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                <TextBlock Grid.Column="0"
-                           Classes="ll-section-title"
-                           VerticalAlignment="Center"
-                           Text="{loc:Tr home.notifications_title}" />
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                  <TextBlock Classes="ll-section-title" Text="{loc:Tr home.notifications_title}" />
+                </StackPanel>
                 <Border Grid.Column="1"
-                        Classes="ll-banner-info"
-                        Padding="8,2"
-                        CornerRadius="{DynamicResource LlRadiusPill}"
+                        Classes="ll-accordion-count"
                         IsVisible="{Binding HasNotifications}">
                   <TextBlock Classes="ll-mono"
                              FontSize="11"
                              Foreground="{DynamicResource LlInfoFgBrush}"
                              Text="{Binding NotificationCount}" />
                 </Border>
-                <TextBlock Grid.Column="2"
-                           Classes="ll-mono"
-                           VerticalAlignment="Center"
-                           Text="▾"
-                           IsVisible="{Binding IsNotificationsExpanded}" />
-                <TextBlock Grid.Column="2"
-                           Classes="ll-mono"
-                           VerticalAlignment="Center"
-                           Text="▸"
-                           IsVisible="{Binding !IsNotificationsExpanded}" />
+                <Border Grid.Column="2" Classes="ll-accordion-chevron">
+                  <Path Classes="ll-chevron" />
+                </Border>
               </Grid>
             </Button>
 
-            <StackPanel Spacing="8" IsVisible="{Binding IsNotificationsExpanded}">
+            <StackPanel Classes="ll-accordion-body" Spacing="8" IsVisible="{Binding IsNotificationsExpanded}">
               <Border Classes="ll-banner-ok" IsVisible="{Binding !HasNotifications}">
                 <TextBlock Foreground="{DynamicResource LlSuccessFgBrush}"
                            Text="{loc:Tr home.notifications_empty}"
@@ -315,28 +304,24 @@
 
         <!-- Collapsible Latest Releases Summary Card -->
         <Border Classes="ll-card">
-          <StackPanel Spacing="12">
+          <StackPanel Spacing="0">
             <Button Classes="ll-accordion-header"
+                    Classes.collapsed="{Binding !IsReleasesExpanded}"
                     Command="{Binding ToggleReleasesExpandedCommand}">
-              <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Grid.Column="0"
-                           Classes="ll-section-title"
-                           VerticalAlignment="Center"
-                           Text="{loc:Tr home.releases_title}" />
-                <TextBlock Grid.Column="1"
-                           Classes="ll-mono"
-                           VerticalAlignment="Center"
-                           Text="▾"
-                           IsVisible="{Binding IsReleasesExpanded}" />
-                <TextBlock Grid.Column="1"
-                           Classes="ll-mono"
-                           VerticalAlignment="Center"
-                           Text="▸"
-                           IsVisible="{Binding !IsReleasesExpanded}" />
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                  <TextBlock Classes="ll-section-title" Text="{loc:Tr home.releases_title}" />
+                  <TextBlock Classes="ll-accordion-summary ll-mono"
+                             IsVisible="{Binding !IsReleasesExpanded}"
+                             Text="{Binding LatestReleaseTag}" />
+                </StackPanel>
+                <Border Grid.Column="2" Classes="ll-accordion-chevron">
+                  <Path Classes="ll-chevron" />
+                </Border>
               </Grid>
             </Button>
 
-            <StackPanel Spacing="10" IsVisible="{Binding IsReleasesExpanded}">
+            <StackPanel Classes="ll-accordion-body" Spacing="10" IsVisible="{Binding IsReleasesExpanded}">
               <Border Classes="ll-card-soft" IsVisible="{Binding HasLatestRelease}">
                 <StackPanel Spacing="6">
                   <TextBlock Classes="ll-mono"
@@ -355,11 +340,10 @@
 
               <ItemsControl ItemsSource="{Binding LatestReleaseHighlights}">
                 <ItemsControl.ItemTemplate>
-                  <DataTemplate>
-                    <TextBlock Classes="ll-muted"
-                               Margin="0,0,0,4"
-                               Text="{Binding}"
-                               TextWrapping="Wrap" />
+                  <DataTemplate DataType="updates:MarkdownBlock">
+                    <TextBlock Classes="ll-markdown-compact"
+                               TextWrapping="Wrap"
+                               controls:MarkdownInlines.Block="{Binding}" />
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>

@@ -122,7 +122,7 @@ public sealed partial class PlayViewModel : ViewModelBase
 
     public ObservableCollection<HomeNotificationItem> Notifications { get; } = [];
 
-    public ObservableCollection<string> LatestReleaseHighlights { get; } = [];
+    public ObservableCollection<MarkdownBlock> LatestReleaseHighlights { get; } = [];
 
     public ObservableCollection<CarouselSlideItem> CarouselSlides { get; } = [];
 
@@ -607,7 +607,7 @@ public sealed partial class PlayViewModel : ViewModelBase
                         break;
                     }
 
-                    LatestReleaseHighlights.Add($"• {item}");
+                    LatestReleaseHighlights.Add(MarkdownDocumentParser.ParseBulletItem(item));
                 }
             }
 

@@ -56,7 +56,7 @@ public sealed class HeadlessUiRenderTests
                         "v2026.12.06-amd-4.6",
                         "amd-4.6: RX 9000 shader crash fixed, ultrawide monitors",
                         DateTimeOffset.UtcNow,
-                        "**Shader recompile: yes**\n## Changelog\n### Crashes\n- RX 9000 crash while building shaders fixed.\n- Slow after respawn fixed.",
+                        "**Shader recompile: yes**\n## Changelog\n### Crashes\n- **RX 9000** crash while building shaders fixed (`amdxc64.dll`).\n- Slow after respawn fixed ([#348](https://github.com/iceboerg00/larp-amd/issues/348)).\n### Display\n- *Ultrawide* monitors now keep the correct aspect ratio.",
                         [])
                 ]));
             services.AddSingleton(fakeUpdater);
@@ -125,8 +125,39 @@ public sealed class HeadlessUiRenderTests
                 darkFrame.Save(Path.Combine(scratchDir, "fixed_dark.png"));
             }
 
+            // Home release highlights are structured Markdown blocks (no raw ** / ` tokens)
+            Assert.NotEmpty(mainVm.Play.LatestReleaseHighlights);
+            Assert.All(mainVm.Play.LatestReleaseHighlights, static block =>
+                Assert.DoesNotContain(block.Spans, static s => s.Text.Contains("**", StringComparison.Ordinal) || s.Text.Contains('`')));
+
             Avalonia.Controls.ScrollViewer? sv = Avalonia.VisualTree.VisualExtensions.FindDescendantOfType<Avalonia.Controls.ScrollViewer>(window);
-            Avalonia.Controls.TransitioningContentControl? tcc = Avalonia.VisualTree.VisualExtensions.FindDescendantOfType<Avalonia.Controls.TransitioningContentControl>(window);
+            Assert.NotNull(sv);
+            sv.ScrollToEnd();
+            PumpFrames();
+            using (Bitmap? homeBottomFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(homeBottomFrame);
+                homeBottomFrame.Save(Path.Combine(scratchDir, "v3_home_bottom_expanded.png"));
+            }
+
+            mainVm.Play.ToggleHardwareExpanded();
+            mainVm.Play.ToggleNotificationsExpanded();
+            mainVm.Play.ToggleReleasesExpanded();
+            PumpFrames();
+            sv.ScrollToEnd();
+            PumpFrames();
+            using (Bitmap? homeCollapsedFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(homeCollapsedFrame);
+                homeCollapsedFrame.Save(Path.Combine(scratchDir, "v3_home_bottom_collapsed.png"));
+            }
+
+            mainVm.Play.ToggleHardwareExpanded();
+            mainVm.Play.ToggleNotificationsExpanded();
+            mainVm.Play.ToggleReleasesExpanded();
+            sv.ScrollToHome();
+            PumpFrames();
+
             PlayView? pv = Avalonia.VisualTree.VisualExtensions.FindDescendantOfType<PlayView>(window);
             Assert.NotNull(pv);
             if (pv.Content is Avalonia.Controls.StackPanel sp)

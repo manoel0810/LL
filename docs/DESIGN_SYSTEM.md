@@ -91,7 +91,8 @@ Bundled font assets in `LL.App/Assets/Fonts/` ensure identical rendering across 
   - Status Badges & Chips: `999px` (pill) or `8px` (`LlRadiusChip`)
 - **Card Framing**: `1px` solid `LlBorderBrush`, `20px–24px` inner padding, `16px` gap between sibling cards.
 - **SPA Navigation Shell**:
-  - Collapsible left SPA rail (`236px` expanded / `74px` collapsed with animated width transition) featuring the **original interlocking geometric `LL` monogram** (`Assets/ll-icon.png`), launcher version badge (`v0.1.0`), icon+label navigation pills, and active `larp` installation status card.
+  - Collapsible left SPA rail (`236px` expanded / `86px` collapsed with animated width transition) featuring the **original interlocking geometric `LL` monogram** (`Assets/ll-icon.png`), launcher version badge (`v0.1.0`), icon+label navigation pills, and active `larp` installation status card. The vector double-chevron toggle (`Button.ll-rail-toggle`) sits to the right of the brand when expanded and moves **below the centered logo** when collapsed (rotating 180°); collapsed pills become centered icon-only buttons with tooltips.
+  - **Collapsible Cards** (`Button.ll-accordion-header`): full-width rounded header with a circular animated chevron (`Path.ll-chevron`, rotates `-90°` when collapsed), optional count pill (`Border.ll-accordion-count`), and a one-line muted summary (`TextBlock.ll-accordion-summary`, e.g. detected GPU or latest release tag) shown only while collapsed.
   - Top SPA header bar (`58px` height) displaying the active section title, version badge, **expandable Notifications drawer toggle** (clicking any alert navigates to its target screen), prominent **Quick Theme Toggle button**, and zero-clipping inner-bordered `ScrollViewer` (`CrossFade` `200ms`).
   - Responsive layout supporting minimum `1040×680` desktop windows cleanly with fluid grid wrapping.
 
@@ -102,6 +103,7 @@ Bundled font assets in `LL.App/Assets/Fonts/` ensure identical rendering across 
 1. **Play (Start)**
    - **Hero Game Carousel (Minecraft-Launcher-Inspired)**: Full-bleed `22px` hero showcase using horizontal `PageSlide` transitions, original Vice/Sunset banners (plus optional user-supplied BYOF custom covers), prev/next arrows, animated indicator dots, recommended profile badge, and gradient **Launch** CTA.
    - **Local Installation & BYOF Selector**: Switcher for managed runtimes or pre-configured external local `larp` folders (hydrating `options.ini`, `BUILD.txt`, `game-dir.txt`, `launcher.ini` non-destructively) + executable picker.
+   - **Releases & Notifications Cards**: Release highlights render through the same native Markdown renderer as Updates (`MarkdownDocumentParser.ParseBulletItem` + `MarkdownInlines`): bold, italic, inline code chips, and link labels — never raw `**` / `` ` `` tokens.
    - **Preflight Health Strip & Hardware Card**: Compact status pills checking Game Folder validity, RAM + Page File (`>= 11 GB`), GPU Mesh Shader support (`RX 6000+` / `RTX 2000+`), and installed `larp` version.
 2. **Graphics & Smart Presets**
    - Display mode (`Windowed`, `Borderless`, `Fullscreen`), target refresh, HDR10 (`LARP_HDR`, paper white / max nits), FPS cap, Upscaler, Frame Generation (`XeSS 2x`, `FSR 2x`, `DLSS-G`), Low Latency (`Anti-Lag 2`, `Reflex`), Stream Budget.
@@ -110,7 +112,7 @@ Bundled font assets in `LL.App/Assets/Fonts/` ensure identical rendering across 
    - Input mode (`Auto`, `Mouse & Keyboard`, `Gamepad`), prompt icon style (`Auto`, `Xbox`, `PlayStation`, `Key Caps`), DualSense adaptive triggers/lightbar (`LARP_DS_*`), mouse sensitivity/invert, and `bindings.ini` keymap editor.
 4. **Updates & Changelogs**
    - Automatically fetches `iceboerg00/larp-amd` and `manoel0810/LL` releases upon opening the view.
-   - Renders changelogs as rich structured Markdown typography (bold headings, bullet lists, inline monospace code badges via `MarkdownDocumentParser`) instead of raw Markdown text, with prominent **"Shader Recompile Required"** alerts, 1-click non-destructive installs (automatically syncing the Home installation list), and **Installed Versions / Rollback** list.
+   - Renders changelogs as rich structured Markdown typography (bold headings, bullet lists, italics, inline monospace code chips via `MarkdownDocumentParser`; brushes are bound to theme resources so Dark/Light switching repaints instantly) instead of raw Markdown text, with prominent **"Shader Recompile Required"** alerts, 1-click non-destructive installs (automatically syncing the Home installation list), and **Installed Versions / Rollback** list.
 5. **Diagnostics & Problems**
    - Symptom-to-fix cards (e.g., *Device Removed `-2005270523`*, *Shader Build Crash `-1073741819`*, *FSR Flicker*, *Blue Map on 8 GB VRAM*).
    - Expert overrides (`LARP_LEAVE_OUT`, `LARP_AMD_LEAVE_OUT`, `compile_threads`, `pipeline_hold`) separated clearly with a **Reset to Defaults** action.
