@@ -1,0 +1,70 @@
+# LL (Larp Launcher) — Features & Roadmap
+
+## 1. Core Feature Matrix
+
+### A. Smart Hardware Preset Engine
+- Probes GPU vendor/architecture (`AMD RX 6000 / 7000 / 9000`, `NVIDIA RTX 2000–5000`, `Intel Arc`), VRAM capacity, system RAM, Windows page file size, and OS platform.
+- Automatically selects optimal baseline settings:
+  - **12 GB+ VRAM** → `Xbox Series X` profile (full texture streaming budget).
+  - **8–10 GB VRAM** → `Xbox Series S` profile (lower stream budget, prevents blue-screen map/pause stalls).
+  - **RAM + Page File < 11 GB** → Proactive preflight warning before launch to avoid `"memory allocation failed"` crashes.
+  - **Unsupported GPUs** (e.g., RX 5000 / Vega / GTX 10-series lacking mesh shaders) → Clear preflight blocker explaining the hardware requirement.
+  - **Vendor-aware defaults**: Enables `Anti-Lag 2` options for AMD, `nv-profile` shader heap helper for NVIDIA, `XeSS` defaults, and hides options irrelevant to the user's GPU.
+
+### B. Dual Updater with Changelogs & Safe `data/` Preservation
+- **Larp Runtime Updater** (`iceboerg00/larp-amd` releases, plus configurable custom/fork channel):
+  - Fetches GitHub Release notes, asset sizes, and release dates.
+  - Renders structured **Changelogs** with highlighted badges for **"Shader Recompile Required"**, **"Breaking Config Change"**, and **"AMD / NVIDIA Fix"**.
+  - Downloads `.zip` archives with streaming progress (MB/s, ETA) and verifies integrity via SHA-256 when provided.
+  - Installs into isolated `runtimes/larp/<tag>/` folders and safely preserves/migrates user `data/` (saves and settings) without overwriting user files.
+  - Keeps previous installed versions available for **1-Click Rollback**.
+- **Launcher Self-Updater** (`manoel0810/LL` releases):
+  - Checks for new LL releases asynchronously on startup (or manually), displays release changelog, downloads the OS-specific package (`win-x64`, `osx-arm64`, `linux-x64`, etc.), verifies checksum, and performs an atomic swap + restart.
+
+### C. Visual Configurator & Environment Orchestration
+- Typed UI editors backed by `options.ini`, `controls.ini` / `bindings.ini`, `settings.ini`, and `LARP_*` environment variables.
+- Live command-line preview showing the exact `larp.exe run ...` invocation and environment variables that will be passed at launch.
+- Profile presets (e.g., *Recommended*, *Maximum Quality*, *8 GB VRAM Safe*, *Low Latency*) with 1-click **Reset to Defaults**.
+
+### D. Diagnostics, Crash Advisor & Log Bundler
+- Automatic post-exit inspection when `larp.exe` returns a non-zero exit code:
+  - `-2005270523` (`DXGI_ERROR_DEVICE_REMOVED`) → Suggests enabling GPU crash data collection and inspecting recent shader overrides.
+  - `-1073741819` (`ACCESS_VIOLATION` in `amdxc64.dll` on older builds) → Advises updating `larp-amd` or setting wave width / compile threads.
+- **One-Click Sanitized Log Zip**: Runs `larp.exe zip-logs` (or replicates username/home-path redaction for launcher logs) and packages `logs/`, `crashes.log`, and `.ini` files for easy bug reporting.
+- **Built-in Security Warning**: Alerts users never to run unverified PowerShell/shell snippets (`irm`/`iex`) posted in third-party comments.
+
+### E. Cross-Platform Experience
+- Compiles and runs natively on Windows, macOS, and Linux.
+- On macOS and Linux, all UI, changelog browsing, config editing, hardware inspection, and update management work natively; launching `larp.exe` can target a user-configured Wine/Proton/CrossOver executable or run in Config-Only preparation mode.
+
+---
+
+## 2. Development Roadmap
+
+### Phase 0 — Foundation, Standards & Governance *(Current)*
+- [x] Define 3-layer clean modular architecture (`docs/ARCHITECTURE.md`)
+- [x] Define PortWatch VI-inspired Design System & exact color tokens (`docs/DESIGN_SYSTEM.md`)
+- [x] Document `iceboerg00/larp-amd` CLI, INI, and `LARP_*` integration (`docs/LARP_INTEGRATION.md`)
+- [x] Establish coding standards (`docs/CODING_STANDARDS.md`) and explicit AI rules (`AGENTS.md`, `CLAUDE.md`, `.antigravity/`, `.cursor/`, `.github/`)
+- [x] Initialize public GitHub repository `manoel0810/LL` under `GPL-3.0-or-later`
+
+### Phase 1 — Solution Scaffold & Core Domain (`LL.Core` + `LL.Tests`)
+- [ ] Create `LL.slnx`, `Directory.Build.props`, `Directory.Packages.props` (`net10.0`)
+- [ ] Implement `Result<T>`, `HardwareProfile`, `LaunchProfile`, `LarpReleaseInfo`
+- [ ] Implement `IniParser` (comment-preserving), `ChangelogParser`, `SmartPresetEngine`, and `CrashAdvisor`
+- [ ] Achieve 90%+ unit test coverage on `LL.Core` with `xUnit`
+
+### Phase 2 — Infrastructure & Dual Updater (`LL.Infrastructure`)
+- [ ] Implement cross-platform `HardwareDetector` (Windows DXGI/WMI, macOS `system_profiler`, Linux `vulkaninfo`/`lspci`/`/proc/meminfo`)
+- [ ] Implement `GitHubReleaseClient` + `Sha256Verifier` + `LarpRuntimeManager` (versioned installs + `data/` preservation + rollback)
+- [ ] Implement `SelfUpdateService` (platform asset matching + atomic updater handoff)
+- [ ] Implement `LarpProcessRunner` and `LogBundler` (username/path redaction)
+
+### Phase 3 — Avalonia UI & Design System (`LL.App`)
+- [ ] Implement `Tokens.axaml` (Dark/Light `ThemeDictionaries`), bundled `Inter Tight` / `Inter` / `JetBrains Mono` fonts, and shared control styles
+- [ ] Build Navigation Shell + **Play**, **Graphics**, **Controls**, **Updates & Changelogs**, **Diagnostics**, and **Settings** views
+- [ ] Wire `CommunityToolkit.Mvvm` ViewModels with reactive preflight checks and live process telemetry
+
+### Phase 4 — Cross-Platform CI/CD & Packaging
+- [ ] Add GitHub Actions workflows verifying `dotnet test` and `dotnet publish` on `win-x64`, `osx-arm64`, and `linux-x64`
+- [ ] Publish tagged releases (`win-x64.zip`, `osx-arm64.tar.gz`, `linux-x64.tar.gz`) with `.sha256` manifests for LL self-updates

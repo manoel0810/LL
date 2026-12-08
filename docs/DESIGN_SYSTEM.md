@@ -1,0 +1,121 @@
+# LL (Larp Launcher) — Visual Design System
+
+## 1. Visual Inspiration & Aesthetic Direction
+
+LL's visual identity is directly inspired by **[4lwayz/portwatch-vi](https://github.com/4lwayz/portwatch-vi)**:
+
+- **Clean, High-Contrast Surfaces**: Uncluttered cards with crisp `1px` borders, generous whitespace, and clear visual hierarchy.
+- **Vice / Sunset Signature Accent**: A vivid violet-to-magenta-to-tangerine gradient (`#7A5CFF` → `#FF2E7E` → `#FF8A3D`) reserved for primary CTAs, active progress bars, and hero status indicators.
+- **Telemetry-First Clarity**: Hardware specs, VRAM budgets, driver versions, version tags, and download speeds always render in `tabular-nums` so columns never jitter.
+- **Dual Theme Support**: Dark-first default (ideal for a game launcher) paired with a crisp Light mode inspired by PortWatch VI's signature white surface palette. Users can choose **System**, **Dark**, or **Light**.
+- **Progressive Disclosure**: Essential actions (**Launch**, **Recommended Preset**, **Update Available**) sit up front; expert `LARP_*` toggles and shader hashes stay tucked cleanly in the **Problems / Expert** section.
+
+---
+
+## 2. Color Tokens (Exact Palette)
+
+All colors must be defined in `LL.App/Styles/Tokens.axaml` using Avalonia `ThemeDictionaries` (`Dark` and `Light`) and referenced via `DynamicResource`.
+
+### Surface, Border & Typography Tokens
+
+| Semantic Token | Dark Theme (`Dark`) | Light Theme (`Light`) | Usage |
+|---|---|---|---|
+| `LlBgBrush` | `#0B0C12` | `#FFFFFF` | Main window background canvas |
+| `LlSurfaceBrush` | `#12131C` | `#FFFFFF` | Primary cards, modals, panels |
+| `LlSurfaceSoftBrush` | `#161722` | `#F6F7FA` | Secondary containers, recessed inputs, table rows |
+| `LlSurfaceElevatedBrush` | `#1D1F2C` | `#EEF0F5` | Hover states, active chips, elevated popovers |
+| `LlNavBgBrush` | `#CC0B0C12` | `#D1FFFFFF` | Top navigation bar glass fill (~80–82% opacity) |
+| `LlBorderBrush` | `#262838` | `#EBECF1` | Default `1px` card and divider strokes |
+| `LlBorderStrongBrush` | `#34374A` | `#DFE1E9` | Input borders, focused tracks, button outlines |
+| `LlTrackBrush` | `#262838` | `#E3E5EC` | Progress bar / slider track background |
+| `LlInkBrush` | `#ECEEF3` | `#0D0E14` | Primary headings and body text |
+| `LlInkSecondaryBrush` | `#C9CCD6` | `#2B2D38` | Subheadings, secondary labels |
+| `LlMutedBrush` | `#9297A7` | `#6B6F7E` | Helper text, timestamps, metadata captions |
+| `LlFaintBrush` | `#6D7283` | `#9A9EAC` | Disabled labels, subtle placeholders |
+
+### Brand Gradient & Accent Tokens
+
+| Token | Value | Usage |
+|---|---|---|
+| `LlAccentViolet` | `#7A5CFF` | Focus ring (`45%` alpha), active nav pill border, violet accent |
+| `LlAccentPink` | `#FF2E7E` | Gradient midpoint, highlight indicators |
+| `LlAccentOrange` | `#FF8A3D` | Gradient endpoint, active release highlights |
+| `LlAccentGold` | `#FFC24D` | Shader recompile notice / milestone badge |
+| `LlGradientAccentBrush` | `LinearGradient(#7A5CFF 0%, #FF2E7E 55%, #FF8A3D 100%)` | Primary **Play / Launch** CTA, update progress bar, brand ring mark |
+| `LlGradientSoftBrush` | `LinearGradient(#1F7A5CFF, #1FFF2E7E, #1FFF8A3D)` | Highlighted card banners (12% opacity wash) |
+
+### Semantic Status Tokens
+
+| Status | Dark BG / Border / FG | Light BG / Border / FG | Usage |
+|---|---|---|---|
+| **Success / Ready** | `#0F2A1F` / `#1D5A3F` / `#4FD69A` | `#E8F8F0` / `#B7E7CF` / `#0D7A4E` | Ready to launch, SHA-256 verified, up-to-date |
+| **Warning / Recompile** | `#2A1A0C` / `#5C3B1A` / `#FFA66B` | `#FFF3E8` / `#F5CFA8` / `#A14708` | Shader recompile expected, low page file warning |
+| **Error / Crash** | `#2C1214` / `#5C2428` / `#FF8A8E` | `#FFF1F1` / `#F3C2C4` / `#B4262B` | Device removed, unsupported GPU, checksum mismatch |
+| **Info / Advisory** | `#171530` / `#3B3363` / `#AD9BFF` | `#FAF9FF` / `#DDD7FF` / `#5136D6` | Smart preset explanation, release notes callout |
+
+### Hardware & Platform Vendor Badges
+
+| Vendor / Platform | Dark Foreground | Light Foreground | Usage |
+|---|---|---|---|
+| **AMD Radeon** | `#FF7B7B` | `#C8102E` | GPU badge (`RX 6000 / 7000 / 9000`) & AMD-specific fixes |
+| **NVIDIA GeForce** | `#A3D94A` | `#4A7A00` | GPU badge (`RTX 2000–5000`) & DLSS-G / `nv-profile` |
+| **Intel Arc** | `#6CB6FF` | `#0A5FB4` | GPU badge & XeSS 2x–4x indicators |
+| **macOS / Apple** | `#C9CED8` | `#4B5160` | Host platform badge on macOS |
+
+---
+
+## 3. Typography & Hierarchy
+
+Bundled font assets in `LL.App/Assets/Fonts/` ensure identical rendering across Windows, macOS, and Linux:
+
+| Role | Font Family | Weights | Size / Line Height | Notes |
+|---|---|---|---|---|
+| **Hero / Page Title** | `Inter Tight` | `800` (ExtraBold) | `28px / 34px` | Tight tracking (`-0.02em`) |
+| **Section Heading** | `Inter Tight` | `700` (Bold) | `18px / 24px` | Card titles and modal headers |
+| **Card Subhead** | `Inter Tight` | `600` (SemiBold) | `15px / 20px` | Setting group headers |
+| **Body / Description** | `Inter` | `400` / `500` | `14px / 21px` | Every setting carries a concise 1-line helper below it |
+| **Caption / Micro** | `Inter` | `500` / `600` | `12px / 16px` | Badges, timestamps, hardware tags |
+| **Telemetry / Code** | `JetBrains Mono` | `400` / `600` | `12px–13px` | Exit codes, shader hashes, `LARP_*` env vars, logs (`tabular-nums`) |
+
+---
+
+## 4. Layout, Spacing & Geometry
+
+- **Base Spacing Grid**: `4px` increments (`8px`, `12px`, `16px`, `20px`, `24px`, `32px`).
+- **Corner Radii**:
+  - Primary Cards & Hero Panels: `22px` (`LlRadiusCard`)
+  - Buttons, TextBoxes, ComboBoxes, Navigation Pills: `14px` (`LlRadiusControl`)
+  - Status Badges & Chips: `999px` (pill) or `8px` (`LlRadiusChip`)
+- **Card Framing**: `1px` solid `LlBorderBrush`, `20px–24px` inner padding, `16px` gap between sibling cards.
+- **Navigation Shell**:
+  - Top glassmorphic header bar (`64px` height) with the **LL circular gradient ring mark**, section navigation pills, active `larp` version indicator, and quick theme toggle.
+  - Responsive layout supporting minimum `1040×680` desktop windows cleanly with fluid grid wrapping.
+
+---
+
+## 5. Core Screen Anatomy
+
+1. **Play (Start)**
+   - **Hero Launch Card**: Title path picker, detected GPU/VRAM pill, recommended console profile (`Series X` vs. `Series S`), **"Apply Recommended Settings"** smart button, and gradient **Launch** CTA.
+   - **Preflight Health Strip**: Compact status pills checking Game Folder validity, RAM + Page File (`>= 11 GB`), GPU Mesh Shader support (`RX 6000+` / `RTX 2000+`), and installed `larp` version.
+2. **Graphics & Smart Presets**
+   - Display mode (`Windowed`, `Borderless`, `Fullscreen`), target refresh, HDR10 (`LARP_HDR`, paper white / max nits), FPS cap, Upscaler, Frame Generation (`XeSS 2x`, `FSR 2x`, `DLSS-G`), Low Latency (`Anti-Lag 2`, `Reflex`), Stream Budget.
+   - Unsupported options for the detected GPU vendor are hidden or cleanly gated with an explanation tooltip.
+3. **Controls**
+   - Input mode (`Auto`, `Mouse & Keyboard`, `Gamepad`), prompt icon style (`Auto`, `Xbox`, `PlayStation`, `Key Caps`), DualSense adaptive triggers/lightbar (`LARP_DS_*`), mouse sensitivity/invert, and `bindings.ini` keymap editor.
+4. **Updates & Changelogs**
+   - Split view for **Larp Compatibility Layer (`iceboerg00/larp-amd`)** and **LL Launcher (`manoel0810/LL`)**.
+   - Shows current vs. latest release tag, formatted Markdown changelog, prominent **"Shader Recompile Required"** badge when applicable, 1-click update preserving `data/`, and **Installed Versions / Rollback** list.
+5. **Diagnostics & Problems**
+   - Symptom-to-fix cards (e.g., *Device Removed `-2005270523`*, *Shader Build Crash `-1073741819`*, *FSR Flicker*, *Blue Map on 8 GB VRAM*).
+   - Expert overrides (`LARP_LEAVE_OUT`, `LARP_AMD_LEAVE_OUT`, `compile_threads`, `pipeline_hold`) separated clearly with a **Reset to Defaults** action.
+   - **Export Sanitized Log Zip** button wrapping `larp.exe zip-logs` + launcher diagnostics with usernames stripped.
+
+---
+
+## 6. Strict Styling Rules for Contributors & AI Agents
+
+1. **Never hardcode hex colors** (`#0B0C12`, `#FFFFFF`, etc.) inside any View `.axaml` or C# file. Only `Styles/Tokens.axaml` defines palette hex values.
+2. **Always use `{DynamicResource Ll...}`** so Dark/Light theme switching applies instantaneously without restarting the app.
+3. **Do not invent ad-hoc radii or shadows**; reuse `LlRadiusCard` (`22`) and `LlRadiusControl` (`14`) and shared button/card styles in `Styles/Controls.axaml`.
+4. **Always enforce `FontFeature` tabular numbers** on FPS, VRAM, file size, percentage, and version strings.

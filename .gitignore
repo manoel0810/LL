@@ -1,0 +1,41 @@
+# .NET / Visual Studio / Rider / VS Code
+bin/
+obj/
+out/
+artifacts/
+publish/
+TestResults/
+coverage/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+.idea/
+*.DotSettings.user
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# LL (Larp Launcher) local runtime & user artifacts
+runtimes/
+data/
+logs/
+*.log
+*.ini
+*.dmp
+*.zip
+!docs/*.example.ini
+
+# Crash / temp / cache
+temp/
+tmp/
+*.tmp
+*.bak

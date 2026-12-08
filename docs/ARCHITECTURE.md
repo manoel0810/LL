@@ -1,0 +1,106 @@
+# LL (Larp Launcher) — Architecture Specification
+
+## 1. High-Level Goals
+
+**LL (Larp Launcher)** is a cross-platform .NET desktop launcher, smart configurator, and dual updater for the **`larp` Xbox Series X|S compatibility layer** ([iceboerg00/larp-amd](https://github.com/iceboerg00/larp-amd)).
+
+Its architecture prioritizes four non-negotiable properties:
+
+1. **Simple Maintenance**: A clean, shallow 3-layer modular solution (`LL.Core`, `LL.Infrastructure`, `LL.App`) with zero hidden magic, zero reflection-heavy frameworks, and zero circular dependencies.
+2. **Strict Layer Boundaries**: Business rules, smart preset heuristics, INI parsing, and update manifests live exclusively in `LL.Core` with zero UI, OS, or HTTP framework dependencies.
+3. **True Cross-Platform Compilation**: Built on **.NET 10 LTS** (`net10.0`) and **Avalonia UI 11.x**, compiling and running natively on **Windows (`win-x64`, `win-arm64`)**, **macOS (`osx-arm64`, `osx-x64`)**, and **Linux (`linux-x64`, `linux-arm64`)**.
+4. **Non-Destructive Runtime Management**: Versioned `larp` runtime folders (`runtimes/larp/<tag>/`) keep user saves and settings (`data/`) isolated so updates and 1-click rollbacks never clobber user state.
+
+---
+
+## 2. Solution & Project Layout
+
+```text
+LL/
+├── LL.slnx                          # Solution file
+├── Directory.Build.props            # Shared TFM (net10.0), Nullable, ImplicitUsings, Analyzers
+├── Directory.Packages.props         # Central Package Management (CPM)
+├── src/
+│   ├── LL.Core/                     # Pure domain models, Result<T>, presets, INI/changelog parsers, interfaces
+│   ├── LL.Infrastructure/           # GitHub Releases API, SHA-256 downloads, OS hardware detection, process/shell adapters
+│   └── LL.App/                      # Avalonia UI views, ViewModels, DI composition root, Design System theme tokens
+├── tests/
+│   └── LL.Tests/                    # xUnit + NSubstitute unit and integration tests
+├── docs/                            # Canonical documentation (this directory)
+├── AGENTS.md                        # Canonical AI agent handbook
+├── CLAUDE.md                        # Claude / Claude Code rules
+├── .antigravity/rules/              # Antigravity workspace rules
+├── .cursor/rules/                   # Cursor workspace rules
+└── .github/copilot-instructions.md  # GitHub Copilot workspace instructions
+```
+
+---
+
+## 3. Dependency Rules & Layer Diagram
+
+Dependencies strictly flow downward toward `LL.Core`. Reverse references are forbidden.
+
+```mermaid
+flowchart TD
+    App["LL.App (Avalonia UI + ViewModels + DI)"] --> Infra["LL.Infrastructure (OS, HTTP, IO, Process)"]
+    App --> Core["LL.Core (Models, Presets, Parsers, Contracts)"]
+    Infra --> Core
+    Tests["LL.Tests (xUnit + NSubstitute)"] --> Core
+    Tests --> Infra
+    Tests --> App
+```
+
+### Layer Responsibilities
+
+| Layer | Allowed Dependencies | Responsibilities | Forbidden |
+|---|---|---|---|
+| `LL.Core` | .NET BCL only (no NuGet UI/HTTP/OS packages) | Domain entities, `Result<T>`, `HardwareProfile`, `SmartPresetEngine`, `LarpConfigMapper`, `IniParser`, `ChangelogParser`, `CrashAdvisor`, service interfaces | `Avalonia`, `HttpClient`, `System.Diagnostics.Process`, `Microsoft.Win32`, `File.*` direct I/O |
+| `LL.Infrastructure` | `LL.Core`, `System.Net.Http`, OS-specific APIs behind `#if` or runtime OS guards | GitHub Releases client, streaming download + SHA-256 verifier, atomic file swaps, hardware detection (`DXGI`/`WMI` on Win, `system_profiler` on macOS, `lspci`/`vulkaninfo`/`/proc/meminfo` on Linux), process runner, zip bundler | Direct references to Avalonia controls or ViewModels |
+| `LL.App` | `LL.Core`, `LL.Infrastructure`, `Avalonia`, `CommunityToolkit.Mvvm`, `Microsoft.Extensions.DependencyInjection` | Views (`.axaml`), ViewModels, navigation shell, theme switcher, localized strings, DI registration | Business rules in code-behind, hardcoded hex colors, direct `HttpClient` or raw OS calls in ViewModels |
+
+---
+
+## 4. Core Service Abstractions (`LL.Core.Abstractions`)
+
+All cross-boundary capabilities are modeled as small, single-purpose interfaces in `LL.Core`:
+
+| Interface | Responsibility |
+|---|---|
+| `IHardwareDetector` | Probes host OS, CPU, system RAM, page/swap size, and GPU vendor/model/VRAM/PCI ID/driver version. |
+| `ISmartPresetEngine` | Maps a `HardwareProfile` + target title capabilities to a recommended `LaunchProfile` (Series X vs. Series S, stream budget, upscaler, frame generation, Anti-Lag 2, AMD workarounds). |
+| `IConfigSerializer` | Reads and writes `options.ini`, `controls.ini` / `bindings.ini`, and `settings.ini` cleanly while preserving unknown keys and comments. |
+| `ILarpRuntimeManager` | Manages versioned `larp` runtime directories (`runtimes/larp/<tag>/`), active version pointer, `data/` symlink/copy preservation, and 1-click rollback. |
+| `ILarpUpdateService` | Queries GitHub Releases for `iceboerg00/larp-amd` (or user-configured fork/channel), parses changelogs and shader-recompile notices, verifies SHA-256 checksums, and stages installs. |
+| `ISelfUpdateService` | Queries GitHub Releases for `manoel0810/LL`, verifies platform artifact checksums, stages replacement binary, and invokes the OS-appropriate atomic restart/swap flow. |
+| `ILarpProcessRunner` | Resolves CLI flags and `LARP_*` environment variables, launches `larp.exe` (native on Windows, optional Wine/Proton/CrossOver wrapper on Linux/macOS), and streams stdout/stderr/exit codes. |
+| `ICrashAdvisor` | Inspects `crashes.log`, runtime logs, and exit codes (e.g., `-2005270523`, `-1073741819`) to surface actionable, one-click remediations. |
+| `ILogBundler` | Aggregates sanitized logs and `.ini` files (stripping host usernames and home directory paths) into a shareable `.zip` report. |
+| `IPlatformShell` | Abstracts file/folder pickers, opening URLs, revealing paths in Explorer/Finder/xdg-open, and reading/setting OS theme preference. |
+
+---
+
+## 5. Cross-Platform Execution Strategy
+
+`larp.exe` itself targets Windows D3D12 (`win-x64`). **LL** is designed so the full launcher codebase compiles, runs tests, and presents a native desktop experience on **Windows, macOS, and Linux**:
+
+| Capability | Windows (`win-x64`/`arm64`) | macOS (`osx-arm64`/`x64`) | Linux (`linux-x64`/`arm64`) |
+|---|---|---|---|
+| **Launcher UI & Navigation** | Native Avalonia | Native Avalonia | Native Avalonia |
+| **Hardware Detection** | DXGI / WMI (`GPU`, `VRAM`, `Driver`, `RAM`, `Pagefile`) | `system_profiler` / `sysctl` | `vulkaninfo` / `lspci` / `/sys/class/drm` / `/proc/meminfo` |
+| **Larp & Self Updates + Changelogs** | Full | Full | Full |
+| **Config & Smart Preset Editing** | Full | Full | Full |
+| **Game Execution (`larp.exe`)** | Native execution | Optional external compatibility wrapper (CrossOver/Whisky/Wine) or Config-Only mode with clear status badge | Optional Wine/Proton runner path or Config-Only mode with clear status badge |
+
+Non-Windows hosts **must never** throw `PlatformNotSupportedException` during UI startup, hardware probing, or update checks. Platform differences are isolated inside `LL.Infrastructure` behind `OperatingSystem.IsWindows()` / `IsMacOS()` / `IsLinux()` checks and explicit fallback models.
+
+---
+
+## 6. Architecture Decision Records (ADRs)
+
+| ID | Decision | Rationale |
+|---|---|---|
+| **ADR-001** | **Avalonia UI 11.x** over MAUI / WPF / Electron | Single C# + AXAML codebase compiling natively on Windows, macOS, and Linux without shipping Chromium; fine-grained control over custom gradients, `22px` card radii, and `ThemeDictionaries`. |
+| **ADR-002** | **.NET 10 LTS (`net10.0`)** | Long-Term Support target compatible with modern .NET SDKs (10/11+), native AOT/single-file publish readiness, and modern C# language features. |
+| **ADR-003** | **3-Layer Clean Modular Architecture** | Keeps `LL.Core` small, fast to test without mocking UI/OS, and trivially understandable for both human contributors and AI coding agents. |
+| **ADR-004** | **Versioned Runtimes + Isolated `data/`** | Mirrors `larp-amd`'s update recommendation ("unpack into a new folder and copy `data/` over") automatically, eliminating manual user error and enabling instant rollback. |
+| **ADR-005** | **GPL-3.0-or-later License** | Aligns cleanly with `iceboerg00/larp-amd` (`GPL-3.0-or-later`) and preserves open community contributions. |
