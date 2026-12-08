@@ -35,7 +35,7 @@ All human contributors and AI agents must follow these rules without exception. 
 4. **UI Thread Safety**:
    - Offload file I/O, hashing, compression, and process waits off the UI thread; dispatch UI state mutations cleanly.
 5. **Localization Discipline (`docs/LOCALIZATION.md`)**:
-   - Never hardcode user-facing display strings in `.axaml` or C# files. Every UI text must map to a flat dotted key in `locales/en-US.json` using named placeholders (`{version}`, `{vramGb}` — never positional `{0}`) so new languages can be added externally without editing source code.
+   - Never hardcode user-facing display strings in `.axaml` or C# files. Every UI text must map to a flat dotted key in `locales/pt-BR.json` (initial canonical baseline) using named placeholders (`{version}`, `{vramGb}` — never positional `{0}`) so new languages can be added externally without editing source code.
 
 ---
 

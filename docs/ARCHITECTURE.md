@@ -26,7 +26,7 @@ LL/
 │   └── LL.App/                      # Avalonia UI views, ViewModels, DI composition root, Design System theme tokens
 ├── tests/
 │   └── LL.Tests/                    # xUnit + NSubstitute unit and integration tests
-├── locales/                         # External UTF-8 JSON language catalogs (en-US.json, pt-BR.json, ...)
+├── locales/                         # External UTF-8 JSON language catalogs (pt-BR.json initial baseline, en-US.json, ...)
 ├── docs/                            # Canonical documentation (this directory)
 ├── AGENTS.md                        # Canonical AI agent handbook
 ├── CLAUDE.md                        # Claude / Claude Code rules
@@ -78,7 +78,7 @@ All cross-boundary capabilities are modeled as small, single-purpose interfaces 
 | `ILogBundler` | Aggregates sanitized logs and `.ini` files (stripping host usernames and home directory paths) into a shareable `.zip` report. |
 | `IPlatformShell` | Abstracts file/folder pickers, opening URLs, revealing paths in Explorer/Finder/xdg-open, and reading/setting OS theme preference. |
 | `ILocaleLoader` | Discovers and parses bundled and user-override `locales/*.json` catalogs without code changes. |
-| `ILocalizationService` | Resolves localized strings with deterministic fallback (`exact -> prefix -> en-US`) and notifies UI bindings on live language switches. |
+| `ILocalizationService` | Resolves localized strings with deterministic fallback (`exact -> prefix -> pt-BR`) and notifies UI bindings on live language switches. |
 
 ---
 
@@ -107,7 +107,7 @@ Non-Windows hosts **must never** throw `PlatformNotSupportedException` during UI
 | **ADR-003** | **3-Layer Clean Modular Architecture** | Keeps `LL.Core` small, fast to test without mocking UI/OS, and trivially understandable for both human contributors and AI coding agents. |
 | **ADR-004** | **Versioned Runtimes + Isolated `data/`** | Mirrors `larp-amd`'s update recommendation ("unpack into a new folder and copy `data/` over") automatically, eliminating manual user error and enabling instant rollback. |
 | **ADR-005** | **GPL-3.0-or-later License** | Aligns cleanly with `iceboerg00/larp-amd` (`GPL-3.0-or-later`) and preserves open community contributions. |
-| **ADR-006** | **Data-Driven External JSON Localization** | External `locales/<bcp47>.json` catalogs allow gradual, partial community translations and zero-code-change language additions with instant live switching and `en-US` fallback. |
+| **ADR-006** | **Data-Driven External JSON Localization** | External `locales/<bcp47>.json` catalogs (starting with `pt-BR` as initial baseline) allow gradual, partial community translations and zero-code-change language additions with instant live switching and deterministic fallback. |
 
 ### UI Framework Evaluation (Why Avalonia UI 11 Beats WPF, .NET MAUI & Electron)
 

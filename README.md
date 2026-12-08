@@ -28,7 +28,7 @@ Running and keeping `larp-amd` up to date involves managing versioned builds, pr
 - **Launcher Self-Updater**: Checks `manoel0810/LL` GitHub Releases for cross-platform launcher updates with changelog previews and verified atomic updates.
 - **Visual Configurator (`options.ini`, `bindings.ini`, `LARP_*`)**: Clean UI controls with plain-language descriptions, hidden unsupported vendor options, and live CLI preview.
 - **Crash Advisor & Sanitized Log Bundler**: Maps common exit codes (such as `-2005270523` device removed or `-1073741819` shader build faults) to actionable fixes and generates username-stripped bug-report `.zip` archives.
-- **Extensible Multi-Language Support (i18n)**: Loads external UTF-8 `locales/<bcp47>.json` catalogs dynamically at startup with `en-US` fallback and instant live switching—new or partial translations can be added gradually without modifying or recompiling source code.
+- **Extensible Multi-Language Support (i18n)**: Launches initially in **Português - Brasil (`pt-BR`)** and loads external UTF-8 `locales/<bcp47>.json` catalogs dynamically at startup with deterministic fallback and instant live switching—new or partial translations can be added gradually without modifying or recompiling source code.
 - **Cross-Platform Desktop Build**: Compiles and runs natively on **Windows**, **macOS**, and **Linux** via `.NET 10` and **Avalonia UI 11**.
 
 ---

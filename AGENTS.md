@@ -41,8 +41,8 @@ Before creating or modifying code in `LL`, read the relevant canonical docs:
    - Vice/Sunset gradient `#7A5CFF` → `#FF2E7E` → `#FF8A3D` for primary CTAs and progress bars.
    - Card radius `22px`, control radius `14px`, `Inter Tight` headings, `Inter` body, `JetBrains Mono` telemetry/logs with `tabular-nums`.
 3. **Zero Hardcoded UI Strings (Extensible i18n)**:
-   - Never hardcode user-facing text in Views or ViewModels; every visible string must use a localization key from `locales/en-US.json` with named placeholders (`{version}`, `{vramGb}` — never `{0}`).
-   - New languages must be discoverable purely by adding `locales/<bcp47>.json` files without modifying or recompiling existing C#/AXAML files, and missing keys must gracefully fall back to `en-US`.
+   - Never hardcode user-facing text in Views or ViewModels; every visible string must use a localization key from `locales/pt-BR.json` (the initial supported baseline language) with named placeholders (`{version}`, `{vramGb}` — never `{0}`).
+   - New languages must be discoverable purely by adding `locales/<bcp47>.json` files without modifying or recompiling existing C#/AXAML files, and missing keys must gracefully fall back to `pt-BR`.
 
 ---
 

@@ -5,7 +5,8 @@
 LL is built to accept new languages **gradually and without modifying, recompiling, or editing any existing C# or AXAML source files**:
 
 1. **Zero-Code-Change Extensibility**: Adding a new language requires dropping a single UTF-8 JSON file (`locales/<bcp47>.json`) into the `locales/` directory. At runtime, LL discovers every valid locale file automatically and populates the language picker dynamically.
-2. **Gradual / Partial Translation Support**: Incomplete translations never crash, throw, or leave blank buttons. Missing keys automatically fall back down a deterministic chain to `en-US`.
+2. **Initial Baseline Language (`pt-BR`)**: **Português - Brasil (`locales/pt-BR.json`)** is the initial supported language and canonical baseline catalog shipped with LL. Additional languages (`en-US`, `es-ES`, etc.) can be added gradually without changing existing code.
+3. **Gradual / Partial Translation Support**: Incomplete translations never crash, throw, or leave blank buttons. Missing keys automatically fall back down a deterministic chain to the configured baseline (`pt-BR`).
 3. **Instant Live Switching**: Changing the language in **Settings** updates every open View, header, tooltip, and dynamic status badge immediately via reactive Avalonia bindings — no restart required.
 4. **Community Override Support**: User-provided or community-tested locale files placed in `<LL_Workspace>/locales/` merge over bundled locales, allowing translators to preview edits live without rebuilding the app.
 
@@ -65,12 +66,12 @@ Every locale file uses UTF-8 encoding (without BOM) and consists of a `_meta` he
 
 ## 4. Deterministic Fallback Resolution
 
-When resolving a key `K` for active locale `L` (e.g., `pt-BR`):
+When resolving a key `K` for active locale `L` (e.g., `es-ES`):
 
 ```text
-1. Active exact locale:    L (e.g., "pt-BR")
-2. Base language prefix:   prefix(L) (e.g., "pt", if a "pt.json" catalog exists)
-3. Canonical baseline:     "en-US" (must always contain 100% of app keys)
+1. Active exact locale:    L (e.g., "es-ES")
+2. Base language prefix:   prefix(L) (e.g., "es", if an "es.json" catalog exists)
+3. Canonical baseline:     "pt-BR" (initial supported baseline containing 100% of keys; secondary fallback to "en-US" if loaded)
 4. Diagnostic fallback:    "[missing:<key>]" (never null, never empty, never throws)
 ```
 
@@ -98,6 +99,6 @@ In addition, `LocalizationResolver` exposes translation coverage metrics (`trans
 
 ## 6. How to Add a New Language (Zero Code Required)
 
-1. Copy `locales/en-US.json` to `locales/<your-bcp47-code>.json` (for example, `locales/es-ES.json`).
+1. Copy `locales/pt-BR.json` (the initial canonical baseline) to `locales/<your-bcp47-code>.json` (for example, `locales/en-US.json` or `locales/es-ES.json`).
 2. Update the `_meta` header (`code`, `nativeName`, `englishName`, `author`).
-3. Translate as many keys as desired (you can leave untranslated keys out — they automatically fall back to `en-US`) and place the file in `locales/` or `<LL_Workspace>/locales/`. Restarting is not even required if reloaded from Settings.
+3. Translate as many keys as desired (you can leave untranslated keys out — they automatically fall back to `pt-BR`) and place the file in `locales/` or `<LL_Workspace>/locales/`. Restarting is not even required if reloaded from Settings.

@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>LL.Core</RootNamespace>
+    <AssemblyName>LL.Core</AssemblyName>
+  </PropertyGroup>
+</Project>

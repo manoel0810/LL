@@ -1,0 +1,116 @@
+using LL.Core.Common;
+using LL.Core.Configuration;
+using Xunit;
+
+namespace LL.Tests.Configuration;
+
+public sealed class LarpConfigMapperTests
+{
+    [Fact]
+    public void BuildInvocationPlan_EmptyGamePath_ReturnsFailure()
+    {
+        Result<LarpInvocationPlan> result = LarpConfigMapper.BuildInvocationPlan(LaunchProfile.Default, "   ");
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("config.missing_executable", result.Error?.Code);
+    }
+
+    [Fact]
+    public void BuildInvocationPlan_SeriesSWithOverrides_MapsCliEnvAndIni()
+    {
+        LaunchProfile profile = new()
+        {
+            Console = ConsoleProfile.SeriesS,
+            StreamBudgetMb = 3072,
+            DisplayMode = DisplayMode.Fullscreen,
+            DisplayRefreshHz = 144,
+            HdrEnabled = true,
+            HdrMaxNits = 1000,
+            HdrPaperWhiteNits = 200,
+            InputMode = InputControlMode.Mnk,
+            Prompts = ButtonPromptStyle.PlayStation,
+            MouseSensitivity = 1.75,
+            MouseInvertY = true,
+            DualSenseLightbar = "7A5CFF",
+            WaveWidth = ShaderWaveWidth.Lanes32,
+            CompileThreads = ShaderCompileThreads.Fewer,
+            FrameGeneration = FrameGenerationMode.Fsr2x,
+            FrameGenPacing = FrameGenPacingMode.Larp,
+            LowLatency = LowLatencyMode.Off,
+            LeaveOutHashes = ["06a8af4c912176a2", "4cc64e0e379e2541"],
+            MfgUnlocker = true,
+            MfgUnlockerDllPath = @"C:\mods\MFGUnlocker.dll"
+        };
+
+        Result<LarpInvocationPlan> result = LarpConfigMapper.BuildInvocationPlan(profile, @"D:\Game\game.exe");
+
+        Assert.True(result.IsSuccess);
+        LarpInvocationPlan plan = result.Value;
+
+        Assert.Equal(["run", @"D:\Game\game.exe", "--execute", "--console", "series-s", "--stream-budget", "3072"], plan.Arguments);
+        Assert.Equal("mnk", plan.EnvironmentVariables["LARP_CONTROLS"]);
+        Assert.Equal("playstation", plan.EnvironmentVariables["LARP_PROMPTS"]);
+        Assert.Equal("1.75", plan.EnvironmentVariables["LARP_MOUSE_SENS"]);
+        Assert.Equal("1", plan.EnvironmentVariables["LARP_MOUSE_INVERT_Y"]);
+        Assert.Equal("7A5CFF", plan.EnvironmentVariables["LARP_DS_LIGHTBAR"]);
+        Assert.Equal("fullscreen", plan.EnvironmentVariables["LARP_DISPLAY_MODE"]);
+        Assert.Equal("144", plan.EnvironmentVariables["LARP_DISPLAY_REFRESH"]);
+        Assert.Equal("1", plan.EnvironmentVariables["LARP_HDR"]);
+        Assert.Equal("1000", plan.EnvironmentVariables["LARP_HDR_MAX_NITS"]);
+        Assert.Equal("200", plan.EnvironmentVariables["LARP_HDR_PAPER_WHITE"]);
+        Assert.Equal("06a8af4c912176a2,4cc64e0e379e2541", plan.EnvironmentVariables["LARP_LEAVE_OUT"]);
+        Assert.Equal("1", plan.EnvironmentVariables["LARP_MFG_UNLOCKER"]);
+        Assert.Equal(@"C:\mods\MFGUnlocker.dll", plan.EnvironmentVariables["LARP_MFG_UNLOCKER_DLL"]);
+
+        Assert.Equal("3072", plan.OptionsIniValues["stream_budget"]);
+        Assert.Equal("32", plan.OptionsIniValues["wave_lanes"]);
+        Assert.Equal("fewer", plan.OptionsIniValues["compile_threads"]);
+        Assert.Equal("off", plan.OptionsIniValues["antilag2"]);
+        Assert.Equal("off", plan.OptionsIniValues["xess_fg"]);
+        Assert.Equal("larp", plan.OptionsIniValues["fg_proxy"]);
+    }
+
+    [Fact]
+    public void BuildInvocationPlan_DefaultSeriesXAndAlternativeModes_MapsExpectedDefaultsAndSwitches()
+    {
+        LaunchProfile profile = LaunchProfile.Default with
+        {
+            Console = ConsoleProfile.SeriesX,
+            DisplayMode = DisplayMode.Windowed,
+            InputMode = InputControlMode.Pad,
+            Prompts = ButtonPromptStyle.Xbox,
+            LowLatency = LowLatencyMode.On,
+            FgHudless = false,
+            NoLiveQuads = true,
+            PipelineHold = true,
+            NoMods = true,
+            AmdGlassPrepass = true,
+            DarkTitle = "0",
+            DualSenseLightbar = " "
+        };
+
+        Result<LarpInvocationPlan> result = LarpConfigMapper.BuildInvocationPlan(profile, @"D:\Game\game.exe");
+
+        Assert.True(result.IsSuccess);
+        LarpInvocationPlan plan = result.Value;
+
+        Assert.Equal(["run", @"D:\Game\game.exe", "--execute", "--console", "series-x"], plan.Arguments);
+        Assert.Equal("pad", plan.EnvironmentVariables["LARP_CONTROLS"]);
+        Assert.Equal("xbox", plan.EnvironmentVariables["LARP_PROMPTS"]);
+        Assert.Equal("windowed", plan.EnvironmentVariables["LARP_DISPLAY_MODE"]);
+        Assert.Equal("0", plan.EnvironmentVariables["LARP_DARK_TITLE"]);
+        Assert.Equal("off", plan.EnvironmentVariables["LARP_DS_LIGHTBAR"]);
+        Assert.Equal("1", plan.EnvironmentVariables["LARP_NO_MODS"]);
+        Assert.Equal("1", plan.EnvironmentVariables["LARP_AMD_GLASS_PREPASS"]);
+        Assert.Equal("default", plan.OptionsIniValues["stream_budget"]);
+        Assert.Equal("off", plan.OptionsIniValues["fg_hudless"]);
+        Assert.Equal("on", plan.OptionsIniValues["antilag2"]);
+        Assert.Equal("on", plan.OptionsIniValues["no_live_quads"]);
+        Assert.Equal("on", plan.OptionsIniValues["pipeline_hold"]);
+        Assert.Equal("auto", plan.OptionsIniValues["fg_proxy"]);
+
+        LaunchProfile keysProfile = LaunchProfile.Default with { Prompts = ButtonPromptStyle.Keys };
+        LarpInvocationPlan keysPlan = LarpConfigMapper.BuildInvocationPlan(keysProfile, @"D:\Game\game.exe").Value;
+        Assert.Equal("keys", keysPlan.EnvironmentVariables["LARP_PROMPTS"]);
+    }
+}

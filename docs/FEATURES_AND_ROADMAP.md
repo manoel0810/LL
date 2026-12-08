@@ -38,14 +38,15 @@
 - On macOS and Linux, all UI, changelog browsing, config editing, hardware inspection, and update management work natively; launching `larp.exe` can target a user-configured Wine/Proton/CrossOver executable or run in Config-Only preparation mode.
 
 ### F. Extensible Multi-Language Support (i18n)
+- Ships with **Português - Brasil (`pt-BR`)** as the initial supported baseline language (`locales/pt-BR.json`).
 - Discovers `locales/<bcp47>.json` files dynamically at startup from both bundled and user-override directories, enabling new languages to be added gradually **without modifying or recompiling source code**.
-- Supports partial translations via deterministic fallback (`exact -> prefix -> en-US`) and instant live language switching in Settings. See [`docs/LOCALIZATION.md`](LOCALIZATION.md).
+- Supports partial translations via deterministic fallback (`exact -> prefix -> pt-BR`) and instant live language switching in Settings. See [`docs/LOCALIZATION.md`](LOCALIZATION.md).
 
 ---
 
 ## 2. Development Roadmap
 
-### Phase 0 — Foundation, Standards & Governance *(Current)*
+### Phase 0 — Foundation, Standards & Governance *(Completed)*
 - [x] Define 3-layer clean modular architecture (`docs/ARCHITECTURE.md`)
 - [x] Define PortWatch VI-inspired Design System & exact color tokens (`docs/DESIGN_SYSTEM.md`)
 - [x] Document `iceboerg00/larp-amd` CLI, INI, and `LARP_*` integration (`docs/LARP_INTEGRATION.md`)
@@ -53,13 +54,14 @@
 - [x] Configure automated cross-platform PR CI workflow (`.github/workflows/ci.yml`, `docs/CI_CD.md`)
 - [x] Initialize public GitHub repository `manoel0810/LL` under `GPL-3.0-or-later`
 
-### Phase 1 — Solution Scaffold & Core Domain (`LL.Core` + `LL.Tests`)
-- [ ] Create `LL.slnx`, `Directory.Build.props`, `Directory.Packages.props` (`net10.0`)
-- [ ] Implement `Result<T>`, `HardwareProfile`, `LaunchProfile`, `LarpReleaseInfo`
-- [ ] Implement `IniParser` (comment-preserving), `ChangelogParser`, `SmartPresetEngine`, `CrashAdvisor`, and `LocalizationResolver` (`ILocalizationService`)
-- [ ] Achieve 90%+ unit test coverage on `LL.Core` with `xUnit`
+### Phase 1 — Solution Scaffold & Core Domain (`LL.Core` + `LL.Tests`) *(Completed)*
+- [x] Create `LL.slnx`, `Directory.Build.props`, `Directory.Packages.props` (`net10.0`)
+- [x] Ship initial supported language baseline `locales/pt-BR.json` (`Português - Brasil`)
+- [x] Implement `Result<T>`, `HardwareProfile`, `LaunchProfile`, `LarpReleaseInfo`
+- [x] Implement `IniParser` (comment-preserving), `LarpConfigMapper`, `ChangelogParser`, `SmartPresetEngine`, `CrashAdvisor`, and `LocalizationResolver` (`ILocalizationService`)
+- [x] Achieve 90%+ unit test coverage on `LL.Core` with `xUnit` (32/32 tests passing, 91.61% line coverage)
 
-### Phase 2 — Infrastructure & Dual Updater (`LL.Infrastructure`)
+### Phase 2 — Infrastructure & Dual Updater (`LL.Infrastructure`) *(Next)*
 - [ ] Implement cross-platform `HardwareDetector` (Windows DXGI/WMI, macOS `system_profiler`, Linux `vulkaninfo`/`lspci`/`/proc/meminfo`)
 - [ ] Implement `GitHubReleaseClient` + `Sha256Verifier` + `LarpRuntimeManager` (versioned installs + `data/` preservation + rollback)
 - [ ] Implement `SelfUpdateService` (platform asset matching + atomic updater handoff)
@@ -67,7 +69,7 @@
 
 ### Phase 3 — Avalonia UI & Design System (`LL.App`)
 - [ ] Implement `Tokens.axaml` (Dark/Light `ThemeDictionaries`), bundled `Inter Tight` / `Inter` / `JetBrains Mono` fonts, and shared control styles
-- [ ] Implement reactive `{loc:Tr ...}` / `Loc` localization binding plus bundled `locales/en-US.json` and `locales/pt-BR.json` catalogs
+- [ ] Implement reactive `{loc:Tr ...}` / `Loc` localization binding over the bundled `locales/pt-BR.json` baseline (and any additional community `locales/<bcp47>.json` catalogs)
 - [ ] Build Navigation Shell + **Play**, **Graphics**, **Controls**, **Updates & Changelogs**, **Diagnostics**, and **Settings** views
 - [ ] Wire `CommunityToolkit.Mvvm` ViewModels with reactive preflight checks and live process telemetry
 
