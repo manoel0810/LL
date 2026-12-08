@@ -134,8 +134,73 @@ public sealed class LarpRuntimeAndUpdaterTests : IDisposable
         Assert.NotNull(checkResult.Value);
         Assert.Equal("v1.2.0", checkResult.Value.TagName);
 
-        Result applyResult = await selfUpdater.ApplyUpdateAsync(checkResult.Value);
-        Assert.True(applyResult.IsSuccess);
+        Result<string> stageResult = await selfUpdater.StageUpdateAsync(checkResult.Value);
+        Assert.True(stageResult.IsSuccess, stageResult.Error?.Message);
+        Assert.True(Directory.Exists(stageResult.Value));
+        Assert.StartsWith(paths.SelfUpdateStagingDirectory, stageResult.Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SelfUpdateService_Stage_FailsWithoutChecksum()
+    {
+        WorkspacePaths paths = new(Path.Combine(_tempDir, "app"), Path.Combine(_tempDir, "ws"));
+        string assetName = $"LL-1.2.0-{SelfUpdateService.ResolveCurrentRidToken()}.zip";
+        string sampleZip = await CreateSampleRuntimeZipAsync(assetName, "1.2.0");
+        LarpReleaseInfo release = new("v1.2.0", "LL 1.2.0", DateTimeOffset.UtcNow, "", [new ReleaseAssetInfo(assetName, 100, "https://example.invalid/a.zip")]);
+
+        IGitHubReleaseClient client = Substitute.For<IGitHubReleaseClient>();
+        client.DownloadFileAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<double>?>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                File.Copy(sampleZip, call.ArgAt<string>(1), overwrite: true);
+                return Task.FromResult(Result.Success());
+            });
+
+        Result<string> result = await new SelfUpdateService(client, paths).StageUpdateAsync(release);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("self_update.checksum_missing", result.Error!.Code);
+    }
+
+    [Fact]
+    public void SelfUpdateService_ResolvePayloadRoot_UnwrapsSingleTopLevelFolder()
+    {
+        string unpacked = Path.Combine(_tempDir, "unpacked");
+        string inner = Path.Combine(unpacked, "LL-1.2.0-win-x64");
+        Directory.CreateDirectory(Path.Combine(inner, "locales"));
+        File.WriteAllText(Path.Combine(inner, "LL.App.exe"), "x");
+
+        Assert.Equal(inner, SelfUpdateService.ResolvePayloadRoot(unpacked));
+    }
+
+    [Fact]
+    public void SelfUpdateService_ValidateInstall_RejectsPayloadWithoutRunningExecutable()
+    {
+        string payload = Path.Combine(_tempDir, "payload");
+        string install = Path.Combine(_tempDir, "install");
+        Directory.CreateDirectory(payload);
+        Directory.CreateDirectory(install);
+        File.WriteAllText(Path.Combine(payload, "LL.App.exe"), "x");
+
+        Assert.True(SelfUpdateService.ValidateInstall(payload, install, "LL.App.exe").IsSuccess);
+        Result mismatch = SelfUpdateService.ValidateInstall(payload, install, "dotnet.exe");
+        Assert.Equal("self_update.payload_mismatch", mismatch.Error!.Code);
+    }
+
+    [Fact]
+    public void SelfUpdateService_InstallerScripts_WaitCopyAndRelaunchWithQuotedPaths()
+    {
+        string win = SelfUpdateService.BuildWindowsInstallerScript(4242, @"C:\st'age\LL", @"C:\Apps\LL", "LL.App.exe", @"C:\logs\self-update.log");
+        Assert.Contains("Wait-Process -Id 4242", win, StringComparison.Ordinal);
+        Assert.Contains(@"$src = 'C:\st''age\LL'", win, StringComparison.Ordinal);
+        Assert.Contains("robocopy.exe $src $dst /E", win, StringComparison.Ordinal);
+        Assert.Contains("Start-Process -FilePath $exe", win, StringComparison.Ordinal);
+
+        string unix = SelfUpdateService.BuildUnixInstallerScript(4242, "/tmp/st'age/LL", "/opt/LL", "LL.App", "/tmp/self-update.log");
+        Assert.StartsWith("#!/bin/sh", unix, StringComparison.Ordinal);
+        Assert.Contains("kill -0 4242", unix, StringComparison.Ordinal);
+        Assert.Contains("SRC='/tmp/st'\\''age/LL'", unix, StringComparison.Ordinal);
+        Assert.Contains("nohup \"$EXE\"", unix, StringComparison.Ordinal);
     }
 
     [Fact]

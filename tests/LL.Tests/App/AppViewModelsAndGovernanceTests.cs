@@ -441,7 +441,7 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         WorkspacePaths paths = new(_tempDir, _tempDir);
         LauncherStateStore state = new(Substitute.For<IConfigSerializer>(), Substitute.For<IUserSettingsStore>(), paths);
 
-        UpdatesViewModel vm = new(larpUpdater, runtimeManager, selfUpdater, localization, state);
+        UpdatesViewModel vm = new(larpUpdater, runtimeManager, selfUpdater, localization, state, Substitute.For<IAppShutdown>());
         await vm.RefreshLocalStateAsync();
         await vm.CheckForUpdatesAsync();
 
@@ -532,6 +532,7 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         services.AddSingleton(updater);
         services.AddSingleton(selfUpdater);
         services.AddSingleton(runtimeManager);
+        services.AddSingleton(Substitute.For<IAppShutdown>());
         services.AddSingleton<LauncherStateStore>();
         services.AddSingleton<SaveBackupsViewModel>();
         services.AddSingleton<PlayViewModel>();
@@ -550,7 +551,7 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
 
         // 6 default carousel slides
         Assert.Equal(6, mainVm.Play.CarouselSlides.Count);
-        Assert.Contains("0.2.0", mainVm.AppVersionTag, StringComparison.Ordinal);
+        Assert.Contains("0.2.1", mainVm.AppVersionTag, StringComparison.Ordinal);
 
         // Collapsible sidebar toggles & persists
         Assert.False(mainVm.IsSidebarCollapsed);
@@ -675,4 +676,64 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
 
     [GeneratedRegex(@"\{loc:Tr\s+(?<key>[a-zA-Z0-9_.-]+)\}", RegexOptions.CultureInvariant)]
     private static partial Regex TrKeyRegex();
+
+    [Fact]
+    public async Task UpdatesViewModel_SelfUpdate_StagesThenLaunchesInstallerAndShutsDown()
+    {
+        LarpReleaseInfo selfRelease = new("v9.9.9", "LL 9.9.9", DateTimeOffset.UtcNow, "notes", []);
+        ISelfUpdateService selfUpdater = Substitute.For<ISelfUpdateService>();
+        selfUpdater.CheckForUpdateAsync(Arg.Any<Version>(), Arg.Any<CancellationToken>())
+            .Returns(Result<LarpReleaseInfo?>.Success(selfRelease));
+        selfUpdater.StageUpdateAsync(selfRelease, Arg.Any<IProgress<double>?>(), Arg.Any<CancellationToken>())
+            .Returns(Result<string>.Success(@"C:\staged\LL"));
+        selfUpdater.LaunchInstaller(@"C:\staged\LL").Returns(Result.Success());
+
+        ILarpUpdateService larpUpdater = Substitute.For<ILarpUpdateService>();
+        larpUpdater.FetchReleasesAsync(Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<LarpReleaseInfo>>.Success([]));
+        IAppShutdown shutdown = Substitute.For<IAppShutdown>();
+        WorkspacePaths paths = new(_tempDir, _tempDir);
+        LauncherStateStore state = new(Substitute.For<IConfigSerializer>(), Substitute.For<IUserSettingsStore>(), paths);
+
+        UpdatesViewModel vm = new(larpUpdater, Substitute.For<ILarpRuntimeManager>(), selfUpdater, new LocalizationResolver(), state, shutdown);
+        await vm.CheckForUpdatesAsync();
+        Assert.False(vm.IsSelfUpdateStaged);
+
+        await vm.StageSelfUpdateAsync();
+        Assert.True(vm.IsSelfUpdateStaged);
+        Assert.False(vm.IsSelfUpdateDownloading);
+        shutdown.DidNotReceive().RequestShutdown();
+
+        vm.InstallStagedSelfUpdate();
+        selfUpdater.Received(1).LaunchInstaller(@"C:\staged\LL");
+        shutdown.Received(1).RequestShutdown();
+    }
+
+    [Fact]
+    public async Task UpdatesViewModel_SelfUpdate_InstallerFailureKeepsAppOpen()
+    {
+        LarpReleaseInfo selfRelease = new("v9.9.9", "LL 9.9.9", DateTimeOffset.UtcNow, "notes", []);
+        ISelfUpdateService selfUpdater = Substitute.For<ISelfUpdateService>();
+        selfUpdater.CheckForUpdateAsync(Arg.Any<Version>(), Arg.Any<CancellationToken>())
+            .Returns(Result<LarpReleaseInfo?>.Success(selfRelease));
+        selfUpdater.StageUpdateAsync(selfRelease, Arg.Any<IProgress<double>?>(), Arg.Any<CancellationToken>())
+            .Returns(Result<string>.Success("staged"));
+        selfUpdater.LaunchInstaller("staged").Returns(Result.Failure("self_update.install_dir_readonly", "read-only folder"));
+
+        ILarpUpdateService larpUpdater = Substitute.For<ILarpUpdateService>();
+        larpUpdater.FetchReleasesAsync(Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<LarpReleaseInfo>>.Success([]));
+        IAppShutdown shutdown = Substitute.For<IAppShutdown>();
+        WorkspacePaths paths = new(_tempDir, _tempDir);
+        LauncherStateStore state = new(Substitute.For<IConfigSerializer>(), Substitute.For<IUserSettingsStore>(), paths);
+
+        UpdatesViewModel vm = new(larpUpdater, Substitute.For<ILarpRuntimeManager>(), selfUpdater, new LocalizationResolver(), state, shutdown);
+        await vm.CheckForUpdatesAsync();
+        await vm.StageSelfUpdateAsync();
+        vm.InstallStagedSelfUpdate();
+
+        shutdown.DidNotReceive().RequestShutdown();
+        Assert.Contains("updates.self_install_failed", vm.SelfUpdateMessage, StringComparison.Ordinal);
+        Assert.True(vm.IsSelfUpdateStaged);
+    }
 }

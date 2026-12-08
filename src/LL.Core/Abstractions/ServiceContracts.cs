@@ -87,10 +87,17 @@ public interface ISelfUpdateService
         Version currentVersion,
         CancellationToken cancellationToken = default);
 
-    public Task<Result> ApplyUpdateAsync(
+    /// <summary>Downloads, verifies and unpacks the release for this platform; returns the staged payload directory.</summary>
+    public Task<Result<string>> StageUpdateAsync(
         LarpReleaseInfo release,
         IProgress<double>? progress = null,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Starts a detached helper that waits for this process to exit, copies the staged payload over the
+    /// install directory and relaunches LL. The caller must shut the app down right after a success.
+    /// </summary>
+    public Result LaunchInstaller(string stagedPayloadDirectory);
 }
 
 /// <summary>
