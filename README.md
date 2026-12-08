@@ -27,6 +27,7 @@ Running and keeping `larp-amd` up to date involves managing versioned builds, pr
 - **Launcher Self-Updater**: Checks `manoel0810/LL` GitHub Releases for cross-platform launcher updates with changelog previews and verified atomic updates.
 - **Visual Configurator (`options.ini`, `bindings.ini`, `LARP_*`)**: Clean UI controls with plain-language descriptions, hidden unsupported vendor options, and live CLI preview.
 - **Crash Advisor & Sanitized Log Bundler**: Maps common exit codes (such as `-2005270523` device removed or `-1073741819` shader build faults) to actionable fixes and generates username-stripped bug-report `.zip` archives.
+- **Extensible Multi-Language Support (i18n)**: Loads external UTF-8 `locales/<bcp47>.json` catalogs dynamically at startup with `en-US` fallback and instant live switching—new or partial translations can be added gradually without modifying or recompiling source code.
 - **Cross-Platform Desktop Build**: Compiles and runs natively on **Windows**, **macOS**, and **Linux** via `.NET 10` and **Avalonia UI 11**.
 
 ---
@@ -61,6 +62,7 @@ LL.App (Avalonia UI 11 + CommunityToolkit.Mvvm + DI)
 | [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) | PortWatch VI color tokens, Dark/Light themes, typography, screen anatomy |
 | [`docs/FEATURES_AND_ROADMAP.md`](docs/FEATURES_AND_ROADMAP.md) | Feature specifications and phased implementation roadmap |
 | [`docs/LARP_INTEGRATION.md`](docs/LARP_INTEGRATION.md) | `iceboerg00/larp-amd` CLI, `LARP_*` env vars, INI schema, `data/` preservation |
+| [`docs/LOCALIZATION.md`](docs/LOCALIZATION.md) | Zero-code-change JSON i18n schema, fallback chain, and translator workflow |
 | [`docs/CODING_STANDARDS.md`](docs/CODING_STANDARDS.md) | C#/.NET conventions, MVVM rules, `Result<T>`, testing & Git rules |
 
 ---

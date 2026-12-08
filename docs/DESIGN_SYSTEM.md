@@ -77,6 +77,8 @@ Bundled font assets in `LL.App/Assets/Fonts/` ensure identical rendering across 
 | **Caption / Micro** | `Inter` | `500` / `600` | `12px / 16px` | Badges, timestamps, hardware tags |
 | **Telemetry / Code** | `JetBrains Mono` | `400` / `600` | `12px–13px` | Exit codes, shader hashes, `LARP_*` env vars, logs (`tabular-nums`) |
 
+> **Script & i18n Typography Note**: Include OS system-UI fallbacks (`PingFang SC`, `Microsoft YaHei`, `Noto Sans CJK`, `Segoe UI`) after `Inter` / `Inter Tight` so CJK, Cyrillic, and accented Latin glyphs render cleanly, and reset tight `-0.02em` heading letter-spacing to `0` when active CJK locales are selected (matching `portwatch-vi`).
+
 ---
 
 ## 4. Layout, Spacing & Geometry
@@ -119,3 +121,4 @@ Bundled font assets in `LL.App/Assets/Fonts/` ensure identical rendering across 
 2. **Always use `{DynamicResource Ll...}`** so Dark/Light theme switching applies instantaneously without restarting the app.
 3. **Do not invent ad-hoc radii or shadows**; reuse `LlRadiusCard` (`22`) and `LlRadiusControl` (`14`) and shared button/card styles in `Styles/Controls.axaml`.
 4. **Always enforce `FontFeature` tabular numbers** on FPS, VRAM, file size, percentage, and version strings.
+5. **Zero hardcoded user-facing strings** in Views or ViewModels: bind all visible labels, tooltips, and dialogs to localization keys (`{loc:Tr ...}` / `ILocalizationService`), and keep button/tab widths flexible (`MinWidth` instead of fixed `Width`) to accommodate ~30% text expansion across languages.

@@ -6,11 +6,12 @@ alwaysApply: true
 
 # LL (Larp Launcher) — Cursor Rules
 
-Consult `AGENTS.md` and `docs/` (`ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `CODING_STANDARDS.md`, `LARP_INTEGRATION.md`).
+Consult `AGENTS.md` and `docs/` (`ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `CODING_STANDARDS.md`, `LARP_INTEGRATION.md`, `LOCALIZATION.md`).
 
 - **Stack**: `.NET 10` (`net10.0`), `Avalonia UI 11.x`, `CommunityToolkit.Mvvm`, `xUnit` + `NSubstitute`. Must compile on Windows, macOS, and Linux.
 - **Layers**: `LL.App` -> `LL.Infrastructure` -> `LL.Core`. `LL.Core` must have zero UI, HTTP, OS, or direct file-I/O dependencies.
 - **C# Style**: File-scoped namespaces, `Nullable=enable`, `sealed` classes by default, `Result<T>` for expected errors, `CancellationToken` on all `*Async` methods, no `async void`, no `.Result`/`.Wait()`, no MediatR/AutoMapper/service locators.
 - **UI & Design Tokens**: PortWatch VI-inspired Dual Theme (`#0B0C12`/`#12131C` dark, `#FFFFFF`/`#F6F7FA` light, gradient `#7A5CFF -> #FF2E7E -> #FF8A3D`, card radius `22`, control radius `14`). Never hardcode hex colors in Views; use `{DynamicResource Ll...}` from `Tokens.axaml`. Keep `.axaml.cs` free of business logic.
+- **Localization (`docs/LOCALIZATION.md`)**: Never hardcode user-facing strings in `.axaml` or C#. Use localization keys in `locales/en-US.json` with named `{placeholders}`, `en-US` fallback for partial translations, and dynamic discovery of external `locales/<bcp47>.json` files with zero source code edits.
 - **Larp Safety**: Zero game files/keys/assets (BYOF). Preserve `data/` during runtime updates via versioned `runtimes/larp/<tag>/` installs and SHA-256 verification.
 - **Verification**: Add `LL.Tests` unit tests for `LL.Core` changes, run `dotnet build` / `dotnet test`, and keep `docs/*.md` in sync.

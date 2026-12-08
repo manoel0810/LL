@@ -37,6 +37,10 @@
 - Compiles and runs natively on Windows, macOS, and Linux.
 - On macOS and Linux, all UI, changelog browsing, config editing, hardware inspection, and update management work natively; launching `larp.exe` can target a user-configured Wine/Proton/CrossOver executable or run in Config-Only preparation mode.
 
+### F. Extensible Multi-Language Support (i18n)
+- Discovers `locales/<bcp47>.json` files dynamically at startup from both bundled and user-override directories, enabling new languages to be added gradually **without modifying or recompiling source code**.
+- Supports partial translations via deterministic fallback (`exact -> prefix -> en-US`) and instant live language switching in Settings. See [`docs/LOCALIZATION.md`](LOCALIZATION.md).
+
 ---
 
 ## 2. Development Roadmap
@@ -51,17 +55,18 @@
 ### Phase 1 — Solution Scaffold & Core Domain (`LL.Core` + `LL.Tests`)
 - [ ] Create `LL.slnx`, `Directory.Build.props`, `Directory.Packages.props` (`net10.0`)
 - [ ] Implement `Result<T>`, `HardwareProfile`, `LaunchProfile`, `LarpReleaseInfo`
-- [ ] Implement `IniParser` (comment-preserving), `ChangelogParser`, `SmartPresetEngine`, and `CrashAdvisor`
+- [ ] Implement `IniParser` (comment-preserving), `ChangelogParser`, `SmartPresetEngine`, `CrashAdvisor`, and `LocalizationResolver` (`ILocalizationService`)
 - [ ] Achieve 90%+ unit test coverage on `LL.Core` with `xUnit`
 
 ### Phase 2 — Infrastructure & Dual Updater (`LL.Infrastructure`)
 - [ ] Implement cross-platform `HardwareDetector` (Windows DXGI/WMI, macOS `system_profiler`, Linux `vulkaninfo`/`lspci`/`/proc/meminfo`)
 - [ ] Implement `GitHubReleaseClient` + `Sha256Verifier` + `LarpRuntimeManager` (versioned installs + `data/` preservation + rollback)
 - [ ] Implement `SelfUpdateService` (platform asset matching + atomic updater handoff)
-- [ ] Implement `LarpProcessRunner` and `LogBundler` (username/path redaction)
+- [ ] Implement `LarpProcessRunner`, `LogBundler` (username/path redaction), and `JsonLocaleLoader`
 
 ### Phase 3 — Avalonia UI & Design System (`LL.App`)
 - [ ] Implement `Tokens.axaml` (Dark/Light `ThemeDictionaries`), bundled `Inter Tight` / `Inter` / `JetBrains Mono` fonts, and shared control styles
+- [ ] Implement reactive `{loc:Tr ...}` / `Loc` localization binding plus bundled `locales/en-US.json` and `locales/pt-BR.json` catalogs
 - [ ] Build Navigation Shell + **Play**, **Graphics**, **Controls**, **Updates & Changelogs**, **Diagnostics**, and **Settings** views
 - [ ] Wire `CommunityToolkit.Mvvm` ViewModels with reactive preflight checks and live process telemetry
 

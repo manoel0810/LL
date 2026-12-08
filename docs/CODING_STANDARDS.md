@@ -34,6 +34,8 @@ All human contributors and AI agents must follow these rules without exception. 
    - Zero hardcoded colors, font sizes, or corner radii in View `.axaml` files. Always bind to `Tokens.axaml` via `{DynamicResource Ll...}`.
 4. **UI Thread Safety**:
    - Offload file I/O, hashing, compression, and process waits off the UI thread; dispatch UI state mutations cleanly.
+5. **Localization Discipline (`docs/LOCALIZATION.md`)**:
+   - Never hardcode user-facing display strings in `.axaml` or C# files. Every UI text must map to a flat dotted key in `locales/en-US.json` using named placeholders (`{version}`, `{vramGb}` — never positional `{0}`) so new languages can be added externally without editing source code.
 
 ---
 
@@ -48,7 +50,7 @@ All human contributors and AI agents must follow these rules without exception. 
 
 ## 4. Testing Rules
 
-- Every parser (`IniParser`, `ChangelogParser`), smart preset rule (`SmartPresetEngine`), crash analyzer (`CrashAdvisor`), and config mapper in `LL.Core` must have unit tests in `tests/LL.Tests`.
+- Every parser (`IniParser`, `ChangelogParser`), smart preset rule (`SmartPresetEngine`), crash analyzer (`CrashAdvisor`), localization resolver (`LocalizationResolver`), and config mapper in `LL.Core` must have unit tests in `tests/LL.Tests`.
 - Naming convention: `<MethodOrScenario>_<Condition>_<ExpectedOutcome>` (e.g., `RecommendPreset_EightGbAmdGpu_SelectsSeriesS`).
 - Tests must run offline and deterministically across Windows, macOS, and Linux (`NSubstitute` for HTTP/OS interfaces; no live GitHub calls in unit tests).
 

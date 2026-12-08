@@ -11,6 +11,7 @@ Before creating or modifying code in `LL`, read the relevant canonical docs:
 2. `docs/DESIGN_SYSTEM.md` — Exact PortWatch VI-inspired color tokens, typography, radii, and XAML rules.
 3. `docs/CODING_STANDARDS.md` — C#/.NET conventions, `Result<T>`, async rules, testing rules.
 4. `docs/LARP_INTEGRATION.md` — `iceboerg00/larp-amd` CLI, `LARP_*` env vars, INI keys, safe `data/` updates, BYOF legal rules.
+5. `docs/LOCALIZATION.md` — External UTF-8 JSON `locales/<bcp47>.json` schema, fallback rules, and zero-code-change i18n rules.
 
 ---
 
@@ -39,6 +40,9 @@ Before creating or modifying code in `LL`, read the relevant canonical docs:
    - Dark canvas `#0B0C12` / surface `#12131C`; Light canvas `#FFFFFF` / soft `#F6F7FA`.
    - Vice/Sunset gradient `#7A5CFF` → `#FF2E7E` → `#FF8A3D` for primary CTAs and progress bars.
    - Card radius `22px`, control radius `14px`, `Inter Tight` headings, `Inter` body, `JetBrains Mono` telemetry/logs with `tabular-nums`.
+3. **Zero Hardcoded UI Strings (Extensible i18n)**:
+   - Never hardcode user-facing text in Views or ViewModels; every visible string must use a localization key from `locales/en-US.json` with named placeholders (`{version}`, `{vramGb}` — never `{0}`).
+   - New languages must be discoverable purely by adding `locales/<bcp47>.json` files without modifying or recompiling existing C#/AXAML files, and missing keys must gracefully fall back to `en-US`.
 
 ---
 
