@@ -40,15 +40,49 @@ Instead of asking users to manually extract zip archives and copy `data/` every 
 
 ### Pre-Configured Local Installation Import
 Users who already maintain an unpacked `larp` folder (for example `larp-amd-fix-4.2`) can register its root path directly via `RegisterExternalInstallationAsync`:
-- Detects `bin/larp.exe` (or `larp.exe`), `BUILD.txt`, `game-dir.txt`, `launcher.ini`, and `options.ini` at the installation root.
+- **Package validation** (`LarpRuntimeManager.ValidateExternalPackage`): the root must contain `bin/larp.exe` (`runtime.package_missing_exe`), plus `bin/shader-replace/` and `BUILD.txt` or `options.ini` (`runtime.package_incomplete`). Picking the package's `bin/` folder is normalized to its parent; re-registering the same root reuses the existing record.
+- Detects `BUILD.txt`, `game-dir.txt`, `launcher.ini`, and `options.ini` at the installation root.
 - Hydrates LL's `LaunchProfile` from the existing `options.ini` without altering or copying over the installation's `data/` saves or `cache/` compiled shaders (`LARP_DATA_DIR` and `LARP_CACHE_DIR` continue pointing to that installation's native folders when active).
 
 ### Startup Installation Integrity Check
 On every launch, before the library and installation list load, LL calls `ILarpRuntimeManager.PruneMissingInstallationsAsync`:
-- External local folders whose root or `larp.exe` no longer exist are unregistered from `external-runtimes` records.
+- External local folders whose root no longer exists (`NotFound`) or that are no longer a valid package (`InvalidPackage`, e.g. a stale `bin\` registration) are unregistered from `external-runtimes` records.
 - An `active-runtime.json` pointer targeting a runtime that no longer exists (e.g., a managed `runtimes/larp/<tag>/` folder deleted by hand) is cleared.
-- Each removed entry is surfaced as a Home warning notification (`home.notif_installation_missing_local` / `home.notif_installation_missing_managed`).
+- Each removed entry is surfaced as a Home warning notification (`home.notif_installation_missing_local` / `home.notif_installation_invalid_local` / `home.notif_installation_missing_managed`).
 - The check **never deletes files**: user `data/` saves, `options.ini`, and shader `cache/` stay untouched.
+
+### Deleting an Installation
+`ILarpRuntimeManager.DeleteInstallationAsync(id, deleteData)` backs the trash button next to the installation picker. A confirmation dialog always asks whether `data/` (saves + settings) should go too (unchecked by default):
+- **Managed** (`runtimes/larp/<tag>/`): the runtime folder is deleted (guarded to stay under `runtimes/larp/`). With `deleteData`, the shared workspace `data/` is deleted as well — it is shared by every managed version.
+- **Local folder**: LL does not own it, so it is only unregistered; the program files stay. With `deleteData`, only `<root>/data/` is deleted.
+- On Windows, deleted folders go to the **Recycle Bin** (recoverable); elsewhere they are removed. The active pointer is cleared if it targeted the deleted installation.
+
+### Closing the Game ("Fechar jogo")
+While a session runs, the hero **Iniciar com larp** button becomes **Fechar jogo** (`ILarpProcessRunner.RequestCloseAsync`):
+1. **Graceful first** — on Windows LL sends the larp window a normal close (`CloseMainWindow`, i.e. `WM_CLOSE`, same as clicking X); on macOS/Linux it sends `SIGTERM` to the wrapper. Nothing is killed, so the title can shut down and save normally.
+2. If larp is still running after 15 s, or there is no window to close, the button turns into **Forçar fechamento**, which cancels the run and kills the process tree.
+3. A session closed on the user's request is reported as *Jogo fechado pelo usuário (código N)* and never produces crash advice, whatever exit code the title returns on shutdown.
+When the session ends the button returns to **Iniciar com larp** (re-enabled; previously it stayed disabled).
+
+### Save Backup & Restore
+larp keeps each title's state under `LARP_DATA_DIR` as `data/<TitleId>/` (`saves/`, `storage/`, `settings.ini`, `crashes.log`). The Play **Saves do jogo** card (`ISaveBackupService` → `ZipSaveBackupService`) works on the active installation's data folder:
+- **Backup**: zips every `data/<TitleId>/` folder, leaving out `data/cache/` (shader cache) and `<TitleId>/temp/` (`SaveBackupPolicy`), into `<workspace>/backups/saves/saves-<installation>-<timestamp>.zip` with an `ll-save-backup.json` manifest.
+- **Restore** (confirmation required, disabled while the game runs): first takes an automatic *before restore* backup of the current saves, then extracts the archive to a hidden staging folder (zip-slip and unexpected entries rejected before anything changes), replaces the title folders, and keeps `data/cache/`.
+- **Delete** removes a backup after confirmation. Only zips inside `backups/saves/` can be restored or deleted.
+
+### Title Executable Authenticity (SHA-256)
+LL knows exactly one authentic title executable: SHA-256 `e95020b2fa4a721db3df59fdecf75621730ac559d8835252f6c3b658d5a08993` (`TitleExecutableIntegrity.KnownSha256`). Any other digest is an **unknown source** — LL cannot tell whether it is safe, so the user decides.
+- The resolved `<game_exe>` is hashed (`IFileHasher` → `Sha256FileHasher`, streamed) whenever the path changes and **again right before every launch**.
+- Match: green *Executável autêntico* banner. Mismatch: red *Executável de fonte desconhecida* banner with expected vs. found digest, plus a Home warning notification.
+- Launching an unknown-source file opens a confirmation dialog (*Não confio, cancelar* is the primary action). Trusting launches once; ticking *Lembrar minha decisão* (unchecked by default) stores the digest in `UserSettings.TrustedTitleSha256`, so later launches of the **same bytes** skip the dialog. A trusted file is still labelled unknown source (warning palette); any change to the file changes its digest and asks again.
+
+### Launch Parity with `bin/launch.ps1`
+`LarpProcessRunner` reproduces what the upstream `series-x.cmd` / `series-s.cmd` → `launch.ps1` scripts do, because `larp.exe` itself never reads `options.ini`:
+- `<game_exe>` is always the title executable: a game folder (as stored in `game-dir.txt`) resolves to `<folder>\game_scarlett_master.exe` (`LarpConfigMapper.ResolveTitleExecutable`). Passing the folder itself made `larp` fail with exit code `1` ("Access denied (os error 5)"). On Windows LL refuses to start when that file is missing (`runner.title_not_found`).
+- Inherited `LARP_*` variables are cleared; `options.ini` is translated into `LARP_*` (`LarpOptionsEnvironmentMapper`, same defaults and mappings as the script, including `LARP_DLSS_PATH` / `LARP_FSR_PATH`, XeSS only when its SDK DLLs exist, and an empty `bin/shader-replace-none` when `shader_replace = off`); `LARP_DATA_DIR` / `LARP_CACHE_DIR` are set last.
+- Working directory is the package root; stdout/stderr are written to `logs/play.log`. A non-zero exit returns a `LarpRunOutcome` whose last error line and log path are shown in the Play status.
+- The CLI preview on Play shows the exact command line and has a **Copy** button.
+- While larp runs, Play shows a green *Em execução* tag with its **PID** and streams stdout/stderr (ANSI colours stripped via `ConsoleText.StripAnsi`) into a collapsible output box holding the last 2000 lines; the complete output is always in `logs/play.log`.
 
 ---
 
@@ -56,7 +90,7 @@ On every launch, before the library and installation list load, LL calls `ILarpR
 
 | Operation in LL | Invoked Command | Notes |
 |---|---|---|
-| **Launch Title** | `larp.exe run "<game_exe>" --execute [--console series-x\|series-s] [--stream-budget <MB>]` | Core execution call with `LARP_*` env vars applied. |
+| **Launch Title** | `larp.exe run "<dir>\game_scarlett_master.exe" --execute [--console series-s] [--stream-budget <MB>] -- -skipToIIS` | Same shape as `launch.ps1` (Series X is larp's default, so no flag). `LARP_*` env vars from `options.ini` applied. |
 | **Inspect Config Paths** | `larp.exe config` | Queries active `LARP_GAME_DIR`, `LARP_CACHE_DIR`, and `LARP_DATA_DIR`. |
 | **NVIDIA Shader Heap Inspect** | `larp.exe nv-profile` | Non-admin check of driver setting `0x001ABC0F` for `larp.exe`. |
 | **NVIDIA Shader Heap Apply/Remove** | `larp.exe nv-profile --mb 2048` / `--remove` | Requires UAC elevation on Windows; LL explicitly prompts before elevating. |
@@ -96,7 +130,7 @@ LL exposes typed ViewModel properties that serialize cleanly into process `Envir
 - `LARP_AMD_GLASS_PREPASS`: `0` | `1`
 - `LARP_LEAVE_OUT`: comma-separated 16-hex-char shader hashes
 - `LARP_AMD_LEAVE_OUT`: `default` | `off` | `on` | `default,<hash>,...`
-- `LARP_PRELOAD_THREADS`: `low` | `medium` | etc. (aligned with `compile_threads` in `options.ini`)
+- `LARP_PRELOAD_THREADS`: `low` | `medium` | `high` | `max` | `1`–`32` (from `compile_threads`; `default` exports nothing)
 
 ### `options.ini` Keys Surfaced in UI
 - `stream_budget` (`default` or MB)

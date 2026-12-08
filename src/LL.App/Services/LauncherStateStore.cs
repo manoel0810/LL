@@ -64,6 +64,9 @@ public sealed partial class LauncherStateStore : ObservableObject
     [ObservableProperty]
     private bool _sidebarCollapsed;
 
+    /// <summary>Unknown-source title executables (by SHA-256) the user chose to trust; persisted in user settings.</summary>
+    public IReadOnlyList<string> TrustedTitleSha256 { get; private set; } = [];
+
     [ObservableProperty]
     private CrashAdvice? _lastCrashAdvice;
 
@@ -87,6 +90,7 @@ public sealed partial class LauncherStateStore : ObservableObject
                 GameExecutablePath = s.GameExecutablePath ?? string.Empty;
                 CompatibilityWrapperPath = s.CompatibilityWrapperPath ?? string.Empty;
                 SidebarCollapsed = s.SidebarCollapsed;
+                TrustedTitleSha256 = s.TrustedTitleSha256 ?? [];
                 Profile = s.Profile ?? LaunchProfile.Default;
             }
         }
@@ -107,10 +111,24 @@ public sealed partial class LauncherStateStore : ObservableObject
             GameExecutablePath = GameExecutablePath,
             CompatibilityWrapperPath = CompatibilityWrapperPath,
             SidebarCollapsed = SidebarCollapsed,
+            TrustedTitleSha256 = TrustedTitleSha256,
             Profile = Profile
         };
 
         return await _userSettingsStore.SaveAsync(snapshot, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Remembers that the user trusts the title executable with this SHA-256 (no-op if already trusted).</summary>
+    public void TrustTitleSha256(string sha256)
+    {
+        string normalized = LL.Core.Security.TitleExecutableIntegrity.Normalize(sha256);
+        if (normalized.Length == 0 || TrustedTitleSha256.Contains(normalized, StringComparer.Ordinal))
+        {
+            return;
+        }
+
+        TrustedTitleSha256 = [.. TrustedTitleSha256, normalized];
+        TriggerAutoSave();
     }
 
     public void UpdateProfile(LaunchProfile updated)

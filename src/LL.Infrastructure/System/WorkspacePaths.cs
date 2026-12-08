@@ -15,6 +15,8 @@ public sealed record WorkspacePaths(string AppBaseDirectory, string WorkspaceDir
 
     public string LogsDirectory => Path.Combine(WorkspaceDirectory, "logs");
 
+    public string SaveBackupsDirectory => Path.Combine(WorkspaceDirectory, "backups", "saves");
+
     public string StagingDirectory => Path.Combine(WorkspaceDirectory, "staging");
 
     public string ActiveRuntimeFilePath => Path.Combine(WorkspaceDirectory, "active-runtime.json");

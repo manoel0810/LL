@@ -179,7 +179,7 @@ public sealed class LarpRuntimeAndUpdaterTests : IDisposable
         Directory.CreateDirectory(_tempDir);
         WorkspacePaths paths = new(Path.Combine(_tempDir, "app"), Path.Combine(_tempDir, "ws"));
         string extRoot = Path.Combine(_tempDir, "larp-amd-fix-4.2");
-        Directory.CreateDirectory(Path.Combine(extRoot, "bin"));
+        Directory.CreateDirectory(Path.Combine(extRoot, "bin", "shader-replace"));
         Directory.CreateDirectory(Path.Combine(extRoot, "data"));
         await File.WriteAllTextAsync(Path.Combine(extRoot, "bin", "larp.exe"), "stub");
         await File.WriteAllTextAsync(Path.Combine(extRoot, "BUILD.txt"), "larp.exe tag amd-4.6");
@@ -215,8 +215,7 @@ public sealed class LarpRuntimeAndUpdaterTests : IDisposable
         string goneRoot = Path.Combine(_tempDir, "larp-amd-fix-4.2");
         foreach (string root in new[] { keptRoot, goneRoot })
         {
-            Directory.CreateDirectory(Path.Combine(root, "bin"));
-            await File.WriteAllTextAsync(Path.Combine(root, "bin", "larp.exe"), "stub");
+            await CreateExternalPackageAsync(root);
         }
 
         LarpRuntimeManager manager = new(paths);
@@ -265,6 +264,133 @@ public sealed class LarpRuntimeAndUpdaterTests : IDisposable
         Assert.True(missing.IsManaged);
         Assert.False(File.Exists(paths.ActiveRuntimeFilePath));
         Assert.True(File.Exists(savePath));
+    }
+
+    [Fact]
+    public async Task RegisterExternalInstallationAsync_BinFolderSelected_UsesPackageRoot()
+    {
+        WorkspacePaths paths = new(Path.Combine(_tempDir, "app"), Path.Combine(_tempDir, "ws"));
+        string root = Path.Combine(_tempDir, "larp-amd-fix-4.2");
+        await CreateExternalPackageAsync(root);
+
+        Result<LocalLarpInstallation> register = await new LarpRuntimeManager(paths, useRecycleBin: false)
+            .RegisterExternalInstallationAsync(Path.Combine(root, "bin") + Path.DirectorySeparatorChar);
+
+        Assert.True(register.IsSuccess);
+        Assert.Equal(root, register.Value.RootPath);
+        Assert.Equal(Path.Combine(root, "bin", "larp.exe"), register.Value.ExecutablePath);
+    }
+
+    [Fact]
+    public async Task RegisterExternalInstallationAsync_FolderWithoutLarpExe_FailsWithMissingExe()
+    {
+        WorkspacePaths paths = new(Path.Combine(_tempDir, "app"), Path.Combine(_tempDir, "ws"));
+        string root = Path.Combine(_tempDir, "random-folder");
+        Directory.CreateDirectory(root);
+        await File.WriteAllTextAsync(Path.Combine(root, "larp.exe"), "stray exe outside bin");
+
+        Result<LocalLarpInstallation> register = await new LarpRuntimeManager(paths, useRecycleBin: false)
+            .RegisterExternalInstallationAsync(root);
+
+        Assert.True(register.IsFailure);
+        Assert.Equal("runtime.package_missing_exe", register.Error?.Code);
+    }
+
+    [Fact]
+    public async Task RegisterExternalInstallationAsync_IncompletePackage_FailsWithIncomplete()
+    {
+        WorkspacePaths paths = new(Path.Combine(_tempDir, "app"), Path.Combine(_tempDir, "ws"));
+        string root = Path.Combine(_tempDir, "half-extracted");
+        Directory.CreateDirectory(Path.Combine(root, "bin"));
+        await File.WriteAllTextAsync(Path.Combine(root, "bin", "larp.exe"), "stub");
+
+        Result<LocalLarpInstallation> register = await new LarpRuntimeManager(paths, useRecycleBin: false)
+            .RegisterExternalInstallationAsync(root);
+
+        Assert.True(register.IsFailure);
+        Assert.Equal("runtime.package_incomplete", register.Error?.Code);
+    }
+
+    [Fact]
+    public async Task PruneMissingInstallationsAsync_FolderNoLongerAPackage_ReportsInvalidPackage()
+    {
+        WorkspacePaths paths = new(Path.Combine(_tempDir, "app"), Path.Combine(_tempDir, "ws"));
+        string root = Path.Combine(_tempDir, "larp-broken");
+        await CreateExternalPackageAsync(root);
+        LarpRuntimeManager manager = new(paths, useRecycleBin: false);
+        Assert.True((await manager.RegisterExternalInstallationAsync(root)).IsSuccess);
+
+        File.Delete(Path.Combine(root, "bin", "larp.exe"));
+
+        MissingLarpInstallation missing = Assert.Single((await manager.PruneMissingInstallationsAsync()).Value);
+        Assert.Equal(MissingInstallationReason.InvalidPackage, missing.Reason);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DeleteInstallationAsync_ManagedRuntime_RemovesFolderAndDataOnlyWhenAsked(bool deleteData)
+    {
+        WorkspacePaths paths = new(Path.Combine(_tempDir, "app"), Path.Combine(_tempDir, "ws"));
+        string runtimeDir = paths.GetRuntimeDirectory("amd-4.6.1");
+        Directory.CreateDirectory(Path.Combine(runtimeDir, "bin"));
+        await File.WriteAllTextAsync(Path.Combine(runtimeDir, "bin", "larp.exe"), "stub");
+        Directory.CreateDirectory(paths.DataDirectory);
+        string save = Path.Combine(paths.DataDirectory, "options.ini");
+        await File.WriteAllTextAsync(save, "wave_lanes = 32\n");
+        LarpRuntimeManager manager = new(paths, useRecycleBin: false);
+        Assert.True((await manager.ActivateTagAsync("amd-4.6.1")).IsSuccess);
+
+        Result deleted = await manager.DeleteInstallationAsync("amd-4.6.1", deleteData);
+
+        Assert.True(deleted.IsSuccess);
+        Assert.False(Directory.Exists(runtimeDir));
+        Assert.Equal(!deleteData, File.Exists(save));
+        Assert.False(File.Exists(paths.ActiveRuntimeFilePath));
+        Assert.Empty((await manager.GetInstallationsAsync()).Value);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DeleteInstallationAsync_ExternalFolder_UnregistersAndKeepsProgramFiles(bool deleteData)
+    {
+        WorkspacePaths paths = new(Path.Combine(_tempDir, "app"), Path.Combine(_tempDir, "ws"));
+        string root = Path.Combine(_tempDir, "larp-amd-fix-4.2");
+        await CreateExternalPackageAsync(root);
+        Directory.CreateDirectory(Path.Combine(root, "data"));
+        string save = Path.Combine(root, "data", "save.bin");
+        await File.WriteAllTextAsync(save, "progress");
+        LarpRuntimeManager manager = new(paths, useRecycleBin: false);
+        Result<LocalLarpInstallation> register = await manager.RegisterExternalInstallationAsync(root);
+
+        Result deleted = await manager.DeleteInstallationAsync(register.Value.Id, deleteData);
+
+        Assert.True(deleted.IsSuccess);
+        Assert.True(File.Exists(Path.Combine(root, "bin", "larp.exe")));
+        Assert.Equal(!deleteData, File.Exists(save));
+        Assert.Empty((await manager.GetInstallationsAsync()).Value);
+        Assert.False(File.Exists(paths.ActiveRuntimeFilePath));
+    }
+
+    [Fact]
+    public async Task DeleteInstallationAsync_PathTraversalId_IsRejected()
+    {
+        WorkspacePaths paths = new(Path.Combine(_tempDir, "app"), Path.Combine(_tempDir, "ws"));
+        Directory.CreateDirectory(paths.WorkspaceDirectory);
+
+        Result deleted = await new LarpRuntimeManager(paths, useRecycleBin: false)
+            .DeleteInstallationAsync(Path.Combine("..", ".."), deleteData: false);
+
+        Assert.True(deleted.IsFailure);
+        Assert.True(Directory.Exists(paths.WorkspaceDirectory));
+    }
+
+    private static async Task CreateExternalPackageAsync(string root)
+    {
+        Directory.CreateDirectory(Path.Combine(root, "bin", "shader-replace"));
+        await File.WriteAllTextAsync(Path.Combine(root, "bin", "larp.exe"), "stub");
+        await File.WriteAllTextAsync(Path.Combine(root, "BUILD.txt"), "larp.exe tag amd-4.6");
     }
 
     private async Task<string> CreateSampleRuntimeZipAsync(string fileName, string version)

@@ -14,6 +14,7 @@ using LL.Core.Diagnostics;
 using LL.Core.Hardware;
 using LL.Core.Localization;
 using LL.Core.Presets;
+using LL.Core.Security;
 using LL.Core.Updates;
 
 namespace LL.App.ViewModels;
@@ -67,12 +68,18 @@ public sealed partial class PlayViewModel : ViewModelBase
     private readonly ILarpUpdateService _larpUpdater;
     private readonly ISelfUpdateService _selfUpdater;
     private readonly ICrashAdvisor _crashAdvisor;
+    private readonly IFileHasher _fileHasher;
     private readonly ILocalizationService _localization;
     private readonly LauncherStateStore _state;
     private bool _isSyncingInstallation;
     private LarpReleaseInfo? _latestLarpRelease;
     private LarpReleaseInfo? _latestSelfRelease;
     private IReadOnlyList<MissingLarpInstallation> _missingInstallations = [];
+    private CancellationTokenSource? _integrityCts;
+    private TitleIntegrityReport? _pendingTrustReport;
+    private string? _sessionTrustedSha256;
+    private CancellationTokenSource? _launchCts;
+    private CancellationTokenSource? _stopWatchCts;
 
     // Status is stored as a localization key (not a translated string) so it re-renders when catalogs load or the
     // language changes; translating once in the constructor produced "[missing:...]" before catalogs were loaded.
@@ -87,6 +94,8 @@ public sealed partial class PlayViewModel : ViewModelBase
         ILarpUpdateService larpUpdater,
         ISelfUpdateService selfUpdater,
         ICrashAdvisor crashAdvisor,
+        IFileHasher fileHasher,
+        SaveBackupsViewModel saves,
         ILocalizationService localization,
         LauncherStateStore state)
     {
@@ -97,6 +106,8 @@ public sealed partial class PlayViewModel : ViewModelBase
         ArgumentNullException.ThrowIfNull(larpUpdater);
         ArgumentNullException.ThrowIfNull(selfUpdater);
         ArgumentNullException.ThrowIfNull(crashAdvisor);
+        ArgumentNullException.ThrowIfNull(fileHasher);
+        ArgumentNullException.ThrowIfNull(saves);
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(state);
 
@@ -107,6 +118,8 @@ public sealed partial class PlayViewModel : ViewModelBase
         _larpUpdater = larpUpdater;
         _selfUpdater = selfUpdater;
         _crashAdvisor = crashAdvisor;
+        _fileHasher = fileHasher;
+        Saves = saves;
         _localization = localization;
         _state = state;
 
@@ -119,6 +132,7 @@ public sealed partial class PlayViewModel : ViewModelBase
         _localization.CurrentLocaleChanged += (_, _) =>
         {
             RetranslateStatus();
+            OnPropertyChanged(nameof(StopButtonText));
             RebuildCarouselSlides();
             RefreshDerivedState();
         };
@@ -127,6 +141,9 @@ public sealed partial class PlayViewModel : ViewModelBase
     }
 
     public ObservableCollection<PreflightIssueDisplay> PreflightIssues { get; } = [];
+
+    /// <summary>Save backup / restore card (disabled while the game runs).</summary>
+    public SaveBackupsViewModel Saves { get; }
 
     public ObservableCollection<HomeNotificationItem> Notifications { get; } = [];
 
@@ -175,13 +192,135 @@ public sealed partial class PlayViewModel : ViewModelBase
     private string _cliPreview = string.Empty;
 
     [ObservableProperty]
+    private bool _isCliCopied;
+
+    [ObservableProperty]
+    private bool _isDeleteDialogOpen;
+
+    [ObservableProperty]
+    private bool _deleteIncludesData;
+
+    [ObservableProperty]
+    private string _deleteDialogMessage = string.Empty;
+
+    [ObservableProperty]
+    private string _deleteDataLabel = string.Empty;
+
+    [ObservableProperty]
+    private LocalLarpInstallation? _pendingDeleteInstallation;
+
+    [ObservableProperty]
     private string _statusMessage;
 
     [ObservableProperty]
     private bool _canLaunch;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanStopGame))]
     private bool _isLaunching;
+
+    /// <summary>The user asked the game to close; the window-close request was sent and LL waits for it to exit.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanStopGame))]
+    [NotifyPropertyChangedFor(nameof(StopButtonText))]
+    private bool _isStopRequested;
+
+    /// <summary>The graceful close did not finish in time (or is unsupported): the next click force-closes larp.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanStopGame))]
+    [NotifyPropertyChangedFor(nameof(StopButtonText))]
+    private bool _isForceStopAvailable;
+
+    /// <summary>How long a graceful close may take before "force close" is offered.</summary>
+    public TimeSpan GracefulStopTimeout { get; set; } = TimeSpan.FromSeconds(15);
+
+    public bool CanStopGame => IsLaunching && IsProcessRunning && (!IsStopRequested || IsForceStopAvailable);
+
+    public string StopButtonText => _localization.Translate(
+        IsForceStopAvailable ? "play.stop_force" : IsStopRequested ? "play.stop_pending" : "play.stop_cta");
+
+    // Re-evaluate CanLaunch when a session ends; otherwise the Launch button stayed disabled after the game closed.
+    partial void OnIsLaunchingChanged(bool value)
+    {
+        Saves.IsGameRunning = value;
+        RefreshDerivedState();
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsTitleVerified))]
+    [NotifyPropertyChangedFor(nameof(IsTitleUnknownSource))]
+    [NotifyPropertyChangedFor(nameof(IsTitleUnreadable))]
+    private TitleIntegrityStatus _titleIntegrity;
+
+    [ObservableProperty]
+    private bool _isCheckingTitleIntegrity;
+
+    [ObservableProperty]
+    private bool _isTitleTrustedByUser;
+
+    [ObservableProperty]
+    private string _titleActualSha256 = string.Empty;
+
+    [ObservableProperty]
+    private string _titleIntegrityPath = string.Empty;
+
+    [ObservableProperty]
+    private bool _isTrustDialogOpen;
+
+    [ObservableProperty]
+    private bool _trustDialogRemember;
+
+    [ObservableProperty]
+    private string _trustDialogMessage = string.Empty;
+
+    public bool IsTitleVerified => TitleIntegrity == TitleIntegrityStatus.Verified;
+
+    public bool IsTitleUnknownSource => TitleIntegrity == TitleIntegrityStatus.UnknownSource;
+
+    public bool IsTitleUnreadable => TitleIntegrity == TitleIntegrityStatus.Unreadable;
+
+    /// <summary>The only digest LL knows to be authentic, shown next to the actual one on a mismatch.</summary>
+    public string KnownTitleSha256 => TitleExecutableIntegrity.KnownSha256;
+
+    /// <summary>Maximum larp output lines kept in memory for the output box (the full log stays in logs/play.log).</summary>
+    public const int MaxProcessOutputLines = 2000;
+
+    /// <summary>True from the moment larp.exe has a PID until it exits.</summary>
+    [ObservableProperty]
+    private bool _isProcessRunning;
+
+    [ObservableProperty]
+    private int? _processId;
+
+    [ObservableProperty]
+    private string _processIdText = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsOutputCardVisible))]
+    private bool _hasProcessOutput;
+
+    [ObservableProperty]
+    private bool _isOutputExpanded;
+
+    [ObservableProperty]
+    private string _processOutputSummary = string.Empty;
+
+    [ObservableProperty]
+    private string _processOutputCountText = string.Empty;
+
+    [ObservableProperty]
+    private bool _isOutputCopied;
+
+    /// <summary>Live larp stdout/stderr (ANSI stripped), capped at <see cref="MaxProcessOutputLines"/>.</summary>
+    public ObservableCollection<string> ProcessOutputLines { get; } = [];
+
+    public bool IsOutputCardVisible => HasProcessOutput || IsProcessRunning;
+
+    partial void OnIsProcessRunningChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsOutputCardVisible));
+        OnPropertyChanged(nameof(CanStopGame));
+    }
 
     [ObservableProperty]
     private bool _isPreflightClean;
@@ -224,6 +363,8 @@ public sealed partial class PlayViewModel : ViewModelBase
         {
             _state.UpdateGameExecutablePath(value);
         }
+
+        _ = RefreshTitleIntegritySafeAsync();
     }
 
     partial void OnSelectedInstallationChanged(LocalLarpInstallation? value)
@@ -388,12 +529,243 @@ public sealed partial class PlayViewModel : ViewModelBase
             ApplyToUi();
         }
 
-        if (SelectedInstallation is not null)
+        if (SelectedInstallation is not null || _state.ActiveInstallation is not null)
         {
             await _state.ApplyInstallationAsync(SelectedInstallation, cancellationToken).ConfigureAwait(false);
         }
 
         RefreshDerivedState();
+    }
+
+    /// <summary>Opens the delete confirmation for the selected installation (data/ kept unless the user opts in).</summary>
+    [RelayCommand]
+    public void RequestDeleteInstallation()
+    {
+        if (SelectedInstallation is not { } target)
+        {
+            return;
+        }
+
+        PendingDeleteInstallation = target;
+        DeleteIncludesData = false;
+        DeleteDialogMessage = _localization.Translate(
+            target.IsManaged ? "runtime.delete_message_managed" : "runtime.delete_message_local",
+            new Dictionary<string, string> { ["name"] = target.DisplayName, ["path"] = target.RootPath });
+        DeleteDataLabel = _localization.Translate(
+            target.IsManaged ? "runtime.delete_data_managed" : "runtime.delete_data_local",
+            new Dictionary<string, string> { ["path"] = target.DataDirectoryPath });
+        IsDeleteDialogOpen = true;
+    }
+
+    [RelayCommand]
+    public void CancelDeleteInstallation()
+    {
+        IsDeleteDialogOpen = false;
+        PendingDeleteInstallation = null;
+    }
+
+    [RelayCommand]
+    public async Task ConfirmDeleteInstallationAsync(CancellationToken cancellationToken = default)
+    {
+        if (PendingDeleteInstallation is not { } target)
+        {
+            return;
+        }
+
+        bool deleteData = DeleteIncludesData;
+        IsDeleteDialogOpen = false;
+        PendingDeleteInstallation = null;
+
+        Result deleted = await _runtimeManager
+            .DeleteInstallationAsync(target.Id, deleteData, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (deleted is { IsFailure: true })
+        {
+            SetStatus("runtime.delete_failed", new Dictionary<string, string> { ["message"] = deleted.Error?.Message ?? string.Empty });
+            return;
+        }
+
+        await RefreshInstallationsAsync(cancellationToken).ConfigureAwait(false);
+        SetStatus(
+            deleteData ? "runtime.deleted_with_data" : "runtime.deleted_ok",
+            new Dictionary<string, string> { ["name"] = target.DisplayName });
+    }
+
+    /// <summary>Hashes the current title executable and publishes the result (also used right before launch).</summary>
+    public async Task<TitleIntegrityReport> CheckTitleIntegrityAsync(CancellationToken cancellationToken = default)
+    {
+        string path = string.IsNullOrWhiteSpace(GameExecutablePath)
+            ? string.Empty
+            : LarpConfigMapper.ResolveTitleExecutable(GameExecutablePath);
+        if (path.Length == 0)
+        {
+            TitleIntegrityReport none = new(string.Empty, TitleIntegrityStatus.NotChecked, null);
+            ApplyTitleIntegrity(none);
+            return none;
+        }
+
+        IsCheckingTitleIntegrity = true;
+        try
+        {
+            Result<string> hash = await _fileHasher.ComputeSha256Async(path, cancellationToken).ConfigureAwait(true);
+            TitleIntegrityReport report = TitleExecutableIntegrity.Evaluate(
+                path,
+                hash.IsSuccess ? hash.Value : null,
+                _state.TrustedTitleSha256);
+            ApplyTitleIntegrity(report);
+            return report;
+        }
+        finally
+        {
+            IsCheckingTitleIntegrity = false;
+        }
+    }
+
+    [RelayCommand]
+    public async Task ConfirmTrustAndLaunchAsync(CancellationToken cancellationToken = default)
+    {
+        TitleIntegrityReport? pending = _pendingTrustReport;
+        CloseTrustDialog();
+        if (pending?.ActualSha256 is not { } sha)
+        {
+            return;
+        }
+
+        _sessionTrustedSha256 = sha;
+        if (TrustDialogRemember)
+        {
+            _state.TrustTitleSha256(sha);
+            IsTitleTrustedByUser = true;
+            RefreshDerivedState();
+        }
+
+        await LaunchAsync(cancellationToken).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    public void CancelTrust()
+    {
+        CloseTrustDialog();
+        SetStatus("play.status_trust_declined");
+    }
+
+    private void OpenTrustDialog(TitleIntegrityReport report)
+    {
+        _pendingTrustReport = report;
+        TrustDialogRemember = false; // Safer default: trust once unless the user opts in to remembering.
+        TrustDialogMessage = _localization.Translate(
+            "play.trust_message",
+            new Dictionary<string, string> { ["path"] = report.ExecutablePath });
+        IsTrustDialogOpen = true;
+        SetStatus("play.status_trust_required");
+    }
+
+    private void CloseTrustDialog()
+    {
+        IsTrustDialogOpen = false;
+        _pendingTrustReport = null;
+    }
+
+    private void ApplyTitleIntegrity(TitleIntegrityReport report)
+    {
+        bool changed = report.Status != TitleIntegrity || report.IsTrustedByUser != IsTitleTrustedByUser;
+        TitleIntegrityPath = report.ExecutablePath;
+        TitleActualSha256 = report.ActualSha256 ?? string.Empty;
+        IsTitleTrustedByUser = report.IsTrustedByUser;
+        TitleIntegrity = report.Status;
+        if (changed)
+        {
+            RefreshDerivedState();
+        }
+    }
+
+    private async Task RefreshTitleIntegritySafeAsync()
+    {
+        CancellationTokenSource cts = new();
+        CancellationTokenSource? previous = Interlocked.Exchange(ref _integrityCts, cts);
+        if (previous is not null)
+        {
+            await previous.CancelAsync().ConfigureAwait(true);
+            previous.Dispose();
+        }
+
+        try
+        {
+            await CheckTitleIntegrityAsync(cts.Token).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            // A newer path was picked; its check publishes the result.
+        }
+    }
+
+    [RelayCommand]
+    public void ToggleOutputExpanded() => IsOutputExpanded = !IsOutputExpanded;
+
+    [RelayCommand]
+    public void ClearProcessOutput()
+    {
+        ProcessOutputLines.Clear();
+        HasProcessOutput = false;
+        ProcessOutputSummary = string.Empty;
+        UpdateOutputCountText();
+    }
+
+    /// <summary>The buffered output as plain text, for the view's copy-to-clipboard action.</summary>
+    public string GetProcessOutputText() => string.Join(Environment.NewLine, ProcessOutputLines);
+
+    /// <summary>Shows a short "copied" confirmation after the view copied the larp output.</summary>
+    public async Task MarkOutputCopiedAsync()
+    {
+        IsOutputCopied = true;
+        await Task.Delay(TimeSpan.FromSeconds(2)).ConfigureAwait(true);
+        IsOutputCopied = false;
+    }
+
+    /// <summary>Appends one larp output line (ANSI colours stripped); drops the oldest beyond the cap.</summary>
+    public void AppendProcessOutput(string line)
+    {
+        string clean = ConsoleText.StripAnsi(line);
+        if (clean.Length == 0)
+        {
+            return;
+        }
+
+        ProcessOutputLines.Add(clean);
+        while (ProcessOutputLines.Count > MaxProcessOutputLines)
+        {
+            ProcessOutputLines.RemoveAt(0);
+        }
+
+        HasProcessOutput = true;
+        ProcessOutputSummary = clean;
+        UpdateOutputCountText();
+    }
+
+    private void OnProcessStarted(int pid)
+    {
+        ProcessId = pid;
+        IsProcessRunning = true;
+        ProcessIdText = _localization.Translate(
+            "play.running_pid",
+            new Dictionary<string, string> { ["pid"] = pid.ToString(CultureInfo.InvariantCulture) });
+        SetStatus(
+            "play.status_running",
+            new Dictionary<string, string> { ["pid"] = pid.ToString(CultureInfo.InvariantCulture) });
+    }
+
+    private void UpdateOutputCountText() =>
+        ProcessOutputCountText = _localization.Translate(
+            "play.output_lines",
+            new Dictionary<string, string> { ["count"] = ProcessOutputLines.Count.ToString(CultureInfo.InvariantCulture) });
+
+    /// <summary>Shows a short "copied" confirmation after the view copied <see cref="CliPreview"/> to the clipboard.</summary>
+    public async Task MarkCliCopiedAsync()
+    {
+        IsCliCopied = true;
+        await Task.Delay(TimeSpan.FromSeconds(2)).ConfigureAwait(true);
+        IsCliCopied = false;
     }
 
     [RelayCommand]
@@ -410,7 +782,23 @@ public sealed partial class PlayViewModel : ViewModelBase
 
         if (registerRes.IsFailure)
         {
-            SetRawStatus(registerRes.Error?.Message ?? string.Empty);
+            string? statusKey = registerRes.Error?.Code switch
+            {
+                "runtime.dir_not_found" => "runtime.error_dir_not_found",
+                "runtime.package_missing_exe" => "runtime.error_missing_exe",
+                "runtime.package_incomplete" => "runtime.error_incomplete_package",
+                _ => null
+            };
+
+            if (statusKey is null)
+            {
+                SetRawStatus(registerRes.Error?.Message ?? string.Empty);
+            }
+            else
+            {
+                SetStatus(statusKey, new Dictionary<string, string> { ["path"] = LocalInstallationPathInput.Trim() });
+            }
+
             return;
         }
 
@@ -489,41 +877,184 @@ public sealed partial class PlayViewModel : ViewModelBase
             return;
         }
 
+        // Re-hash right before launching: the file may have been replaced since it was picked.
+        SetStatus("play.status_checking_title");
+        TitleIntegrityReport integrity = await CheckTitleIntegrityAsync(cancellationToken).ConfigureAwait(true);
+        if (integrity.RequiresTrustConfirmation &&
+            !string.Equals(integrity.ActualSha256, _sessionTrustedSha256, StringComparison.Ordinal))
+        {
+            OpenTrustDialog(integrity);
+            return;
+        }
+
         IsLaunching = true;
+        IsStopRequested = false;
+        IsForceStopAvailable = false;
         SetStatus("play.launching");
+        ClearProcessOutput();
+        ProcessId = null;
+        ProcessIdText = string.Empty;
+        using CancellationTokenSource launchCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _launchCts = launchCts;
         try
         {
-            await _state.SaveOptionsIniAsync(cancellationToken).ConfigureAwait(false);
+            // Stay on the UI context: every property set below is bound to the view.
+            await _state.SaveOptionsIniAsync(launchCts.Token).ConfigureAwait(true);
 
-            Result<int> runResult = await _processRunner
-                .RunAsync(tag, planResult.Value, cancellationToken: cancellationToken)
-                .ConfigureAwait(false);
+            Result<LarpRunOutcome> runResult;
+            try
+            {
+                runResult = await _processRunner
+                    .RunAsync(
+                        tag,
+                        planResult.Value,
+                        new UiProgress<string>(AppendProcessOutput),
+                        new UiProgress<int>(OnProcessStarted),
+                        launchCts.Token)
+                    .ConfigureAwait(true);
+            }
+            catch (OperationCanceledException) when (IsForceStopAvailable && !cancellationToken.IsCancellationRequested)
+            {
+                _state.UpdateLastCrashAdvice(null);
+                SetStatus("play.status_force_closed");
+                return;
+            }
 
             if (runResult.IsFailure)
             {
+                if (runResult.Error?.Code == "runner.title_not_found")
+                {
+                    SetStatus(
+                        "play.status_title_not_found",
+                        new Dictionary<string, string>
+                        {
+                            ["path"] = LarpConfigMapper.ResolveTitleExecutable(GameExecutablePath),
+                            ["exe"] = LarpConfigMapper.TitleExecutableName
+                        });
+                    return;
+                }
+
                 SetStatus(
                     "play.status_launch_failed",
                     new Dictionary<string, string> { ["message"] = runResult.Error?.Message ?? string.Empty });
                 return;
             }
 
-            if (runResult.Value == 0)
+            LarpRunOutcome outcome = runResult.Value;
+            if (IsStopRequested)
+            {
+                // Closed on the user's request: not a crash, whatever code the title returned on shutdown.
+                _state.UpdateLastCrashAdvice(null);
+                SetStatus(
+                    "play.status_closed_by_user",
+                    new Dictionary<string, string> { ["exitCode"] = outcome.ExitCode.ToString(CultureInfo.InvariantCulture) });
+            }
+            else if (outcome.ExitCode == 0)
             {
                 _state.UpdateLastCrashAdvice(null);
                 SetStatus("play.status_exited_ok");
             }
             else
             {
-                CrashAdvice advice = _crashAdvisor.Analyze(runResult.Value);
+                CrashAdvice advice = _crashAdvisor.Analyze(outcome.ExitCode);
                 _state.UpdateLastCrashAdvice(advice);
                 SetStatus(
-                    "play.status_exited_error",
-                    new Dictionary<string, string> { ["exitCode"] = runResult.Value.ToString(CultureInfo.InvariantCulture) });
+                    "play.status_exited_error_detail",
+                    new Dictionary<string, string>
+                    {
+                        ["exitCode"] = outcome.ExitCode.ToString(CultureInfo.InvariantCulture),
+                        ["detail"] = outcome.LastErrorLine ?? "-",
+                        ["log"] = outcome.LogFilePath ?? "-"
+                    });
             }
         }
         finally
         {
+            _launchCts = null;
+            CancelStopWatch();
+            IsProcessRunning = false;
+            IsStopRequested = false;
+            IsForceStopAvailable = false;
             IsLaunching = false;
+        }
+    }
+
+    /// <summary>
+    /// "Fechar jogo": first asks larp to close its window (clean exit, no kill); if it is still running after
+    /// <see cref="GracefulStopTimeout"/> (or there is no window to close) the button turns into "force close".
+    /// </summary>
+    [RelayCommand]
+    public async Task StopGameAsync()
+    {
+        if (!IsLaunching)
+        {
+            return;
+        }
+
+        if (IsForceStopAvailable)
+        {
+            SetStatus("play.status_force_closing");
+            if (_launchCts is { } cts)
+            {
+                await cts.CancelAsync().ConfigureAwait(true);
+            }
+
+            return;
+        }
+
+        if (IsStopRequested || ProcessId is not { } pid)
+        {
+            return;
+        }
+
+        IsStopRequested = true;
+        SetStatus("play.status_closing");
+        Result close = await _processRunner.RequestCloseAsync(pid).ConfigureAwait(true);
+        if (close.IsFailure)
+        {
+            IsForceStopAvailable = true;
+            SetStatus("play.status_close_unsupported");
+            return;
+        }
+
+        if (!IsLaunching)
+        {
+            return; // Exited immediately.
+        }
+
+        // Watch in the background so the command finishes now (a still-running AsyncRelayCommand would keep the
+        // button disabled); the watch is cancelled when the session ends.
+        CancelStopWatch();
+        CancellationTokenSource watch = new();
+        _stopWatchCts = watch;
+        _ = WatchGracefulStopAsync(watch.Token);
+    }
+
+    private async Task WatchGracefulStopAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Delay(GracefulStopTimeout, cancellationToken).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            return; // The game exited in time.
+        }
+
+        if (IsLaunching && IsStopRequested && !IsForceStopAvailable)
+        {
+            IsForceStopAvailable = true;
+            SetStatus("play.status_close_timeout");
+        }
+    }
+
+    private void CancelStopWatch()
+    {
+        CancellationTokenSource? watch = Interlocked.Exchange(ref _stopWatchCts, null);
+        if (watch is not null)
+        {
+            watch.Cancel();
+            watch.Dispose();
         }
     }
 
@@ -598,11 +1129,14 @@ public sealed partial class PlayViewModel : ViewModelBase
 
         RefreshReleaseAndNotificationsFeed();
 
-        string exeForPreview = string.IsNullOrWhiteSpace(_state.GameExecutablePath) ? "<game.exe>" : _state.GameExecutablePath;
+        string exeForPreview = string.IsNullOrWhiteSpace(_state.GameExecutablePath)
+            ? $"<{LarpConfigMapper.TitleExecutableName}>"
+            : _state.GameExecutablePath;
         Result<LarpInvocationPlan> previewPlan = LarpConfigMapper.BuildInvocationPlan(_state.Profile, exeForPreview);
         if (previewPlan.IsSuccess)
         {
-            CliPreview = $"larp.exe {string.Join(' ', previewPlan.Value.Arguments)}";
+            string larpExe = _state.ActiveInstallation?.ExecutablePath ?? "larp.exe";
+            CliPreview = LarpConfigMapper.FormatCommandLine(larpExe, previewPlan.Value.Arguments);
         }
     }
 
@@ -677,8 +1211,21 @@ public sealed partial class PlayViewModel : ViewModelBase
         {
             Notifications.Add(new HomeNotificationItem(
                 _localization.Translate(
-                    missing.IsManaged ? "home.notif_installation_missing_managed" : "home.notif_installation_missing_local",
+                    missing switch
+                    {
+                        { IsManaged: true } => "home.notif_installation_missing_managed",
+                        { Reason: MissingInstallationReason.InvalidPackage } => "home.notif_installation_invalid_local",
+                        _ => "home.notif_installation_missing_local"
+                    },
                     new Dictionary<string, string> { ["name"] = missing.DisplayName, ["path"] = missing.RootPath }),
+                PreflightSeverity.Warning,
+                LauncherSection.Play));
+        }
+
+        if (TitleIntegrity == TitleIntegrityStatus.UnknownSource && !IsTitleTrustedByUser)
+        {
+            Notifications.Add(new HomeNotificationItem(
+                _localization.Translate("home.notif_title_unknown_source"),
                 PreflightSeverity.Warning,
                 LauncherSection.Play));
         }

@@ -22,6 +22,9 @@ public sealed record UserSettings
 
     public bool SidebarCollapsed { get; init; }
 
+    /// <summary>SHA-256 digests of unknown-source title executables the user explicitly chose to trust.</summary>
+    public IReadOnlyList<string> TrustedTitleSha256 { get; init; } = [];
+
     public LaunchProfile Profile { get; init; } = LaunchProfile.Default;
 
     public static UserSettings Default => new();

@@ -48,6 +48,7 @@ public sealed partial class App : Application
         services.AddLlServices(workspacePaths);
 
         services.AddSingleton<LauncherStateStore>();
+        services.AddSingleton<SaveBackupsViewModel>();
         services.AddSingleton<PlayViewModel>();
         services.AddSingleton<GraphicsViewModel>();
         services.AddSingleton<ControlsViewModel>();

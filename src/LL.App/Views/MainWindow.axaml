@@ -334,5 +334,105 @@
         </Border>
       </Grid>
     </DockPanel>
+
+    <!-- Delete Installation Confirmation Modal -->
+    <Border Grid.Column="0"
+            Grid.ColumnSpan="2"
+            ZIndex="40"
+            Classes="ll-modal-scrim"
+            IsVisible="{Binding Play.IsDeleteDialogOpen}">
+      <Border Classes="ll-modal">
+        <StackPanel Spacing="14">
+          <TextBlock Classes="ll-section-title" Text="{loc:Tr runtime.delete_title}" />
+          <TextBlock Classes="ll-muted"
+                     FontSize="13"
+                     Foreground="{DynamicResource LlInkSecondaryBrush}"
+                     Text="{Binding Play.DeleteDialogMessage}" />
+          <Border Classes="ll-banner-warn">
+            <CheckBox Classes="ll-check" IsChecked="{Binding Play.DeleteIncludesData}">
+              <TextBlock Foreground="{DynamicResource LlWarningFgBrush}"
+                         TextWrapping="Wrap"
+                         Text="{Binding Play.DeleteDataLabel}" />
+            </CheckBox>
+          </Border>
+          <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+            <Button Classes="ll-secondary"
+                    Command="{Binding Play.CancelDeleteInstallationCommand}"
+                    Content="{loc:Tr runtime.delete_cancel}" />
+            <Button Classes="ll-danger"
+                    Command="{Binding Play.ConfirmDeleteInstallationCommand}"
+                    Content="{loc:Tr runtime.delete_confirm}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- Save backup restore / delete confirmation -->
+    <Border Grid.Column="0"
+            Grid.ColumnSpan="2"
+            ZIndex="42"
+            Classes="ll-modal-scrim"
+            IsVisible="{Binding Play.Saves.IsConfirmDialogOpen}">
+      <Border Classes="ll-modal">
+        <StackPanel Spacing="14">
+          <TextBlock Classes="ll-section-title" Text="{Binding Play.Saves.ConfirmDialogTitle}" />
+          <TextBlock FontSize="13"
+                     TextWrapping="Wrap"
+                     Foreground="{DynamicResource LlInkSecondaryBrush}"
+                     Text="{Binding Play.Saves.ConfirmDialogMessage}" />
+          <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+            <Button Classes="ll-secondary"
+                    Command="{Binding Play.Saves.CancelConfirmCommand}"
+                    Content="{loc:Tr saves.cancel}" />
+            <Button Classes="ll-danger"
+                    Command="{Binding Play.Saves.ConfirmCommand}"
+                    Content="{Binding Play.Saves.ConfirmDialogAction}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- Unknown-source title executable: explicit trust confirmation before launching -->
+    <Border Grid.Column="0"
+            Grid.ColumnSpan="2"
+            ZIndex="41"
+            Classes="ll-modal-scrim"
+            IsVisible="{Binding Play.IsTrustDialogOpen}">
+      <Border Classes="ll-modal">
+        <StackPanel Spacing="14">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Path Width="20" Height="20" Stretch="Uniform" StrokeThickness="2" StrokeJoin="Round" StrokeLineCap="Round"
+                  Stroke="{DynamicResource LlErrorFgBrush}"
+                  Data="M 12,3 L 20,6 V 11 C 20,16 16.5,19.5 12,21 C 7.5,19.5 4,16 4,11 V 6 Z M 12,8 V 12.5 M 12,15.5 V 15.6" />
+            <TextBlock Classes="ll-section-title" VerticalAlignment="Center" Text="{loc:Tr play.trust_title}" />
+          </StackPanel>
+          <TextBlock FontSize="13"
+                     TextWrapping="Wrap"
+                     Foreground="{DynamicResource LlInkSecondaryBrush}"
+                     Text="{Binding Play.TrustDialogMessage}" />
+          <Border Classes="ll-banner-error">
+            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="2">
+              <TextBlock Grid.Row="0" Grid.Column="0" FontSize="11" Foreground="{DynamicResource LlErrorFgBrush}" Text="{loc:Tr play.integrity_expected}" />
+              <SelectableTextBlock Grid.Row="0" Grid.Column="1" Classes="ll-mono" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource LlInkSecondaryBrush}" Text="{Binding Play.KnownTitleSha256}" />
+              <TextBlock Grid.Row="1" Grid.Column="0" FontSize="11" Foreground="{DynamicResource LlErrorFgBrush}" Text="{loc:Tr play.integrity_found}" />
+              <SelectableTextBlock Grid.Row="1" Grid.Column="1" Classes="ll-mono" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource LlInkSecondaryBrush}" Text="{Binding Play.TitleActualSha256}" />
+            </Grid>
+          </Border>
+          <CheckBox Classes="ll-check" IsChecked="{Binding Play.TrustDialogRemember}">
+            <TextBlock TextWrapping="Wrap"
+                       Foreground="{DynamicResource LlInkSecondaryBrush}"
+                       Text="{loc:Tr play.trust_remember}" />
+          </CheckBox>
+          <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+            <Button Classes="ll-primary"
+                    Command="{Binding Play.CancelTrustCommand}"
+                    Content="{loc:Tr play.trust_cancel}" />
+            <Button Classes="ll-danger"
+                    Command="{Binding Play.ConfirmTrustAndLaunchCommand}"
+                    Content="{loc:Tr play.trust_confirm}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
   </Grid>
 </Window>

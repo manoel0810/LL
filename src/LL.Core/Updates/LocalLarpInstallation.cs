@@ -26,4 +26,14 @@ public sealed record MissingLarpInstallation(
     string Id,
     string DisplayName,
     string RootPath,
-    bool IsManaged);
+    bool IsManaged,
+    MissingInstallationReason Reason = MissingInstallationReason.NotFound);
+
+public enum MissingInstallationReason
+{
+    /// <summary>The folder (or its <c>larp.exe</c>) no longer exists.</summary>
+    NotFound = 0,
+
+    /// <summary>The folder exists but is not a complete larp package (e.g. the <c>bin\</c> subfolder was registered).</summary>
+    InvalidPackage = 1
+}

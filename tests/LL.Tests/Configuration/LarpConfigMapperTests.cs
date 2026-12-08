@@ -47,7 +47,7 @@ public sealed class LarpConfigMapperTests
         Assert.True(result.IsSuccess);
         LarpInvocationPlan plan = result.Value;
 
-        Assert.Equal(["run", @"D:\Game\game.exe", "--execute", "--console", "series-s", "--stream-budget", "3072"], plan.Arguments);
+        Assert.Equal(["run", @"D:\Game\game.exe", "--execute", "--console", "series-s", "--stream-budget", "3072", "--", "-skipToIIS"], plan.Arguments);
         Assert.Equal("mnk", plan.EnvironmentVariables["LARP_CONTROLS"]);
         Assert.Equal("playstation", plan.EnvironmentVariables["LARP_PROMPTS"]);
         Assert.Equal("1.75", plan.EnvironmentVariables["LARP_MOUSE_SENS"]);
@@ -64,7 +64,7 @@ public sealed class LarpConfigMapperTests
 
         Assert.Equal("3072", plan.OptionsIniValues["stream_budget"]);
         Assert.Equal("32", plan.OptionsIniValues["wave_lanes"]);
-        Assert.Equal("fewer", plan.OptionsIniValues["compile_threads"]);
+        Assert.Equal("default", plan.OptionsIniValues["compile_threads"]);
         Assert.Equal("off", plan.OptionsIniValues["antilag2"]);
         Assert.Equal("off", plan.OptionsIniValues["xess_fg"]);
         Assert.Equal("off", plan.OptionsIniValues["fg_proxy"]);
@@ -94,7 +94,7 @@ public sealed class LarpConfigMapperTests
         Assert.True(result.IsSuccess);
         LarpInvocationPlan plan = result.Value;
 
-        Assert.Equal(["run", @"D:\Game\game.exe", "--execute", "--console", "series-x"], plan.Arguments);
+        Assert.Equal(["run", @"D:\Game\game.exe", "--execute", "--", "-skipToIIS"], plan.Arguments);
         Assert.Equal("pad", plan.EnvironmentVariables["LARP_CONTROLS"]);
         Assert.Equal("xbox", plan.EnvironmentVariables["LARP_PROMPTS"]);
         Assert.Equal("windowed", plan.EnvironmentVariables["LARP_DISPLAY_MODE"]);
@@ -146,5 +146,47 @@ public sealed class LarpConfigMapperTests
         Assert.Equal(["3e28ebd6128bd351"], hydrated.LeaveOutHashes);
         Assert.True(hydrated.NoLiveQuads);
         Assert.True(hydrated.PipelineHold);
+    }
+
+    [Fact]
+    public void BuildInvocationPlan_GameFolderInsteadOfExe_TargetsTitleExecutable()
+    {
+        string folder = Path.Combine("A:", "GTA6.Xbox.v1.0.2.1");
+
+        LarpInvocationPlan plan = LarpConfigMapper.BuildInvocationPlan(LaunchProfile.Default, folder + Path.DirectorySeparatorChar).Value;
+
+        Assert.Equal(Path.Combine(folder, LarpConfigMapper.TitleExecutableName), plan.Arguments[1]);
+    }
+
+    [Theory]
+    [InlineData(@"D:\Game\game_scarlett_master.exe")]
+    [InlineData(@"D:\Game\GAME_SCARLETT_MASTER.EXE")]
+    public void ResolveTitleExecutable_ExePath_IsKeptAsIs(string exePath)
+    {
+        Assert.Equal(exePath, LarpConfigMapper.ResolveTitleExecutable($"  \"{exePath}\" "));
+    }
+
+    [Fact]
+    public void BuildInvocationPlan_DefaultAmdLeaveOut_IsNotExportedAsEnvironment()
+    {
+        LarpInvocationPlan plan = LarpConfigMapper.BuildInvocationPlan(LaunchProfile.Default, @"D:\Game\game.exe").Value;
+
+        Assert.False(plan.EnvironmentVariables.ContainsKey("LARP_AMD_LEAVE_OUT"));
+        Assert.Equal("default", plan.OptionsIniValues["amd_leave_out"]);
+        Assert.Equal("max", plan.OptionsIniValues["compile_threads"]);
+    }
+
+    [Fact]
+    public void FormatCommandLine_PathsWithSpaces_AreQuoted()
+    {
+        string line = LarpConfigMapper.FormatCommandLine(
+            @"C:\Users\me\larp amd\bin\larp.exe",
+            ["run", @"A:\My Games\game_scarlett_master.exe", "--execute", "--", "-skipToIIS"]);
+
+        Assert.Equal(
+            """
+            "C:\Users\me\larp amd\bin\larp.exe" run "A:\My Games\game_scarlett_master.exe" --execute -- -skipToIIS
+            """,
+            line);
     }
 }

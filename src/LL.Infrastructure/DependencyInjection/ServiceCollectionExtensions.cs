@@ -2,12 +2,14 @@ using LL.Core.Abstractions;
 using LL.Core.Diagnostics;
 using LL.Core.Localization;
 using LL.Core.Presets;
+using LL.Core.Saves;
 using LL.Infrastructure.Configuration;
 using LL.Infrastructure.Diagnostics;
 using LL.Infrastructure.Execution;
 using LL.Infrastructure.Hardware;
 using LL.Infrastructure.Localization;
 using LL.Infrastructure.Platform;
+using LL.Infrastructure.Saves;
 using LL.Infrastructure.System;
 using LL.Infrastructure.Updates;
 using Microsoft.Extensions.DependencyInjection;
@@ -51,6 +53,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ILarpUpdateService, LarpUpdateService>();
         services.AddSingleton<ISelfUpdateService, SelfUpdateService>();
         services.AddSingleton<ILarpProcessRunner, LarpProcessRunner>();
+        services.AddSingleton<IFileHasher, Sha256FileHasher>();
+        services.AddSingleton<ISaveBackupService>(sp => new ZipSaveBackupService(sp.GetRequiredService<WorkspacePaths>()));
         services.AddSingleton<ILogBundler, LogBundler>();
         services.AddSingleton<IPlatformShell, PlatformShell>();
 
