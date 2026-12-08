@@ -18,8 +18,8 @@ public enum LauncherSection
 }
 
 /// <summary>
-/// Root SPA shell ViewModel orchestrating navigation, persistent startup initialization,
-/// prominent theme toggle, and notifications indicator.
+/// Root SPA shell ViewModel orchestrating collapsible sidebar navigation, auto-fetching updates,
+/// expandable notifications drawer, version tag, and persistent theme/settings initialization.
 /// </summary>
 public sealed partial class MainWindowViewModel : ViewModelBase
 {
@@ -59,8 +59,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _activeSectionTitle = string.Empty;
         _themeToggleLabel = string.Empty;
         _notificationsBadgeText = string.Empty;
+        _appVersionTag = string.Empty;
 
-        Play.OpenUpdatesRequested += (_, _) => NavigateTo(LauncherSection.Updates);
+        Play.NavigateRequested += (_, section) => NavigateTo(section);
         Play.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(PlayViewModel.NotificationCount))
@@ -99,6 +100,19 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty]
     private string _notificationsBadgeText;
 
+    [ObservableProperty]
+    private string _appVersionTag;
+
+    [ObservableProperty]
+    private bool _isSidebarCollapsed;
+
+    [ObservableProperty]
+    private bool _isNotificationsOpen;
+
+    public double SidebarWidth => IsSidebarCollapsed ? 86.0 : 236.0;
+
+    public string SidebarToggleGlyph => IsSidebarCollapsed ? "»" : "«";
+
     public bool IsPlayActive => ActiveSection == LauncherSection.Play;
     public bool IsGraphicsActive => ActiveSection == LauncherSection.Graphics;
     public bool IsControlsActive => ActiveSection == LauncherSection.Controls;
@@ -106,8 +120,15 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     public bool IsDiagnosticsActive => ActiveSection == LauncherSection.Diagnostics;
     public bool IsSettingsActive => ActiveSection == LauncherSection.Settings;
 
+    partial void OnIsSidebarCollapsedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(SidebarWidth));
+        OnPropertyChanged(nameof(SidebarToggleGlyph));
+    }
+
     partial void OnActiveSectionChanged(LauncherSection value)
     {
+        IsNotificationsOpen = false;
         CurrentContent = value switch
         {
             LauncherSection.Graphics => Graphics,
@@ -125,10 +146,35 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsDiagnosticsActive));
         OnPropertyChanged(nameof(IsSettingsActive));
         RefreshHeaderChrome();
+
+        if (value == LauncherSection.Updates && Updates.AvailableReleases.Count == 0 && !Updates.IsBusy)
+        {
+            _ = AutoFetchUpdatesSafeAsync();
+        }
     }
 
     [RelayCommand]
     public void NavigateTo(LauncherSection section) => ActiveSection = section;
+
+    [RelayCommand]
+    public void ToggleSidebar()
+    {
+        IsSidebarCollapsed = !IsSidebarCollapsed;
+        _state.UpdateSidebarCollapsed(IsSidebarCollapsed, persist: true);
+    }
+
+    [RelayCommand]
+    public void ToggleNotifications() => IsNotificationsOpen = !IsNotificationsOpen;
+
+    [RelayCommand]
+    public void ClickNotification(HomeNotificationItem? item)
+    {
+        IsNotificationsOpen = false;
+        if (item is not null)
+        {
+            NavigateTo(item.TargetSection);
+        }
+    }
 
     [RelayCommand]
     public void ToggleTheme()
@@ -151,6 +197,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             _localization.SetLocale(_state.LocaleCode);
         }
 
+        IsSidebarCollapsed = _state.SidebarCollapsed;
         Settings.ApplyTheme(_state.ThemePreference, persist: false);
 
         await _state.LoadLibraryAsync(cancellationToken).ConfigureAwait(false);
@@ -160,9 +207,20 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Play.RefreshDerivedState();
         RefreshHeaderChrome();
 
-        // Fetch GitHub releases/notifications without blocking initial interactivity.
         await Play.RefreshHomeFeedAsync(cancellationToken).ConfigureAwait(false);
         RefreshHeaderChrome();
+    }
+
+    private async Task AutoFetchUpdatesSafeAsync()
+    {
+        try
+        {
+            await Updates.CheckForUpdatesAsync().ConfigureAwait(false);
+        }
+        catch
+        {
+            // Offline or rate-limited fetch failures should surface cleanly inside UpdatesViewModel.StatusMessage.
+        }
     }
 
     private void RefreshHeaderChrome()
@@ -191,6 +249,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             ThemeModePreference.System => _localization.Translate("header.theme_system_label"),
             _ => _localization.Translate("header.theme_dark_label")
         };
+
+        AppVersionTag = _localization.Translate(
+            "app.version_tag",
+            new Dictionary<string, string> { ["version"] = UpdatesViewModel.CurrentAppVersion.ToString(3) });
 
         int count = Play.NotificationCount;
         NotificationsBadgeText = count > 0

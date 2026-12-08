@@ -6,99 +6,212 @@
         x:DataType="vm:MainWindowViewModel"
         Title="{loc:Tr app.title}"
         Icon="avares://LL.App/Assets/ll-icon.png"
-        Width="1280"
-        Height="840"
+        Width="1300"
+        Height="860"
         MinWidth="1040"
         MinHeight="680"
         Background="{DynamicResource LlBgBrush}"
         WindowStartupLocation="CenterScreen">
 
-  <Grid ColumnDefinitions="236,*">
-    <!-- Left SPA Navigation Rail -->
+  <Grid ColumnDefinitions="Auto,*">
+    <!-- Left Collapsible SPA Navigation Rail -->
     <Border Grid.Column="0"
+            Width="{Binding SidebarWidth}"
             ClipToBounds="True"
             Background="{DynamicResource LlSurfaceBrush}"
             BorderBrush="{DynamicResource LlBorderBrush}"
             BorderThickness="0,0,1,0"
-            Padding="16,20">
+            Padding="10,18">
+      <Border.Transitions>
+        <Transitions>
+          <DoubleTransition Property="Width" Duration="0:0:0.20" Easing="CubicEaseOut" />
+        </Transitions>
+      </Border.Transitions>
+
       <DockPanel>
-        <!-- Original LL Brand Emblem -->
-        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="12" Margin="4,0,0,24">
-          <Border Width="38"
-                  Height="38"
+        <!-- Brand Header + Collapse/Expand Toggle -->
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" Margin="2,0,2,22">
+          <Border Grid.Column="0"
+                  Width="36"
+                  Height="36"
                   CornerRadius="10"
                   Background="{DynamicResource LlBgBrush}"
                   BorderBrush="{DynamicResource LlBorderStrongBrush}"
                   BorderThickness="1.2">
-            <Canvas Width="36" Height="36">
+            <Canvas Width="34" Height="34">
               <Path Canvas.Left="7"
                     Canvas.Top="7"
                     Fill="{DynamicResource LlGradientAccentBrush}"
-                    Data="M 0,1 L 5,1 L 5,18 L 13,18 L 11,22 L 0,22 Z" />
-              <Path Canvas.Left="15"
+                    Data="M 0,1 L 5,1 L 5,17 L 12,17 L 10,21 L 0,21 Z" />
+              <Path Canvas.Left="14"
                     Canvas.Top="4"
                     Fill="{DynamicResource LlGradientAccentBrush}"
-                    Data="M 0,0 L 5,0 L 5,15 L 13,15 L 11,19 L 0,19 Z" />
+                    Data="M 0,0 L 5,0 L 5,14 L 12,14 L 10,18 L 0,18 Z" />
             </Canvas>
           </Border>
-          <StackPanel VerticalAlignment="Center" Spacing="1">
-            <TextBlock Text="{loc:Tr app.brand_short}"
-                       FontFamily="{DynamicResource LlFontDisplay}"
-                       FontWeight="Black"
-                       FontSize="19" />
+
+          <StackPanel Grid.Column="1"
+                      Margin="10,0,4,0"
+                      VerticalAlignment="Center"
+                      Spacing="1"
+                      IsVisible="{Binding !IsSidebarCollapsed}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Text="{loc:Tr app.brand_short}"
+                         FontFamily="{DynamicResource LlFontDisplay}"
+                         FontWeight="Black"
+                         FontSize="18" />
+              <Border Classes="ll-banner-info" Padding="6,1" CornerRadius="6" VerticalAlignment="Center">
+                <TextBlock Classes="ll-mono"
+                           FontSize="10"
+                           Foreground="{DynamicResource LlInfoFgBrush}"
+                           Text="{Binding AppVersionTag}" />
+              </Border>
+            </StackPanel>
             <TextBlock Text="LARP LAUNCHER"
                        FontFamily="{DynamicResource LlFontMono}"
-                       FontSize="9.5"
+                       FontSize="9"
                        Foreground="{DynamicResource LlMutedBrush}" />
           </StackPanel>
-        </StackPanel>
 
-        <!-- Bottom Runtime Status Card -->
-        <Border DockPanel.Dock="Bottom" Classes="ll-card-soft" Padding="12,10" Margin="0,16,0,0">
-          <TextBlock Classes="ll-mono"
-                     Text="{Binding ActiveRuntimeSummary}"
-                     TextWrapping="Wrap" />
+          <Button Grid.Column="2"
+                  Classes="ll-secondary"
+                  Width="26"
+                  Height="26"
+                  Padding="0"
+                  HorizontalContentAlignment="Center"
+                  VerticalContentAlignment="Center"
+                  ToolTip.Tip="{loc:Tr nav.collapse_tooltip}"
+                  Command="{Binding ToggleSidebarCommand}"
+                  Content="{Binding SidebarToggleGlyph}" />
+        </Grid>
+
+        <!-- Bottom Runtime Status & Version -->
+        <Border DockPanel.Dock="Bottom"
+                Classes="ll-card-soft"
+                Padding="6,8"
+                Margin="0,14,0,0">
+          <StackPanel Spacing="4">
+            <TextBlock Classes="ll-mono"
+                       IsVisible="{Binding !IsSidebarCollapsed}"
+                       Text="{Binding ActiveRuntimeSummary}"
+                       TextWrapping="Wrap" />
+            <TextBlock Classes="ll-mono"
+                       FontSize="10"
+                       HorizontalAlignment="Center"
+                       Foreground="{DynamicResource LlMutedBrush}"
+                       Text="{Binding AppVersionTag}" />
+          </StackPanel>
         </Border>
 
-        <!-- SPA Navigation Pills -->
+        <!-- SPA Navigation Pills (Icon + Label when expanded) -->
         <StackPanel Spacing="6" VerticalAlignment="Top">
           <Button Classes="ll-nav-pill"
                   Classes.active="{Binding IsPlayActive}"
+                  ToolTip.Tip="{loc:Tr nav.play}"
                   Command="{Binding NavigateToCommand}"
-                  CommandParameter="{x:Static vm:LauncherSection.Play}"
-                  Content="{loc:Tr nav.play}" />
+                  CommandParameter="{x:Static vm:LauncherSection.Play}">
+            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+              <Path Width="16" Height="16" Stretch="Uniform"
+                    Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                    Data="M 5,3 L 19,12 L 5,21 Z" />
+              <TextBlock Text="{loc:Tr nav.play}"
+                         Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                         IsVisible="{Binding !IsSidebarCollapsed}"
+                         VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+
           <Button Classes="ll-nav-pill"
                   Classes.active="{Binding IsGraphicsActive}"
+                  ToolTip.Tip="{loc:Tr nav.graphics}"
                   Command="{Binding NavigateToCommand}"
-                  CommandParameter="{x:Static vm:LauncherSection.Graphics}"
-                  Content="{loc:Tr nav.graphics}" />
+                  CommandParameter="{x:Static vm:LauncherSection.Graphics}">
+            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+              <Path Width="16" Height="16" Stretch="Uniform"
+                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                    StrokeThickness="2"
+                    Data="M 3,5 H 21 V 17 H 3 Z M 8,21 H 16 M 12,17 V 21" />
+              <TextBlock Text="{loc:Tr nav.graphics}"
+                         Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                         IsVisible="{Binding !IsSidebarCollapsed}"
+                         VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+
           <Button Classes="ll-nav-pill"
                   Classes.active="{Binding IsControlsActive}"
+                  ToolTip.Tip="{loc:Tr nav.controls}"
                   Command="{Binding NavigateToCommand}"
-                  CommandParameter="{x:Static vm:LauncherSection.Controls}"
-                  Content="{loc:Tr nav.controls}" />
+                  CommandParameter="{x:Static vm:LauncherSection.Controls}">
+            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+              <Path Width="16" Height="16" Stretch="Uniform"
+                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                    StrokeThickness="2"
+                    Data="M 6,8 H 18 A 4,4 0 0 1 22,12 V 16 A 2,2 0 0 1 18,17 L 16,14 H 8 L 6,17 A 2,2 0 0 1 2,16 V 12 A 4,4 0 0 1 6,8 Z" />
+              <TextBlock Text="{loc:Tr nav.controls}"
+                         Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                         IsVisible="{Binding !IsSidebarCollapsed}"
+                         VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+
           <Button Classes="ll-nav-pill"
                   Classes.active="{Binding IsUpdatesActive}"
+                  ToolTip.Tip="{loc:Tr nav.updates}"
                   Command="{Binding NavigateToCommand}"
-                  CommandParameter="{x:Static vm:LauncherSection.Updates}"
-                  Content="{loc:Tr nav.updates}" />
+                  CommandParameter="{x:Static vm:LauncherSection.Updates}">
+            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+              <Path Width="16" Height="16" Stretch="Uniform"
+                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                    StrokeThickness="2"
+                    Data="M 12,3 V 15 M 7,10 L 12,15 L 17,10 M 4,19 H 20" />
+              <TextBlock Text="{loc:Tr nav.updates}"
+                         Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                         IsVisible="{Binding !IsSidebarCollapsed}"
+                         VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+
           <Button Classes="ll-nav-pill"
                   Classes.active="{Binding IsDiagnosticsActive}"
+                  ToolTip.Tip="{loc:Tr nav.diagnostics}"
                   Command="{Binding NavigateToCommand}"
-                  CommandParameter="{x:Static vm:LauncherSection.Diagnostics}"
-                  Content="{loc:Tr nav.diagnostics}" />
+                  CommandParameter="{x:Static vm:LauncherSection.Diagnostics}">
+            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+              <Path Width="16" Height="16" Stretch="Uniform"
+                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                    StrokeThickness="2"
+                    Data="M 12,3 L 21,19 H 3 Z M 12,9 V 13 M 12,16 V 16.5" />
+              <TextBlock Text="{loc:Tr nav.diagnostics}"
+                         Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                         IsVisible="{Binding !IsSidebarCollapsed}"
+                         VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+
           <Button Classes="ll-nav-pill"
                   Classes.active="{Binding IsSettingsActive}"
+                  ToolTip.Tip="{loc:Tr nav.settings}"
                   Command="{Binding NavigateToCommand}"
-                  CommandParameter="{x:Static vm:LauncherSection.Settings}"
-                  Content="{loc:Tr nav.settings}" />
+                  CommandParameter="{x:Static vm:LauncherSection.Settings}">
+            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+              <Path Width="16" Height="16" Stretch="Uniform"
+                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                    StrokeThickness="2"
+                    Data="M 12,8 A 4,4 0 1 0 12,16 A 4,4 0 1 0 12,8 Z M 12,2 V 4 M 12,20 V 22 M 4.9,4.9 L 6.3,6.3 M 17.7,17.7 L 19.1,19.1 M 2,12 H 4 M 20,12 H 22" />
+              <TextBlock Text="{loc:Tr nav.settings}"
+                         Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                         IsVisible="{Binding !IsSidebarCollapsed}"
+                         VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
         </StackPanel>
       </DockPanel>
     </Border>
 
     <!-- Right SPA Workspace -->
     <DockPanel Grid.Column="1">
-      <!-- Prominent Top SPA Bar (Section Title + Notifications Pill + Quick Theme Toggle) -->
+      <!-- Top SPA Bar (Section Title + Version Pill + Expandable Notifications + Quick Theme Toggle) -->
       <Border DockPanel.Dock="Top"
               Height="58"
               Background="{DynamicResource LlNavBgBrush}"
@@ -106,17 +219,35 @@
               BorderThickness="0,0,0,1"
               Padding="24,0">
         <Grid ColumnDefinitions="*,Auto">
-          <TextBlock Grid.Column="0"
-                     Classes="ll-section-title"
-                     VerticalAlignment="Center"
-                     Text="{Binding ActiveSectionTitle}" />
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <TextBlock Classes="ll-section-title"
+                       VerticalAlignment="Center"
+                       Text="{Binding ActiveSectionTitle}" />
+            <Border Classes="ll-card-soft" Padding="8,3" CornerRadius="{DynamicResource LlRadiusPill}">
+              <TextBlock Classes="ll-mono"
+                         FontSize="11"
+                         Foreground="{DynamicResource LlMutedBrush}"
+                         Text="{Binding AppVersionTag}" />
+            </Border>
+          </StackPanel>
 
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <!-- Clickable Notifications Toggle with Bell Icon -->
             <Button Classes="ll-secondary"
                     Padding="12,7"
-                    Command="{Binding NavigateToCommand}"
-                    CommandParameter="{x:Static vm:LauncherSection.Updates}"
-                    Content="{Binding NotificationsBadgeText}" />
+                    Command="{Binding ToggleNotificationsCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Path Width="14" Height="14" Stretch="Uniform"
+                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                      StrokeThickness="2"
+                      Data="M 18,8 A 6,6 0 0 0 6,8 C 6,15 3,17 3,17 H 21 C 21,17 18,15 18,8 M 13.73,21 A 2,2 0 0 1 10.27,21" />
+                <TextBlock Text="{Binding NotificationsBadgeText}"
+                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                           VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+
+            <!-- Prominent Theme Toggle -->
             <Button Classes="ll-secondary"
                     Padding="14,7"
                     Command="{Binding ToggleThemeCommand}"
@@ -137,19 +268,71 @@
                    Text="{loc:Tr app.byof_notice}" />
       </Border>
 
-      <!-- Main Scrollable Viewport (padding placed on inner Border so ScrollViewer measures exact viewport width) -->
-      <ScrollViewer HorizontalScrollBarVisibility="Disabled"
-                    VerticalScrollBarVisibility="Auto"
-                    Padding="0">
-        <Border Padding="24,20">
-          <TransitioningContentControl HorizontalAlignment="Stretch"
-                                       Content="{Binding CurrentContent}">
-            <TransitioningContentControl.PageTransition>
-              <CrossFade Duration="0:0:0.20" />
-            </TransitioningContentControl.PageTransition>
-          </TransitioningContentControl>
+      <!-- Main Viewport + Floating Notifications Drawer -->
+      <Grid>
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="Auto"
+                      Padding="0">
+          <Border Padding="24,20">
+            <TransitioningContentControl HorizontalAlignment="Stretch"
+                                         ClipToBounds="True"
+                                         Content="{Binding CurrentContent}">
+              <TransitioningContentControl.PageTransition>
+                <PageSlide Duration="0:0:0.16" Orientation="Vertical" />
+              </TransitioningContentControl.PageTransition>
+            </TransitioningContentControl>
+          </Border>
+        </ScrollViewer>
+
+        <!-- Expandable Notification Center Drawer -->
+        <Border ZIndex="20"
+                IsVisible="{Binding IsNotificationsOpen}"
+                Classes="ll-card"
+                Width="390"
+                MaxHeight="440"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Top"
+                Margin="0,12,24,0"
+                Padding="16">
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Grid.Column="0" Spacing="2">
+                <TextBlock Classes="ll-subhead" Text="{loc:Tr notifications.drawer_title}" />
+                <TextBlock Classes="ll-muted" FontSize="11.5" Text="{loc:Tr notifications.click_hint}" />
+              </StackPanel>
+              <Button Grid.Column="1"
+                      Classes="ll-secondary"
+                      Padding="8,4"
+                      Command="{Binding ToggleNotificationsCommand}"
+                      Content="✕" />
+            </Grid>
+
+            <Border Classes="ll-banner-ok" IsVisible="{Binding !Play.HasNotifications}">
+              <TextBlock Foreground="{DynamicResource LlSuccessFgBrush}"
+                         Text="{loc:Tr home.notifications_empty}"
+                         TextWrapping="Wrap" />
+            </Border>
+
+            <ScrollViewer MaxHeight="310" HorizontalScrollBarVisibility="Disabled">
+              <ItemsControl ItemsSource="{Binding Play.Notifications}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="vm:HomeNotificationItem">
+                    <Button Classes="ll-notif-item"
+                            Margin="0,0,0,8"
+                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ClickNotificationCommand}"
+                            CommandParameter="{Binding}">
+                      <TextBlock Foreground="{DynamicResource LlInfoFgBrush}"
+                                 FontSize="12.5"
+                                 Text="{Binding Message}"
+                                 TextWrapping="Wrap" />
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </StackPanel>
         </Border>
-      </ScrollViewer>
+      </Grid>
     </DockPanel>
   </Grid>
 </Window>

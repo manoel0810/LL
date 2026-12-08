@@ -68,9 +68,10 @@
 - [x] Implement `LarpProcessRunner`, `LogBundler` (username/path redaction), `FileConfigSerializer`, `PlatformShell`, and `JsonLocaleLoader`
 
 ### Phase 3 — Avalonia UI & Design System (`LL.App`) *(Completed)*
-- [x] Implement `Tokens.axaml` (Dark/Light `ThemeDictionaries`), bundled `Inter` font + fallback stack, and shared control styles
+- [x] Implement `Tokens.axaml` (Dark/Light `ThemeDictionaries`), bundled `Inter` font stack, and shared control styles (including styled expanded `ComboBox` popups)
 - [x] Implement reactive `{loc:Tr ...}` / `Loc` localization binding over the bundled `locales/pt-BR.json` baseline (and any additional community `locales/<bcp47>.json` catalogs)
-- [x] Build Navigation Shell + **Play**, **Graphics**, **Controls**, **Updates & Changelogs**, **Diagnostics**, and **Settings** views
+- [x] Build collapsible SPA Navigation Shell + **Play** (6-slide hero carousel, auto-synced local/managed runtime list, collapsible alerts/releases/hardware groups), **Graphics**, **Controls**, **Updates & Changelogs** (auto-fetch + native Markdown block renderer), **Diagnostics**, and **Settings** views
+- [x] Add header `v0.1.0` launcher version badge, instant Dark/Light theme switcher, clickable Notifications drawer, persisted user preferences (`UserSettings`), and custom geometric multi-platform `.ico`/`.png`/`.icns` icon
 - [x] Wire `CommunityToolkit.Mvvm` ViewModels with reactive preflight checks and live command preview
 
 ### Phase 4 — Cross-Platform CI/CD & Packaging *(Next)*

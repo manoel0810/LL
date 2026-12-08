@@ -20,6 +20,8 @@ public sealed record UserSettings
 
     public string CompatibilityWrapperPath { get; init; } = string.Empty;
 
+    public bool SidebarCollapsed { get; init; }
+
     public LaunchProfile Profile { get; init; } = LaunchProfile.Default;
 
     public static UserSettings Default => new();

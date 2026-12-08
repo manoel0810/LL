@@ -147,12 +147,26 @@ public sealed class HeadlessUiRenderTests
                 lightFrame.Save(Path.Combine(scratchDir, "fixed_light.png"));
             }
 
-            // Switch to Updates and Settings views and verify they render cleanly too
+            // Verify collapsed sidebar + open notifications drawer renders cleanly
+            mainVm.ToggleTheme(); // back to Dark
+            mainVm.ToggleSidebar();
+            mainVm.ToggleNotifications();
+            PumpFrames();
+            using (Bitmap? drawerFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(drawerFrame);
+                drawerFrame.Save(Path.Combine(scratchDir, "v2_drawer_collapsed.png"));
+            }
+
+            // Switch to Updates view and verify rendered Markdown blocks (without raw markdown tokens)
+            mainVm.ToggleSidebar();
             mainVm.NavigateTo(LauncherSection.Updates);
             PumpFrames();
+            Assert.NotEmpty(mainVm.Updates.ChangelogBlocks);
             using (Bitmap? updatesFrame = window.CaptureRenderedFrame())
             {
                 Assert.NotNull(updatesFrame);
+                updatesFrame.Save(Path.Combine(scratchDir, "v2_updates.png"));
             }
 
             mainVm.NavigateTo(LauncherSection.Settings);
@@ -175,8 +189,9 @@ public sealed class HeadlessUiRenderTests
 
     private static void PumpFrames()
     {
-        for (int i = 0; i < 6; i++)
+        for (int i = 0; i < 10; i++)
         {
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick(2);
             Dispatcher.UIThread.RunJobs();
             Thread.Sleep(30);
         }

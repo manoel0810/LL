@@ -62,11 +62,16 @@ public sealed partial class LauncherStateStore : ObservableObject
     private string _compatibilityWrapperPath = string.Empty;
 
     [ObservableProperty]
+    private bool _sidebarCollapsed;
+
+    [ObservableProperty]
     private CrashAdvice? _lastCrashAdvice;
 
     public IReadOnlyList<GameLibraryEntry> GameLibrary { get; private set; } = [];
 
     public event EventHandler? StateChanged;
+
+    public event EventHandler? InstallationsChanged;
 
     public async Task LoadUserSettingsAsync(CancellationToken cancellationToken = default)
     {
@@ -81,6 +86,7 @@ public sealed partial class LauncherStateStore : ObservableObject
                 LocaleCode = string.IsNullOrWhiteSpace(s.LocaleCode) ? "pt-BR" : s.LocaleCode;
                 GameExecutablePath = s.GameExecutablePath ?? string.Empty;
                 CompatibilityWrapperPath = s.CompatibilityWrapperPath ?? string.Empty;
+                SidebarCollapsed = s.SidebarCollapsed;
                 Profile = s.Profile ?? LaunchProfile.Default;
             }
         }
@@ -100,6 +106,7 @@ public sealed partial class LauncherStateStore : ObservableObject
             LocaleCode = LocaleCode,
             GameExecutablePath = GameExecutablePath,
             CompatibilityWrapperPath = CompatibilityWrapperPath,
+            SidebarCollapsed = SidebarCollapsed,
             Profile = Profile
         };
 
@@ -163,6 +170,18 @@ public sealed partial class LauncherStateStore : ObservableObject
         ActiveRuntimeTag = tag;
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
+
+    public void UpdateSidebarCollapsed(bool collapsed, bool persist = true)
+    {
+        SidebarCollapsed = collapsed;
+        StateChanged?.Invoke(this, EventArgs.Empty);
+        if (persist)
+        {
+            TriggerAutoSave();
+        }
+    }
+
+    public void NotifyInstallationsChanged() => InstallationsChanged?.Invoke(this, EventArgs.Empty);
 
     public void UpdateLastCrashAdvice(CrashAdvice? advice)
     {

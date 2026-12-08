@@ -6,109 +6,111 @@
              x:DataType="vm:PlayViewModel">
 
   <StackPanel Spacing="18">
-    <!-- Minecraft-Launcher-Inspired Hero Game Carousel -->
-    <Border CornerRadius="{DynamicResource LlRadiusCard}"
-            ClipToBounds="True"
+    <!-- Larger Minecraft-Launcher-Inspired Hero Game Carousel with Smooth Corner Clipping -->
+    <Border CornerRadius="{DynamicResource LlRadiusHero}"
+            Background="{DynamicResource LlSurfaceBrush}"
             BorderBrush="{DynamicResource LlBorderBrush}"
             BorderThickness="1"
-            Height="290"
+            Height="360"
             PointerEntered="OnCarouselPointerEntered"
             PointerExited="OnCarouselPointerExited">
-      <Grid>
-        <TransitioningContentControl Content="{Binding ActiveSlide}">
-          <TransitioningContentControl.PageTransition>
-            <PageSlide Duration="0:0:0.32" Orientation="Horizontal" />
-          </TransitioningContentControl.PageTransition>
-          <TransitioningContentControl.ContentTemplate>
-            <DataTemplate DataType="vm:CarouselSlideItem">
-              <Grid>
-                <Image Source="{Binding BannerImage}" Stretch="UniformToFill" />
-                <Border Background="{DynamicResource LlHeroScrimBrush}" />
-                <StackPanel VerticalAlignment="Center"
-                            HorizontalAlignment="Left"
-                            MaxWidth="580"
-                            Margin="60,20,60,54"
-                            Spacing="8">
-                  <Border Background="{DynamicResource LlHeroControlBgBrush}"
-                          BorderBrush="{DynamicResource LlAccentVioletBrush}"
-                          BorderThickness="1"
-                          CornerRadius="{DynamicResource LlRadiusPill}"
-                          Padding="12,5"
-                          HorizontalAlignment="Left">
-                    <TextBlock Classes="ll-hero-banner-badge"
-                               Text="{Binding Badge}" />
-                  </Border>
-                  <TextBlock Classes="ll-hero-banner-title"
-                             Text="{Binding Title}"
-                             TextWrapping="Wrap" />
-                  <TextBlock Classes="ll-hero-banner-sub"
-                             Text="{Binding Subtitle}" />
-                </StackPanel>
-              </Grid>
-            </DataTemplate>
-          </TransitioningContentControl.ContentTemplate>
-        </TransitioningContentControl>
+      <Border CornerRadius="{DynamicResource LlRadiusHero}" ClipToBounds="True">
+        <Grid>
+          <TransitioningContentControl Content="{Binding ActiveSlide}">
+            <TransitioningContentControl.PageTransition>
+              <PageSlide Duration="0:0:0.32" Orientation="Horizontal" />
+            </TransitioningContentControl.PageTransition>
+            <TransitioningContentControl.ContentTemplate>
+              <DataTemplate DataType="vm:CarouselSlideItem">
+                <Grid>
+                  <Image Source="{Binding BannerImage}" Stretch="UniformToFill" />
+                  <Border Background="{DynamicResource LlHeroScrimBrush}" />
+                  <StackPanel VerticalAlignment="Center"
+                              HorizontalAlignment="Left"
+                              MaxWidth="620"
+                              Margin="64,24,64,62"
+                              Spacing="10">
+                    <Border Background="{DynamicResource LlHeroControlBgBrush}"
+                            BorderBrush="{DynamicResource LlAccentVioletBrush}"
+                            BorderThickness="1"
+                            CornerRadius="{DynamicResource LlRadiusPill}"
+                            Padding="12,5"
+                            HorizontalAlignment="Left">
+                      <TextBlock Classes="ll-hero-banner-badge"
+                                 Text="{Binding Badge}" />
+                    </Border>
+                    <TextBlock Classes="ll-hero-banner-title"
+                               Text="{Binding Title}"
+                               TextWrapping="Wrap" />
+                    <TextBlock Classes="ll-hero-banner-sub"
+                               Text="{Binding Subtitle}" />
+                  </StackPanel>
+                </Grid>
+              </DataTemplate>
+            </TransitioningContentControl.ContentTemplate>
+          </TransitioningContentControl>
 
-        <!-- Carousel Overlay Actions -->
-        <WrapPanel Orientation="Horizontal"
-                   HorizontalAlignment="Left"
-                   VerticalAlignment="Bottom"
-                   Margin="60,0,150,20">
-          <Button Classes="ll-primary"
-                  Margin="0,0,10,4"
-                  IsEnabled="{Binding CanLaunch}"
-                  Command="{Binding LaunchCommand}"
-                  Content="{loc:Tr play.launch_cta}" />
-          <Button Classes="ll-hero-secondary"
-                  Margin="0,0,10,4"
-                  Command="{Binding ApplyRecommendedSettingsCommand}"
-                  Content="{loc:Tr play.apply_recommended}" />
-          <Button Classes="ll-hero-secondary"
-                  Margin="0,0,0,4"
-                  Click="OnAddTitleCoverClick"
-                  Content="{loc:Tr carousel.add_title}" />
-        </WrapPanel>
+          <!-- Carousel Overlay Actions -->
+          <WrapPanel Orientation="Horizontal"
+                     HorizontalAlignment="Left"
+                     VerticalAlignment="Bottom"
+                     Margin="64,0,180,22">
+            <Button Classes="ll-primary"
+                    Margin="0,0,10,4"
+                    IsEnabled="{Binding CanLaunch}"
+                    Command="{Binding LaunchCommand}"
+                    Content="{loc:Tr play.launch_cta}" />
+            <Button Classes="ll-hero-secondary"
+                    Margin="0,0,10,4"
+                    Command="{Binding ApplyRecommendedSettingsCommand}"
+                    Content="{loc:Tr play.apply_recommended}" />
+            <Button Classes="ll-hero-secondary"
+                    Margin="0,0,0,4"
+                    Click="OnAddTitleCoverClick"
+                    Content="{loc:Tr carousel.add_title}" />
+          </WrapPanel>
 
-        <!-- Carousel Prev / Next Arrows -->
-        <Button Classes="ll-carousel-arrow"
-                HorizontalAlignment="Left"
-                VerticalAlignment="Center"
-                Margin="14,0,0,0"
-                Command="{Binding PreviousSlideCommand}"
-                Content="{loc:Tr carousel.prev}" />
+          <!-- Carousel Prev / Next Arrows -->
+          <Button Classes="ll-carousel-arrow"
+                  HorizontalAlignment="Left"
+                  VerticalAlignment="Center"
+                  Margin="14,0,0,0"
+                  Command="{Binding PreviousSlideCommand}"
+                  Content="{loc:Tr carousel.prev}" />
 
-        <Button Classes="ll-carousel-arrow"
-                HorizontalAlignment="Right"
-                VerticalAlignment="Center"
-                Margin="0,0,14,0"
-                Command="{Binding NextSlideCommand}"
-                Content="{loc:Tr carousel.next}" />
+          <Button Classes="ll-carousel-arrow"
+                  HorizontalAlignment="Right"
+                  VerticalAlignment="Center"
+                  Margin="0,0,14,0"
+                  Command="{Binding NextSlideCommand}"
+                  Content="{loc:Tr carousel.next}" />
 
-        <!-- Slide Indicator Dots -->
-        <ItemsControl ItemsSource="{Binding CarouselSlides}"
-                      HorizontalAlignment="Right"
-                      VerticalAlignment="Bottom"
-                      Margin="0,0,22,28">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate>
-              <StackPanel Orientation="Horizontal" Spacing="8" />
-            </ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate DataType="vm:CarouselSlideItem">
-              <Button Classes="ll-carousel-dot"
-                      Classes.active="{Binding IsActive}"
-                      Command="{Binding $parent[UserControl].((vm:PlayViewModel)DataContext).SelectSlideCommand}"
-                      CommandParameter="{Binding}" />
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </Grid>
+          <!-- Slide Indicator Dots -->
+          <ItemsControl ItemsSource="{Binding CarouselSlides}"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Bottom"
+                        Margin="0,0,24,30">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <StackPanel Orientation="Horizontal" Spacing="7" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="vm:CarouselSlideItem">
+                <Button Classes="ll-carousel-dot"
+                        Classes.active="{Binding IsActive}"
+                        Command="{Binding $parent[UserControl].((vm:PlayViewModel)DataContext).SelectSlideCommand}"
+                        CommandParameter="{Binding}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Grid>
+      </Border>
     </Border>
 
     <!-- Main 2-Column Clean Home Workspace -->
     <Grid ColumnDefinitions="1.35*,*" ColumnSpacing="18">
-      <!-- Left Column: Local Larp Installation, BYOF Game Exe, Hardware & Preflight -->
+      <!-- Left Column: Local Larp Installation, BYOF Game Exe, Collapsible Hardware & Preflight -->
       <StackPanel Grid.Column="0" Spacing="16">
         <!-- Installation & Executable Card -->
         <Border Classes="ll-card">
@@ -118,26 +120,31 @@
               <TextBlock Classes="ll-muted" Text="{loc:Tr runtime.local_subtitle}" />
             </StackPanel>
 
-            <ComboBox Classes="ll-combo"
-                      HorizontalAlignment="Stretch"
-                      ItemsSource="{Binding Installations}"
-                      SelectedItem="{Binding SelectedInstallation}"
-                      DisplayMemberBinding="{Binding DisplayName}" />
-
-            <TextBox MinWidth="0"
-                     Classes="ll-input"
-                     Text="{Binding LocalInstallationPathInput}"
-                     Watermark="{loc:Tr runtime.folder_watermark}" />
-
-            <WrapPanel Orientation="Horizontal">
-              <Button Classes="ll-secondary"
-                      Margin="0,0,8,0"
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <ComboBox Grid.Column="0"
+                        Classes="ll-combo"
+                        HorizontalAlignment="Stretch"
+                        ItemsSource="{Binding Installations}"
+                        SelectedItem="{Binding SelectedInstallation}"
+                        DisplayMemberBinding="{Binding DisplayName}" />
+              <Button Grid.Column="1"
+                      Classes="ll-secondary"
                       Click="OnBrowseLarpFolderClick"
                       Content="{loc:Tr runtime.select_folder}" />
-              <Button Classes="ll-secondary"
+            </Grid>
+
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBox Grid.Column="0"
+                       MinWidth="0"
+                       Classes="ll-input"
+                       Text="{Binding LocalInstallationPathInput}"
+                       Watermark="{loc:Tr runtime.folder_watermark}" />
+              <Button Grid.Column="1"
+                      Classes="ll-secondary"
+                      IsVisible="{Binding HasTypedLocalPath}"
                       Command="{Binding ImportLocalInstallationCommand}"
                       Content="{loc:Tr runtime.import_button}" />
-            </WrapPanel>
+            </Grid>
 
             <TextBlock Classes="ll-mono"
                        Text="{Binding ActiveInstallationBuildSummary}"
@@ -173,122 +180,195 @@
           </StackPanel>
         </Border>
 
-        <!-- Hardware & Preflight Card -->
+        <!-- Collapsible Hardware & Preflight Card -->
         <Border Classes="ll-card">
-          <StackPanel Spacing="14">
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Grid.Column="0"
-                         Classes="ll-section-title"
-                         VerticalAlignment="Center"
-                         Text="{loc:Tr play.hardware_card_title}" />
-              <Button Grid.Column="1"
-                      Classes="ll-secondary"
-                      Padding="12,6"
-                      Command="{Binding RefreshHardwareCommand}"
-                      Content="{loc:Tr play.hardware_refresh}" />
-            </Grid>
+          <StackPanel Spacing="12">
+            <Button Classes="ll-accordion-header"
+                    Command="{Binding ToggleHardwareExpandedCommand}">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Grid.Column="0"
+                           Classes="ll-section-title"
+                           VerticalAlignment="Center"
+                           Text="{loc:Tr play.hardware_card_title}" />
+                <TextBlock Grid.Column="1"
+                           Classes="ll-mono"
+                           VerticalAlignment="Center"
+                           Text="▾"
+                           IsVisible="{Binding IsHardwareExpanded}" />
+                <TextBlock Grid.Column="1"
+                           Classes="ll-mono"
+                           VerticalAlignment="Center"
+                           Text="▸"
+                           IsVisible="{Binding !IsHardwareExpanded}" />
+              </Grid>
+            </Button>
 
-            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="14" RowSpacing="6">
-              <TextBlock Grid.Row="0" Grid.Column="0" Classes="ll-muted" Text="{loc:Tr play.hardware_cpu}" />
-              <TextBlock Grid.Row="0" Grid.Column="1" Classes="ll-mono" Text="{Binding CpuSummary}" TextWrapping="Wrap" />
+            <StackPanel Spacing="12" IsVisible="{Binding IsHardwareExpanded}">
+              <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="14" RowSpacing="6">
+                <TextBlock Grid.Row="0" Grid.Column="0" Classes="ll-muted" Text="{loc:Tr play.hardware_cpu}" />
+                <TextBlock Grid.Row="0" Grid.Column="1" Classes="ll-mono" Text="{Binding CpuSummary}" TextWrapping="Wrap" />
 
-              <TextBlock Grid.Row="1" Grid.Column="0" Classes="ll-muted" Text="{loc:Tr play.hardware_gpu}" />
-              <TextBlock Grid.Row="1" Grid.Column="1" Classes="ll-mono" Text="{Binding GpuSummary}" TextWrapping="Wrap" />
+                <TextBlock Grid.Row="1" Grid.Column="0" Classes="ll-muted" Text="{loc:Tr play.hardware_gpu}" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Classes="ll-mono" Text="{Binding GpuSummary}" TextWrapping="Wrap" />
 
-              <TextBlock Grid.Row="2" Grid.Column="0" Classes="ll-muted" Text="{loc:Tr play.hardware_memory}" />
-              <TextBlock Grid.Row="2" Grid.Column="1" Classes="ll-mono" Text="{Binding MemorySummary}" />
+                <TextBlock Grid.Row="2" Grid.Column="0" Classes="ll-muted" Text="{loc:Tr play.hardware_memory}" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Classes="ll-mono" Text="{Binding MemorySummary}" />
 
-              <TextBlock Grid.Row="3" Grid.Column="0" Classes="ll-muted" Text="{loc:Tr play.hardware_driver}" />
-              <TextBlock Grid.Row="3" Grid.Column="1" Classes="ll-mono" Text="{Binding DriverSummary}" />
-            </Grid>
+                <TextBlock Grid.Row="3" Grid.Column="0" Classes="ll-muted" Text="{loc:Tr play.hardware_driver}" />
+                <TextBlock Grid.Row="3" Grid.Column="1" Classes="ll-mono" Text="{Binding DriverSummary}" />
+              </Grid>
 
-            <TextBlock Classes="ll-subhead" Text="{loc:Tr play.preflight_title}" />
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Grid.Column="0"
+                           Classes="ll-subhead"
+                           VerticalAlignment="Center"
+                           Text="{loc:Tr play.preflight_title}" />
+                <Button Grid.Column="1"
+                        Classes="ll-secondary"
+                        Padding="12,6"
+                        Command="{Binding RefreshHardwareCommand}"
+                        Content="{loc:Tr play.hardware_refresh}" />
+              </Grid>
 
-            <Border Classes="ll-banner-ok" IsVisible="{Binding IsPreflightClean}">
-              <TextBlock Foreground="{DynamicResource LlSuccessFgBrush}"
-                         Text="{loc:Tr play.preflight_ok}"
-                         TextWrapping="Wrap" />
-            </Border>
+              <Border Classes="ll-banner-ok" IsVisible="{Binding IsPreflightClean}">
+                <TextBlock Foreground="{DynamicResource LlSuccessFgBrush}"
+                           Text="{loc:Tr play.preflight_ok}"
+                           TextWrapping="Wrap" />
+              </Border>
 
-            <ItemsControl ItemsSource="{Binding PreflightIssues}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate DataType="vm:PreflightIssueDisplay">
-                  <Border Classes="ll-banner-warn" Margin="0,0,0,6">
-                    <TextBlock Foreground="{DynamicResource LlWarningFgBrush}"
-                               Text="{Binding Message}"
-                               TextWrapping="Wrap" />
-                  </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
+              <ItemsControl ItemsSource="{Binding PreflightIssues}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="vm:PreflightIssueDisplay">
+                    <Border Classes="ll-banner-warn" Margin="0,0,0,6">
+                      <TextBlock Foreground="{DynamicResource LlWarningFgBrush}"
+                                 Text="{Binding Message}"
+                                 TextWrapping="Wrap" />
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
           </StackPanel>
         </Border>
       </StackPanel>
 
-      <!-- Right Column: Notifications Feed + Latest Releases Card + CLI Preview -->
+      <!-- Right Column: Collapsible Clickable Notifications + Collapsible Releases Feed + CLI Preview -->
       <StackPanel Grid.Column="1" Spacing="16">
-        <!-- Active Notifications Card -->
+        <!-- Collapsible Notifications Card -->
         <Border Classes="ll-card">
           <StackPanel Spacing="12">
-            <TextBlock Classes="ll-section-title" Text="{loc:Tr home.notifications_title}" />
+            <Button Classes="ll-accordion-header"
+                    Command="{Binding ToggleNotificationsExpandedCommand}">
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <TextBlock Grid.Column="0"
+                           Classes="ll-section-title"
+                           VerticalAlignment="Center"
+                           Text="{loc:Tr home.notifications_title}" />
+                <Border Grid.Column="1"
+                        Classes="ll-banner-info"
+                        Padding="8,2"
+                        CornerRadius="{DynamicResource LlRadiusPill}"
+                        IsVisible="{Binding HasNotifications}">
+                  <TextBlock Classes="ll-mono"
+                             FontSize="11"
+                             Foreground="{DynamicResource LlInfoFgBrush}"
+                             Text="{Binding NotificationCount}" />
+                </Border>
+                <TextBlock Grid.Column="2"
+                           Classes="ll-mono"
+                           VerticalAlignment="Center"
+                           Text="▾"
+                           IsVisible="{Binding IsNotificationsExpanded}" />
+                <TextBlock Grid.Column="2"
+                           Classes="ll-mono"
+                           VerticalAlignment="Center"
+                           Text="▸"
+                           IsVisible="{Binding !IsNotificationsExpanded}" />
+              </Grid>
+            </Button>
 
-            <Border Classes="ll-banner-ok" IsVisible="{Binding !HasNotifications}">
-              <TextBlock Foreground="{DynamicResource LlSuccessFgBrush}"
-                         Text="{loc:Tr home.notifications_empty}"
-                         TextWrapping="Wrap" />
-            </Border>
+            <StackPanel Spacing="8" IsVisible="{Binding IsNotificationsExpanded}">
+              <Border Classes="ll-banner-ok" IsVisible="{Binding !HasNotifications}">
+                <TextBlock Foreground="{DynamicResource LlSuccessFgBrush}"
+                           Text="{loc:Tr home.notifications_empty}"
+                           TextWrapping="Wrap" />
+              </Border>
 
-            <ItemsControl ItemsSource="{Binding Notifications}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate DataType="vm:HomeNotificationItem">
-                  <Border Classes="ll-banner-info" Margin="0,0,0,8">
-                    <TextBlock Foreground="{DynamicResource LlInfoFgBrush}"
-                               FontSize="12.5"
-                               Text="{Binding Message}"
-                               TextWrapping="Wrap" />
-                  </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
+              <ItemsControl ItemsSource="{Binding Notifications}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="vm:HomeNotificationItem">
+                    <Button Classes="ll-notif-item"
+                            Margin="0,0,0,8"
+                            Command="{Binding $parent[UserControl].((vm:PlayViewModel)DataContext).ActivateNotificationCommand}"
+                            CommandParameter="{Binding}">
+                      <TextBlock Foreground="{DynamicResource LlInfoFgBrush}"
+                                 FontSize="12.5"
+                                 Text="{Binding Message}"
+                                 TextWrapping="Wrap" />
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
           </StackPanel>
         </Border>
 
-        <!-- Latest Releases Summary Card -->
+        <!-- Collapsible Latest Releases Summary Card -->
         <Border Classes="ll-card">
           <StackPanel Spacing="12">
-            <TextBlock Classes="ll-section-title" Text="{loc:Tr home.releases_title}" />
+            <Button Classes="ll-accordion-header"
+                    Command="{Binding ToggleReleasesExpandedCommand}">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Grid.Column="0"
+                           Classes="ll-section-title"
+                           VerticalAlignment="Center"
+                           Text="{loc:Tr home.releases_title}" />
+                <TextBlock Grid.Column="1"
+                           Classes="ll-mono"
+                           VerticalAlignment="Center"
+                           Text="▾"
+                           IsVisible="{Binding IsReleasesExpanded}" />
+                <TextBlock Grid.Column="1"
+                           Classes="ll-mono"
+                           VerticalAlignment="Center"
+                           Text="▸"
+                           IsVisible="{Binding !IsReleasesExpanded}" />
+              </Grid>
+            </Button>
 
-            <Border Classes="ll-card-soft" IsVisible="{Binding HasLatestRelease}">
-              <StackPanel Spacing="6">
-                <TextBlock Classes="ll-mono"
-                           Foreground="{DynamicResource LlAccentVioletBrush}"
-                           FontWeight="Bold"
-                           Text="{Binding LatestReleaseTag}" />
-                <TextBlock Classes="ll-subhead"
-                           Text="{Binding LatestReleaseSummary}"
-                           TextWrapping="Wrap" />
-              </StackPanel>
-            </Border>
-
-            <TextBlock Classes="ll-muted"
-                       IsVisible="{Binding !HasLatestRelease}"
-                       Text="{Binding LatestReleaseSummary}" />
-
-            <ItemsControl ItemsSource="{Binding LatestReleaseHighlights}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                  <TextBlock Classes="ll-muted"
-                             Margin="0,0,0,4"
-                             Text="{Binding}"
+            <StackPanel Spacing="10" IsVisible="{Binding IsReleasesExpanded}">
+              <Border Classes="ll-card-soft" IsVisible="{Binding HasLatestRelease}">
+                <StackPanel Spacing="6">
+                  <TextBlock Classes="ll-mono"
+                             Foreground="{DynamicResource LlAccentVioletBrush}"
+                             FontWeight="Bold"
+                             Text="{Binding LatestReleaseTag}" />
+                  <TextBlock Classes="ll-subhead"
+                             Text="{Binding LatestReleaseSummary}"
                              TextWrapping="Wrap" />
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
+                </StackPanel>
+              </Border>
 
-            <Button Classes="ll-secondary"
-                    HorizontalAlignment="Stretch"
-                    Command="{Binding OpenUpdatesCommand}"
-                    Content="{loc:Tr home.releases_open_updates}" />
+              <TextBlock Classes="ll-muted"
+                         IsVisible="{Binding !HasLatestRelease}"
+                         Text="{Binding LatestReleaseSummary}" />
+
+              <ItemsControl ItemsSource="{Binding LatestReleaseHighlights}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <TextBlock Classes="ll-muted"
+                               Margin="0,0,0,4"
+                               Text="{Binding}"
+                               TextWrapping="Wrap" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <Button Classes="ll-secondary"
+                      HorizontalAlignment="Stretch"
+                      Command="{Binding OpenUpdatesCommand}"
+                      Content="{loc:Tr home.releases_open_updates}" />
+            </StackPanel>
           </StackPanel>
         </Border>
 

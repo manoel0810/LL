@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using Avalonia;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LL.App.Services;
@@ -18,7 +20,10 @@ namespace LL.App.ViewModels;
 
 public sealed record PreflightIssueDisplay(string Message, PreflightSeverity Severity);
 
-public sealed record HomeNotificationItem(string Message, PreflightSeverity Severity);
+public sealed record HomeNotificationItem(
+    string Message,
+    PreflightSeverity Severity,
+    LauncherSection TargetSection);
 
 public sealed partial class CarouselSlideItem : ObservableObject
 {
@@ -51,7 +56,7 @@ public sealed partial class CarouselSlideItem : ObservableObject
 
 /// <summary>
 /// ViewModel for the Home SPA screen: Minecraft-Launcher-style game carousel,
-/// local <c>larp</c> installation importer, smart preset, notifications, and latest releases feed.
+/// local <c>larp</c> installation importer, smart preset, collapsible alerts/releases, and launch orchestration.
 /// </summary>
 public sealed partial class PlayViewModel : ViewModelBase
 {
@@ -103,6 +108,7 @@ public sealed partial class PlayViewModel : ViewModelBase
         _latestReleaseSummary = _localization.Translate("home.releases_loading");
 
         _state.StateChanged += (_, _) => RefreshDerivedState();
+        _state.InstallationsChanged += (_, _) => OnExternalInstallationsChanged();
         _localization.CurrentLocaleChanged += (_, _) =>
         {
             RebuildCarouselSlides();
@@ -122,7 +128,7 @@ public sealed partial class PlayViewModel : ViewModelBase
 
     public ObservableCollection<LocalLarpInstallation> Installations { get; } = [];
 
-    public event EventHandler? OpenUpdatesRequested;
+    public event EventHandler<LauncherSection>? NavigateRequested;
 
     [ObservableProperty]
     private CarouselSlideItem? _activeSlide;
@@ -190,6 +196,20 @@ public sealed partial class PlayViewModel : ViewModelBase
     [ObservableProperty]
     private int _notificationCount;
 
+    [ObservableProperty]
+    private bool _isNotificationsExpanded = true;
+
+    [ObservableProperty]
+    private bool _isReleasesExpanded = true;
+
+    [ObservableProperty]
+    private bool _isHardwareExpanded = true;
+
+    public bool HasTypedLocalPath => !string.IsNullOrWhiteSpace(LocalInstallationPathInput);
+
+    partial void OnLocalInstallationPathInputChanged(string value) =>
+        OnPropertyChanged(nameof(HasTypedLocalPath));
+
     partial void OnGameExecutablePathChanged(string value)
     {
         if (!string.Equals(_state.GameExecutablePath, value, StringComparison.Ordinal))
@@ -252,7 +272,25 @@ public sealed partial class PlayViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    public void OpenUpdates() => OpenUpdatesRequested?.Invoke(this, EventArgs.Empty);
+    public void OpenUpdates() => NavigateRequested?.Invoke(this, LauncherSection.Updates);
+
+    [RelayCommand]
+    public void ActivateNotification(HomeNotificationItem? item)
+    {
+        if (item is not null)
+        {
+            NavigateRequested?.Invoke(this, item.TargetSection);
+        }
+    }
+
+    [RelayCommand]
+    public void ToggleNotificationsExpanded() => IsNotificationsExpanded = !IsNotificationsExpanded;
+
+    [RelayCommand]
+    public void ToggleReleasesExpanded() => IsReleasesExpanded = !IsReleasesExpanded;
+
+    [RelayCommand]
+    public void ToggleHardwareExpanded() => IsHardwareExpanded = !IsHardwareExpanded;
 
     public async Task AddCustomTitleSlideAsync(
         string title,
@@ -294,31 +332,43 @@ public sealed partial class PlayViewModel : ViewModelBase
             .GetActiveInstallationAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        _isSyncingInstallation = true;
-        try
+        void ApplyToUi()
         {
-            Installations.Clear();
-            if (allRes is { IsSuccess: true })
+            _isSyncingInstallation = true;
+            try
             {
-                foreach (LocalLarpInstallation inst in allRes.Value)
+                Installations.Clear();
+                if (allRes is { IsSuccess: true })
                 {
-                    Installations.Add(inst);
+                    foreach (LocalLarpInstallation inst in allRes.Value)
+                    {
+                        Installations.Add(inst);
+                    }
                 }
+
+                LocalLarpInstallation? active = activeRes is { IsSuccess: true } ? activeRes.Value : null;
+                SelectedInstallation = active is not null
+                    ? Installations.FirstOrDefault(i => string.Equals(i.Id, active.Id, StringComparison.OrdinalIgnoreCase))
+                    : Installations.FirstOrDefault();
             }
-
-            LocalLarpInstallation? active = activeRes is { IsSuccess: true } ? activeRes.Value : null;
-            SelectedInstallation = active is not null
-                ? Installations.FirstOrDefault(i => string.Equals(i.Id, active.Id, StringComparison.OrdinalIgnoreCase))
-                : Installations.FirstOrDefault();
-
-            if (SelectedInstallation is not null)
+            finally
             {
-                await _state.ApplyInstallationAsync(SelectedInstallation, cancellationToken).ConfigureAwait(false);
+                _isSyncingInstallation = false;
             }
         }
-        finally
+
+        if (Application.Current is not null && !Dispatcher.UIThread.CheckAccess())
         {
-            _isSyncingInstallation = false;
+            await Dispatcher.UIThread.InvokeAsync(ApplyToUi);
+        }
+        else
+        {
+            ApplyToUi();
+        }
+
+        if (SelectedInstallation is not null)
+        {
+            await _state.ApplyInstallationAsync(SelectedInstallation, cancellationToken).ConfigureAwait(false);
         }
 
         RefreshDerivedState();
@@ -457,6 +507,17 @@ public sealed partial class PlayViewModel : ViewModelBase
 
     public void RefreshDerivedState()
     {
+        if (Application.Current is not null && !Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(RefreshDerivedStateCore);
+            return;
+        }
+
+        RefreshDerivedStateCore();
+    }
+
+    private void RefreshDerivedStateCore()
+    {
         if (!string.Equals(GameExecutablePath, _state.GameExecutablePath, StringComparison.Ordinal))
         {
             GameExecutablePath = _state.GameExecutablePath;
@@ -558,7 +619,8 @@ public sealed partial class PlayViewModel : ViewModelBase
                     _localization.Translate(
                         "home.notif_update_available",
                         new Dictionary<string, string> { ["tag"] = _latestLarpRelease.TagName }),
-                    PreflightSeverity.Info));
+                    PreflightSeverity.Info,
+                    LauncherSection.Updates));
             }
 
             if (analysis.RequiresShaderRecompile)
@@ -567,7 +629,8 @@ public sealed partial class PlayViewModel : ViewModelBase
                     _localization.Translate(
                         "updates.shader_recompile_warning",
                         new Dictionary<string, string> { ["version"] = _latestLarpRelease.TagName }),
-                    PreflightSeverity.Warning));
+                    PreflightSeverity.Warning,
+                    LauncherSection.Updates));
             }
         }
         else
@@ -584,26 +647,45 @@ public sealed partial class PlayViewModel : ViewModelBase
                 _localization.Translate(
                     "home.notif_self_update",
                     new Dictionary<string, string> { ["tag"] = _latestSelfRelease.TagName }),
-                PreflightSeverity.Info));
+                PreflightSeverity.Info,
+                LauncherSection.Updates));
         }
 
         if (_state.ActiveInstallation is null)
         {
             Notifications.Add(new HomeNotificationItem(
                 _localization.Translate("home.notif_no_runtime"),
-                PreflightSeverity.Warning));
+                PreflightSeverity.Warning,
+                LauncherSection.Updates));
         }
 
         foreach (PreflightIssueDisplay issue in PreflightIssues.Where(static i => i.Severity != PreflightSeverity.Info))
         {
             if (issue.Message != _localization.Translate("preflight.runtime_missing"))
             {
-                Notifications.Add(new HomeNotificationItem(issue.Message, issue.Severity));
+                LauncherSection target = issue.Severity == PreflightSeverity.Warning
+                    ? LauncherSection.Diagnostics
+                    : LauncherSection.Play;
+                Notifications.Add(new HomeNotificationItem(issue.Message, issue.Severity, target));
             }
         }
 
         NotificationCount = Notifications.Count;
         HasNotifications = NotificationCount > 0;
+    }
+
+    private void OnExternalInstallationsChanged() => _ = RefreshInstallationsSafeAsync();
+
+    private async Task RefreshInstallationsSafeAsync()
+    {
+        try
+        {
+            await RefreshInstallationsAsync().ConfigureAwait(false);
+        }
+        catch
+        {
+            // Keep UI reactive even if a concurrent refresh fails.
+        }
     }
 
     private async Task ActivateInstallationAsync(LocalLarpInstallation installation)
@@ -644,6 +726,9 @@ public sealed partial class PlayViewModel : ViewModelBase
         Bitmap? horizon = TryLoadBundledBitmap("avares://LL.App/Assets/Banners/banner-horizon.jpg");
         Bitmap? console = TryLoadBundledBitmap("avares://LL.App/Assets/Banners/banner-console.jpg");
         Bitmap? shaders = TryLoadBundledBitmap("avares://LL.App/Assets/Banners/banner-shaders.jpg");
+        Bitmap? controller = TryLoadBundledBitmap("avares://LL.App/Assets/Banners/banner-controller.jpg");
+        Bitmap? neonDrive = TryLoadBundledBitmap("avares://LL.App/Assets/Banners/banner-neon-drive.jpg");
+        Bitmap? telemetry = TryLoadBundledBitmap("avares://LL.App/Assets/Banners/banner-telemetry.jpg");
 
         foreach (GameLibraryEntry entry in _state.GameLibrary)
         {
@@ -677,6 +762,27 @@ public sealed partial class PlayViewModel : ViewModelBase
             _localization.Translate("carousel.slide3_sub"),
             "BYOF · data/ Safe",
             shaders));
+
+        CarouselSlides.Add(new CarouselSlideItem(
+            "showcase-controller",
+            _localization.Translate("carousel.slide4_title"),
+            _localization.Translate("carousel.slide4_sub"),
+            "DualSense · Raw Input",
+            controller));
+
+        CarouselSlides.Add(new CarouselSlideItem(
+            "showcase-neon-drive",
+            _localization.Translate("carousel.slide5_title"),
+            _localization.Translate("carousel.slide5_sub"),
+            "HDR10 · Borderless",
+            neonDrive));
+
+        CarouselSlides.Add(new CarouselSlideItem(
+            "showcase-telemetry",
+            _localization.Translate("carousel.slide6_title"),
+            _localization.Translate("carousel.slide6_sub"),
+            "Crash Advisor · Logs",
+            telemetry));
 
         int clampedIndex = CarouselSlides.Count == 0 ? 0 : Math.Clamp(previousIndex, 0, CarouselSlides.Count - 1);
         SelectSlideIndex(clampedIndex);

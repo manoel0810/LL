@@ -1,5 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
 using LL.App;
 using LL.App.Localization;
 using LL.App.Services;
@@ -211,7 +213,7 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         PlayViewModel playVm = provider.GetRequiredService<PlayViewModel>();
         LauncherStateStore state = provider.GetRequiredService<LauncherStateStore>();
 
-        Assert.Equal(3, playVm.CarouselSlides.Count);
+        Assert.Equal(6, playVm.CarouselSlides.Count);
         Assert.Equal(0, playVm.ActiveSlideIndex);
         playVm.NextSlide();
         Assert.Equal(1, playVm.ActiveSlideIndex);
@@ -219,7 +221,7 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         Assert.Equal(0, playVm.ActiveSlideIndex);
 
         await playVm.AddCustomTitleSlideAsync("My Title", @"D:\Local\Game\game.exe");
-        Assert.Equal(4, playVm.CarouselSlides.Count);
+        Assert.Equal(7, playVm.CarouselSlides.Count);
         Assert.Equal("My Title", playVm.ActiveSlide?.Title);
 
         playVm.LocalInstallationPathInput = extRoot;
@@ -229,6 +231,101 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         Assert.Equal("larp-amd-fix-4.2", state.ActiveInstallation.DisplayName);
         Assert.Equal(ConsoleProfile.SeriesS, state.Profile.Console);
         Assert.Equal(3072, state.Profile.StreamBudgetMb);
+    }
+
+    [AvaloniaFact]
+    public async Task HomeCarouselAndSidebarAndNotificationsAndAutoFetch_BehaveAsSpecified()
+    {
+        string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        WorkspacePaths paths = new(repoRoot, Path.Combine(_tempDir, "ws"));
+        ServiceCollection services = new();
+        LL.Infrastructure.DependencyInjection.ServiceCollectionExtensions.AddLlServices(services, paths);
+
+        LarpReleaseInfo fakeRelease = new(
+            "v2026.12.06-amd-4.6",
+            "amd-4.6",
+            DateTimeOffset.UtcNow,
+            "**Shader recompile: yes**\n### Fixes\n- Fixed `wave_lanes = 32`.",
+            []);
+
+        ILarpUpdateService updater = Substitute.For<ILarpUpdateService>();
+        updater.FetchReleasesAsync(Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<LarpReleaseInfo>>.Success([fakeRelease]));
+        updater.InstallReleaseAsync(Arg.Any<LarpReleaseInfo>(), Arg.Any<IProgress<double>?>(), Arg.Any<CancellationToken>())
+            .Returns(Result<string>.Success(Path.Combine(paths.RuntimesDirectory, "v2026.12.06-amd-4.6")));
+
+        ILarpRuntimeManager runtimeManager = Substitute.For<ILarpRuntimeManager>();
+        int listCalls = 0;
+        runtimeManager.GetInstallationsAsync(Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                listCalls++;
+                IReadOnlyList<LocalLarpInstallation> list = listCalls > 1
+                    ? [new LocalLarpInstallation("v2026.12.06-amd-4.6", "v2026.12.06-amd-4.6", paths.WorkspaceDirectory, "larp.exe", paths.DataDirectory, Path.Combine(paths.DataDirectory, "options.ini"), true)]
+                    : [];
+                return Task.FromResult(Result<IReadOnlyList<LocalLarpInstallation>>.Success(list));
+            });
+        runtimeManager.GetInstalledTagsAsync(Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<string>>.Success(["v2026.12.06-amd-4.6"]));
+        runtimeManager.GetActiveTagAsync(Arg.Any<CancellationToken>())
+            .Returns(Result<string?>.Success("v2026.12.06-amd-4.6"));
+
+        ISelfUpdateService selfUpdater = Substitute.For<ISelfUpdateService>();
+        selfUpdater.CheckForUpdateAsync(Arg.Any<Version>(), Arg.Any<CancellationToken>())
+            .Returns(Result<LarpReleaseInfo?>.Success(null));
+
+        services.AddSingleton(updater);
+        services.AddSingleton(selfUpdater);
+        services.AddSingleton(runtimeManager);
+        services.AddSingleton<LauncherStateStore>();
+        services.AddSingleton<PlayViewModel>();
+        services.AddSingleton<GraphicsViewModel>();
+        services.AddSingleton<ControlsViewModel>();
+        services.AddSingleton<UpdatesViewModel>();
+        services.AddSingleton<DiagnosticsViewModel>();
+        services.AddSingleton<SettingsViewModel>();
+        services.AddSingleton<MainWindowViewModel>();
+
+        using ServiceProvider provider = services.BuildServiceProvider();
+        MainWindowViewModel mainVm = provider.GetRequiredService<MainWindowViewModel>();
+        await mainVm.Settings.ReloadLocalesAsync();
+        await mainVm.Play.RefreshInstallationsAsync();
+        Assert.Empty(mainVm.Play.Installations);
+
+        // 6 default carousel slides
+        Assert.Equal(6, mainVm.Play.CarouselSlides.Count);
+        Assert.Contains("0.1.0", mainVm.AppVersionTag, StringComparison.Ordinal);
+
+        // Collapsible sidebar toggles & persists
+        Assert.False(mainVm.IsSidebarCollapsed);
+        mainVm.ToggleSidebar();
+        Assert.True(mainVm.IsSidebarCollapsed);
+        Assert.Equal(86.0, mainVm.SidebarWidth);
+
+        // Collapsible Home alert/release groups
+        mainVm.Play.ToggleNotificationsExpanded();
+        Assert.False(mainVm.Play.IsNotificationsExpanded);
+        mainVm.Play.ToggleReleasesExpanded();
+        Assert.False(mainVm.Play.IsReleasesExpanded);
+
+        // Clicking a notification navigates directly and closes drawer
+        mainVm.ToggleNotifications();
+        Assert.True(mainVm.IsNotificationsOpen);
+        mainVm.ClickNotification(new HomeNotificationItem("Update", PreflightSeverity.Info, LauncherSection.Updates));
+        Assert.False(mainVm.IsNotificationsOpen);
+        Assert.Equal(LauncherSection.Updates, mainVm.ActiveSection);
+
+        // Auto-fetch updates triggers when navigating to Updates
+        await Task.Delay(60);
+        Dispatcher.UIThread.RunJobs();
+        await updater.Received(1).FetchReleasesAsync(Arg.Any<CancellationToken>());
+        Assert.NotEmpty(mainVm.Updates.ChangelogBlocks);
+
+        // Installing a release notifies PlayViewModel to refresh Installations automatically
+        await mainVm.Updates.InstallSelectedReleaseAsync();
+        await Task.Delay(60);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Single(mainVm.Play.Installations);
     }
 
     [Fact]

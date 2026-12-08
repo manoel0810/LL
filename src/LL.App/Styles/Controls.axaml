@@ -16,14 +16,14 @@
   <!-- Dedicated Hero Carousel Overlay Typography (always crisp light-on-dark regardless of app theme) -->
   <Style Selector="TextBlock.ll-hero-banner-title">
     <Setter Property="FontFamily" Value="{DynamicResource LlFontDisplay}" />
-    <Setter Property="FontSize" Value="26" />
+    <Setter Property="FontSize" Value="28" />
     <Setter Property="FontWeight" Value="ExtraBold" />
     <Setter Property="Foreground" Value="{DynamicResource LlHeroInkBrush}" />
   </Style>
 
   <Style Selector="TextBlock.ll-hero-banner-sub">
     <Setter Property="FontFamily" Value="{DynamicResource LlFontBody}" />
-    <Setter Property="FontSize" Value="13.5" />
+    <Setter Property="FontSize" Value="14" />
     <Setter Property="Foreground" Value="{DynamicResource LlHeroMutedBrush}" />
     <Setter Property="TextWrapping" Value="Wrap" />
   </Style>
@@ -66,7 +66,6 @@
     <Setter Property="FontFeatures" Value="tnum" />
   </Style>
 
-  <!-- Cards: avoid BrushTransition on Background so Dark/Light theme flips are instantaneous without gray mid-states -->
   <Style Selector="Border.ll-card">
     <Setter Property="Background" Value="{DynamicResource LlSurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource LlBorderBrush}" />
@@ -200,7 +199,49 @@
     <Setter Property="RenderTransform" Value="scale(0.98)" />
   </Style>
 
-  <!-- Hero Overlay Button (high contrast over dark banner regardless of app theme) -->
+  <!-- Clickable Notification Card Button -->
+  <Style Selector="Button.ll-notif-item">
+    <Setter Property="Background" Value="{DynamicResource LlInfoBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LlInfoBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusControl}" />
+    <Setter Property="Padding" Value="12,10" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="RenderTransform" Value="scale(1)" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.14" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <Style Selector="Button.ll-notif-item:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource LlSurfaceElevatedBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LlAccentVioletBrush}" />
+  </Style>
+
+  <Style Selector="Button.ll-notif-item:pointerover">
+    <Setter Property="RenderTransform" Value="scale(1.01)" />
+  </Style>
+
+  <!-- Collapsible Accordion Header Button -->
+  <Style Selector="Button.ll-accordion-header">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="4,2" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+
+  <Style Selector="Button.ll-accordion-header:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource LlSurfaceSoftBrush}" />
+  </Style>
+
+  <!-- Hero Overlay Button (high contrast over dark banner without harsh white border) -->
   <Style Selector="Button.ll-hero-secondary">
     <Setter Property="Background" Value="{DynamicResource LlHeroButtonBgBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource LlHeroInkBrush}" />
@@ -240,7 +281,7 @@
     <Setter Property="FontSize" Value="13.5" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="HorizontalContentAlignment" Value="Left" />
-    <Setter Property="Padding" Value="14,10" />
+    <Setter Property="Padding" Value="12,10" />
     <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusControl}" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="RenderTransform" Value="translateX(0px)" />
@@ -275,8 +316,8 @@
 
   <!-- Carousel Arrows & Dots -->
   <Style Selector="Button.ll-carousel-arrow">
-    <Setter Property="Width" Value="36" />
-    <Setter Property="Height" Value="36" />
+    <Setter Property="Width" Value="38" />
+    <Setter Property="Height" Value="38" />
     <Setter Property="CornerRadius" Value="999" />
     <Setter Property="Background" Value="{DynamicResource LlHeroControlBgBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource LlHeroInkBrush}" />
@@ -329,7 +370,7 @@
     <Setter Property="Background" Value="{DynamicResource LlGradientAccentBrush}" />
   </Style>
 
-  <!-- Inputs & ComboBoxes -->
+  <!-- Inputs & Enhanced ComboBox + Expanded Dropdown Popup -->
   <Style Selector="TextBox.ll-input">
     <Setter Property="Background" Value="{DynamicResource LlSurfaceSoftBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource LlInkBrush}" />
@@ -354,16 +395,42 @@
     <Setter Property="BorderBrush" Value="{DynamicResource LlBorderStrongBrush}" />
     <Setter Property="BorderThickness" Value="1.5" />
     <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusControl}" />
-    <Setter Property="Padding" Value="12,8" />
+    <Setter Property="Padding" Value="12,9" />
     <Setter Property="MinWidth" Value="160" />
   </Style>
 
-  <Style Selector="ComboBox.ll-combo:pointerover">
+  <Style Selector="ComboBox.ll-combo:pointerover /template/ Border#Background">
     <Setter Property="BorderBrush" Value="{DynamicResource LlAccentVioletBrush}" />
+    <Setter Property="Background" Value="{DynamicResource LlSurfaceElevatedBrush}" />
   </Style>
 
-  <Style Selector="ComboBox.ll-combo:focus">
+  <Style Selector="ComboBox.ll-combo:focus /template/ Border#Background">
     <Setter Property="BorderBrush" Value="{DynamicResource LlAccentPinkBrush}" />
+  </Style>
+
+  <Style Selector="ComboBox.ll-combo /template/ Border#PopupBorder">
+    <Setter Property="Background" Value="{DynamicResource LlSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LlBorderStrongBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusControl}" />
+    <Setter Property="Padding" Value="6" />
+  </Style>
+
+  <Style Selector="ComboBoxItem">
+    <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusChip}" />
+    <Setter Property="Padding" Value="12,9" />
+    <Setter Property="Margin" Value="2" />
+    <Setter Property="Foreground" Value="{DynamicResource LlInkBrush}" />
+  </Style>
+
+  <Style Selector="ComboBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource LlSurfaceElevatedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource LlInkBrush}" />
+  </Style>
+
+  <Style Selector="ComboBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource LlInfoBgBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource LlInfoFgBrush}" />
   </Style>
 
   <Style Selector="ProgressBar.ll-progress">

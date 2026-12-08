@@ -52,6 +52,8 @@ public sealed partial class UpdatesViewModel : ViewModelBase
 
     public ObservableCollection<string> InstalledTags { get; } = [];
 
+    public ObservableCollection<MarkdownBlock> ChangelogBlocks { get; } = [];
+
     [ObservableProperty]
     private LarpReleaseInfo? _selectedRelease;
 
@@ -90,6 +92,8 @@ public sealed partial class UpdatesViewModel : ViewModelBase
 
     partial void OnSelectedReleaseChanged(LarpReleaseInfo? value)
     {
+        ChangelogBlocks.Clear();
+
         if (value is null)
         {
             ChangelogMarkdown = string.Empty;
@@ -100,6 +104,11 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         }
 
         ChangelogMarkdown = value.BodyMarkdown;
+        foreach (MarkdownBlock block in MarkdownDocumentParser.Parse(value.BodyMarkdown))
+        {
+            ChangelogBlocks.Add(block);
+        }
+
         ChangelogAnalysis analysis = ChangelogParser.Analyze(value.BodyMarkdown);
         RequiresShaderRecompile = analysis.RequiresShaderRecompile;
         SuggestsWaveLanesReset = analysis.SuggestsWaveLanesReset;
@@ -166,8 +175,8 @@ public sealed partial class UpdatesViewModel : ViewModelBase
                 StatusMessage = larpRes.Error?.Message ?? string.Empty;
             }
 
-            Result<LarpReleaseInfo?> selfRes = await _selfUpdater.CheckForUpdateAsync(CurrentAppVersion, cancellationToken).ConfigureAwait(false);
-            if (selfRes.IsSuccess)
+            Result<LarpReleaseInfo?>? selfRes = await _selfUpdater.CheckForUpdateAsync(CurrentAppVersion, cancellationToken).ConfigureAwait(false);
+            if (selfRes is { IsSuccess: true })
             {
                 AvailableSelfUpdate = selfRes.Value;
                 SelfUpdateMessage = selfRes.Value is not null
@@ -209,6 +218,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
             if (result.IsSuccess)
             {
                 await RefreshLocalStateAsync(cancellationToken).ConfigureAwait(false);
+                _state.NotifyInstallationsChanged();
                 StatusMessage = _localization.Translate(
                     "updates.status_installed",
                     new Dictionary<string, string> { ["tag"] = SelectedRelease.TagName });
@@ -236,6 +246,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         if (result.IsSuccess)
         {
             _state.UpdateActiveRuntimeTag(SelectedInstalledTag);
+            _state.NotifyInstallationsChanged();
             StatusMessage = _localization.Translate(
                 "updates.status_rollback_ok",
                 new Dictionary<string, string> { ["tag"] = SelectedInstalledTag });

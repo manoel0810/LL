@@ -2,11 +2,13 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:LL.App.ViewModels"
              xmlns:loc="clr-namespace:LL.App.Localization"
+             xmlns:controls="clr-namespace:LL.App.Controls"
+             xmlns:updates="clr-namespace:LL.Core.Updates;assembly=LL.Core"
              x:Class="LL.App.Views.UpdatesView"
              x:DataType="vm:UpdatesViewModel">
 
   <StackPanel Spacing="18">
-    <!-- Larp-AMD Releases & Changelogs -->
+    <!-- Larp-AMD Releases & Rich Rendered Changelogs -->
     <Border Classes="ll-card">
       <StackPanel Spacing="14">
         <StackPanel Spacing="4">
@@ -53,9 +55,17 @@
                      TextWrapping="Wrap" />
         </Border>
 
-        <Border Classes="ll-card-soft" MaxHeight="240">
-          <ScrollViewer>
-            <TextBlock Classes="ll-mono" Text="{Binding ChangelogMarkdown}" TextWrapping="Wrap" />
+        <!-- Formatted Markdown Changelog Renderer -->
+        <Border Classes="ll-card-soft" MaxHeight="320">
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding ChangelogBlocks}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="updates:MarkdownBlock">
+                  <SelectableTextBlock TextWrapping="Wrap"
+                                       controls:MarkdownInlines.Block="{Binding}" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
           </ScrollViewer>
         </Border>
 

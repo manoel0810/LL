@@ -85,13 +85,14 @@ Bundled font assets in `LL.App/Assets/Fonts/` ensure identical rendering across 
 
 - **Base Spacing Grid**: `4px` increments (`8px`, `12px`, `16px`, `20px`, `24px`, `32px`).
 - **Corner Radii**:
+  - Hero Carousel Banner: `26px` (`LlRadiusHero`)
   - Primary Cards & Hero Panels: `22px` (`LlRadiusCard`)
   - Buttons, TextBoxes, ComboBoxes, Navigation Pills: `14px` (`LlRadiusControl`)
   - Status Badges & Chips: `999px` (pill) or `8px` (`LlRadiusChip`)
 - **Card Framing**: `1px` solid `LlBorderBrush`, `20px–24px` inner padding, `16px` gap between sibling cards.
 - **SPA Navigation Shell**:
-  - Left vertical SPA rail (`236px` width) featuring the **original interlocking geometric `LL` monogram** (`Assets/ll-icon.png`), animated navigation pills (`translateX` + border highlight), and active `larp` installation status card.
-  - Top SPA header bar (`58px` height) displaying the active section title, **Notifications pill**, prominent **Quick Theme Toggle button** (`Tema: Escuro` / `Tema: Claro`), and zero-clipping inner-bordered `ScrollViewer` (`CrossFade` `200ms`).
+  - Collapsible left SPA rail (`236px` expanded / `74px` collapsed with animated width transition) featuring the **original interlocking geometric `LL` monogram** (`Assets/ll-icon.png`), launcher version badge (`v0.1.0`), icon+label navigation pills, and active `larp` installation status card.
+  - Top SPA header bar (`58px` height) displaying the active section title, version badge, **expandable Notifications drawer toggle** (clicking any alert navigates to its target screen), prominent **Quick Theme Toggle button**, and zero-clipping inner-bordered `ScrollViewer` (`CrossFade` `200ms`).
   - Responsive layout supporting minimum `1040×680` desktop windows cleanly with fluid grid wrapping.
 
 ---
@@ -108,8 +109,8 @@ Bundled font assets in `LL.App/Assets/Fonts/` ensure identical rendering across 
 3. **Controls**
    - Input mode (`Auto`, `Mouse & Keyboard`, `Gamepad`), prompt icon style (`Auto`, `Xbox`, `PlayStation`, `Key Caps`), DualSense adaptive triggers/lightbar (`LARP_DS_*`), mouse sensitivity/invert, and `bindings.ini` keymap editor.
 4. **Updates & Changelogs**
-   - Split view for **Larp Compatibility Layer (`iceboerg00/larp-amd`)** and **LL Launcher (`manoel0810/LL`)**.
-   - Shows current vs. latest release tag, formatted Markdown changelog, prominent **"Shader Recompile Required"** badge when applicable, 1-click update preserving `data/`, and **Installed Versions / Rollback** list.
+   - Automatically fetches `iceboerg00/larp-amd` and `manoel0810/LL` releases upon opening the view.
+   - Renders changelogs as rich structured Markdown typography (bold headings, bullet lists, inline monospace code badges via `MarkdownDocumentParser`) instead of raw Markdown text, with prominent **"Shader Recompile Required"** alerts, 1-click non-destructive installs (automatically syncing the Home installation list), and **Installed Versions / Rollback** list.
 5. **Diagnostics & Problems**
    - Symptom-to-fix cards (e.g., *Device Removed `-2005270523`*, *Shader Build Crash `-1073741819`*, *FSR Flicker*, *Blue Map on 8 GB VRAM*).
    - Expert overrides (`LARP_LEAVE_OUT`, `LARP_AMD_LEAVE_OUT`, `compile_threads`, `pipeline_hold`) separated clearly with a **Reset to Defaults** action.
