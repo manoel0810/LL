@@ -1,0 +1,133 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:LL.App.ViewModels"
+             xmlns:loc="clr-namespace:LL.App.Localization"
+             x:Class="LL.App.Views.FirstRunWizardView"
+             x:DataType="vm:FirstRunWizardViewModel">
+
+  <Border Classes="ll-modal ll-wizard">
+    <StackPanel Spacing="18">
+
+      <!-- Header: step counter, title, close -->
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <StackPanel Spacing="4">
+          <TextBlock Classes="ll-muted ll-tabular" Text="{Binding StepIndicatorText}" />
+          <TextBlock Classes="ll-section-title" Text="{loc:Tr wizard.title}" />
+        </StackPanel>
+        <Button Grid.Column="1"
+                Classes="ll-secondary"
+                VerticalAlignment="Top"
+                Command="{Binding CloseCommand}"
+                Content="{loc:Tr wizard.close}"
+                ToolTip.Tip="{loc:Tr wizard.close_hint}" />
+      </Grid>
+
+      <!-- Step progress -->
+      <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+        <Border Grid.Column="0" Classes="ll-wizard-segment reached" />
+        <Border Grid.Column="1" Classes="ll-wizard-segment" Classes.reached="{Binding HasReachedLarpStep}" />
+        <Border Grid.Column="2" Classes="ll-wizard-segment" Classes.reached="{Binding HasReachedSettingsStep}" />
+      </Grid>
+
+      <!-- Step 1: game folder -->
+      <StackPanel Spacing="10" IsVisible="{Binding IsGameStep}">
+        <TextBlock Classes="ll-subhead" Text="{loc:Tr wizard.game_title}" />
+        <TextBlock Classes="ll-muted" TextWrapping="Wrap" Text="{loc:Tr wizard.game_description}" />
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+          <TextBox Classes="ll-input"
+                   Text="{Binding GameFolderPath}"
+                   Watermark="{loc:Tr wizard.game_watermark}" />
+          <Button Grid.Column="1"
+                  Classes="ll-secondary"
+                  Click="OnBrowseGameFolderClick"
+                  Content="{loc:Tr wizard.browse}" />
+        </Grid>
+        <Border Classes="ll-banner-ok" IsVisible="{Binding IsGameFolderValid}">
+          <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource LlSuccessFgBrush}" Text="{Binding GameFolderStatus}" />
+        </Border>
+        <Border Classes="ll-banner-warn" IsVisible="{Binding !IsGameFolderValid}">
+          <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource LlWarningFgBrush}" Text="{Binding GameFolderStatus}" />
+        </Border>
+      </StackPanel>
+
+      <!-- Step 2: larp release -->
+      <StackPanel Spacing="10" IsVisible="{Binding IsLarpStep}">
+        <TextBlock Classes="ll-subhead" Text="{loc:Tr wizard.larp_title}" />
+        <TextBlock Classes="ll-muted" TextWrapping="Wrap" Text="{loc:Tr wizard.larp_description}" />
+        <ComboBox Classes="ll-combo"
+                  HorizontalAlignment="Stretch"
+                  IsEnabled="{Binding !IsWorking}"
+                  IsVisible="{Binding HasReleases}"
+                  ItemsSource="{Binding Releases}"
+                  SelectedItem="{Binding SelectedRelease}"
+                  DisplayMemberBinding="{Binding Label}" />
+        <ProgressBar Classes="ll-progress"
+                     Minimum="0"
+                     Maximum="100"
+                     IsIndeterminate="{Binding IsLoadingReleases}"
+                     Value="{Binding InstallProgress}"
+                     IsVisible="{Binding IsWorking}" />
+        <TextBlock Classes="ll-muted" TextWrapping="Wrap" Text="{Binding LarpStatus}" />
+        <Button Classes="ll-secondary"
+                HorizontalAlignment="Left"
+                IsVisible="{Binding !HasReleases}"
+                IsEnabled="{Binding !IsWorking}"
+                Command="{Binding RetryLoadReleasesCommand}"
+                Content="{loc:Tr wizard.larp_retry}" />
+      </StackPanel>
+
+      <!-- Step 3: recommended settings -->
+      <StackPanel Spacing="10" IsVisible="{Binding IsSettingsStep}">
+        <TextBlock Classes="ll-subhead" Text="{loc:Tr wizard.settings_title}" />
+        <TextBlock Classes="ll-muted" TextWrapping="Wrap" Text="{loc:Tr wizard.settings_description}" />
+        <TextBlock Classes="ll-mono" FontSize="12" TextWrapping="Wrap" Text="{Binding HardwareSummary}" />
+        <Border Classes="ll-card-soft" IsVisible="{Binding HasRecommendation}">
+          <ItemsControl ItemsSource="{Binding RecommendedRows}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:WizardSettingRow">
+                <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+                  <TextBlock FontSize="13" Foreground="{DynamicResource LlInkSecondaryBrush}" Text="{Binding Label}" />
+                  <TextBlock Grid.Column="1" Classes="ll-tabular" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource LlInkBrush}" Text="{Binding Value}" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Border>
+        <TextBlock Classes="ll-muted" TextWrapping="Wrap" Text="{loc:Tr wizard.settings_later_hint}" />
+        <TextBlock FontSize="12"
+                   TextWrapping="Wrap"
+                   Foreground="{DynamicResource LlErrorFgBrush}"
+                   IsVisible="{Binding SettingsStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                   Text="{Binding SettingsStatus}" />
+      </StackPanel>
+
+      <!-- Footer -->
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+        <Button Grid.Column="0"
+                Classes="ll-secondary"
+                IsVisible="{Binding CanGoBack}"
+                Command="{Binding GoBackCommand}"
+                Content="{loc:Tr wizard.back}" />
+        <Button Grid.Column="2"
+                Classes="ll-secondary"
+                Command="{Binding SkipStepCommand}"
+                Content="{Binding SkipButtonText}" />
+        <Panel Grid.Column="3">
+          <Button Classes="ll-primary"
+                  IsVisible="{Binding IsGameStep}"
+                  Command="{Binding ConfirmGameFolderCommand}"
+                  Content="{loc:Tr wizard.continue}" />
+          <Button Classes="ll-primary"
+                  IsVisible="{Binding IsLarpStep}"
+                  Command="{Binding ConfirmReleaseCommand}"
+                  Content="{Binding ConfirmReleaseButtonText}" />
+          <Button Classes="ll-primary"
+                  IsVisible="{Binding IsSettingsStep}"
+                  Command="{Binding ApplyRecommendedAndFinishCommand}"
+                  Content="{loc:Tr wizard.apply_and_finish}" />
+        </Panel>
+      </Grid>
+      <TextBlock Classes="ll-muted" FontSize="11" TextWrapping="Wrap" Text="{loc:Tr wizard.optional_note}" />
+    </StackPanel>
+  </Border>
+</UserControl>

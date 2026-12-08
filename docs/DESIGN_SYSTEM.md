@@ -122,7 +122,13 @@ Bundled font assets in `LL.App/Assets/Fonts/` ensure identical rendering across 
 4. **Updates & Changelogs**
    - Automatically fetches `iceboerg00/larp-amd` and `manoel0810/LL` releases upon opening the view.
    - Renders changelogs as rich structured Markdown typography (bold headings, bullet lists, italics, inline monospace code chips via `MarkdownDocumentParser`; brushes are bound to theme resources so Dark/Light switching repaints instantly) instead of raw Markdown text, with prominent **"Shader Recompile Required"** alerts, 1-click non-destructive installs (automatically syncing the Home installation list), and **Installed Versions / Rollback** list.
-5. **Diagnostics & Problems**
+5. **First-Run Setup Wizard** (optional)
+   - Shown once on a real first run (no game path, no active `larp` runtime, wizard never finished) as a `640px` modal (`Border.ll-modal.ll-wizard` over `Border.ll-modal-scrim`, `ZIndex 50`). Header: *Etapa N de 3* counter, title and a **Fechar** button; below it three `Border.ll-wizard-segment` bars (`LlTrackBrush`, `.reached` → `LlGradientAccentBrush`).
+   - **Step 1 — Game folder**: `TextBox.ll-input` + *Procurar...* folder picker; `ll-banner-ok` when `game_scarlett_master.exe` is found, `ll-banner-warn` otherwise. *Continuar* stays disabled until the folder is valid.
+   - **Step 2 — larp version**: `ComboBox.ll-combo` of `iceboerg00/larp-amd` releases (newest first) labelled *Recomendada* (latest stable) and *Instalada*; the primary action reads *Instalar e continuar* or *Usar esta versão* (activate only), with an `ll-progress` bar while fetching/installing and *Tentar novamente* when offline.
+   - **Step 3 — Recommended settings**: mono hardware summary plus an `ll-card-soft` list of the `SmartPresetEngine` recommendation (console profile, display mode, upscaler, frame generation, low latency, stream budget, HDR10); *Aplicar e concluir* or *Concluir sem aplicar*.
+   - Footer: *Voltar* (steps 2–3) and *Pular etapa* on every step; closing at any point keeps what was already applied and never reopens automatically. **Settings → Abrir assistente de configuração** runs it again.
+6. **Diagnostics & Problems**
    - Symptom-to-fix cards (e.g., *Device Removed `-2005270523`*, *Shader Build Crash `-1073741819`*, *FSR Flicker*, *Blue Map on 8 GB VRAM*).
    - Expert overrides (`LARP_LEAVE_OUT`, `LARP_AMD_LEAVE_OUT`, `compile_threads`, `pipeline_hold`) separated clearly with a **Reset to Defaults** action.
    - **Export Sanitized Log Zip** button wrapping `larp.exe zip-logs` + launcher diagnostics with usernames stripped.

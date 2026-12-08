@@ -466,6 +466,22 @@
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
 
+  <!-- First-run wizard: wider modal and step progress segments -->
+  <Style Selector="Border.ll-modal.ll-wizard">
+    <Setter Property="MaxWidth" Value="640" />
+    <Setter Property="Width" Value="640" />
+  </Style>
+
+  <Style Selector="Border.ll-wizard-segment">
+    <Setter Property="Height" Value="4" />
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="Background" Value="{DynamicResource LlTrackBrush}" />
+  </Style>
+
+  <Style Selector="Border.ll-wizard-segment.reached">
+    <Setter Property="Background" Value="{DynamicResource LlGradientAccentBrush}" />
+  </Style>
+
   <Style Selector="CheckBox.ll-check">
     <Setter Property="Foreground" Value="{DynamicResource LlInkBrush}" />
     <Setter Property="FontSize" Value="13" />

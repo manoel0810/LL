@@ -22,6 +22,9 @@ public sealed record UserSettings
 
     public bool SidebarCollapsed { get; init; }
 
+    /// <summary>True once the first-run setup wizard was finished or dismissed; it is not shown again automatically.</summary>
+    public bool FirstRunWizardCompleted { get; init; }
+
     /// <summary>SHA-256 digests of unknown-source title executables the user explicitly chose to trust.</summary>
     public IReadOnlyList<string> TrustedTitleSha256 { get; init; } = [];
 

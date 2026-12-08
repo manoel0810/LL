@@ -74,6 +74,7 @@
 - [x] Build collapsible SPA Navigation Shell + **Play** (6-slide hero carousel, auto-synced local/managed runtime list, collapsible alerts/releases/hardware groups), **Graphics**, **Controls**, **Updates & Changelogs** (auto-fetch + native Markdown block renderer), **Diagnostics**, and **Settings** views
 - [x] Add header `v0.1.0` launcher version badge, instant Dark/Light theme switcher, clickable Notifications drawer, persisted user preferences (`UserSettings`), and custom geometric multi-platform `.ico`/`.png`/`.icns` icon
 - [x] Wire `CommunityToolkit.Mvvm` ViewModels with reactive preflight checks and live command preview
+- [x] Optional first-run setup wizard (`FirstRunWizardViewModel` + `FirstRunWizardPolicy`): game folder → `larp` release (latest stable suggested, installed ones just activated) → hardware-based recommended settings; dismissible at any step and reopenable from Settings
 
 ### Phase 4 — Cross-Platform CI/CD & Packaging *(Next)*
 - [x] Add automated PR build & governance workflow across `windows-latest`, `macos-latest`, and `ubuntu-latest` (`.github/workflows/ci.yml`, [`docs/CI_CD.md`](CI_CD.md))

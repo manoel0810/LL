@@ -75,6 +75,7 @@ public sealed class HeadlessUiRenderTests
             services.AddSingleton<UpdatesViewModel>();
             services.AddSingleton<DiagnosticsViewModel>();
             services.AddSingleton<SettingsViewModel>();
+            services.AddSingleton<FirstRunWizardViewModel>();
             services.AddSingleton<MainWindowViewModel>();
 
             using ServiceProvider provider = services.BuildServiceProvider();
@@ -317,6 +318,44 @@ public sealed class HeadlessUiRenderTests
             }
             mainVm.Play.CancelDeleteInstallation();
             Assert.False(mainVm.Play.IsDeleteDialogOpen);
+
+            // First-run wizard: game folder → larp release (latest suggested) → recommended settings
+            FirstRunWizardViewModel wizard = mainVm.Wizard;
+            wizard.Open();
+            wizard.GameFolderPath = fakeGameDir;
+            Assert.True(wizard.IsGameFolderValid);
+            PumpFrames();
+            using (Bitmap? wizardGameFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(wizardGameFrame);
+                wizardGameFrame.Save(Path.Combine(scratchDir, "v9_wizard_game.png"));
+            }
+
+            await wizard.ConfirmGameFolderAsync();
+            Assert.True(wizard.IsLarpStep);
+            Assert.True(wizard.SelectedRelease?.IsRecommended);
+            PumpFrames();
+            using (Bitmap? wizardLarpFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(wizardLarpFrame);
+                wizardLarpFrame.Save(Path.Combine(scratchDir, "v9_wizard_larp.png"));
+            }
+
+            await wizard.SkipStepAsync();
+            Assert.True(wizard.IsSettingsStep);
+            Assert.True(wizard.HasRecommendation);
+            Assert.DoesNotContain(wizard.RecommendedRows, static r => r.Label.Contains("[missing:", StringComparison.Ordinal));
+            PumpFrames();
+            using (Bitmap? wizardSettingsFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(wizardSettingsFrame);
+                wizardSettingsFrame.Save(Path.Combine(scratchDir, "v9_wizard_settings.png"));
+            }
+
+            wizard.Close();
+            Assert.False(wizard.IsOpen);
+            mainVm.Play.GameExecutablePath = originalGamePath;
+            PumpFrames();
 
             sv.ScrollToHome();
             PumpFrames();

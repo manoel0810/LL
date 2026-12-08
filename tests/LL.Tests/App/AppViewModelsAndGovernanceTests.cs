@@ -541,6 +541,7 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         services.AddSingleton<UpdatesViewModel>();
         services.AddSingleton<DiagnosticsViewModel>();
         services.AddSingleton<SettingsViewModel>();
+        services.AddSingleton<FirstRunWizardViewModel>();
         services.AddSingleton<MainWindowViewModel>();
 
         using ServiceProvider provider = services.BuildServiceProvider();
@@ -735,5 +736,142 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         shutdown.DidNotReceive().RequestShutdown();
         Assert.Contains("updates.self_install_failed", vm.SelfUpdateMessage, StringComparison.Ordinal);
         Assert.True(vm.IsSelfUpdateStaged);
+    }
+
+    private FirstRunWizardViewModel CreateWizard(
+        ILarpUpdateService larpUpdater,
+        ILarpRuntimeManager runtimeManager,
+        LauncherStateStore state,
+        IHardwareDetector? hardwareDetector = null)
+    {
+        UpdatesViewModel updates = new(
+            larpUpdater,
+            runtimeManager,
+            Substitute.For<ISelfUpdateService>(),
+            new LocalizationResolver(),
+            state,
+            Substitute.For<IAppShutdown>());
+
+        return new FirstRunWizardViewModel(
+            larpUpdater,
+            runtimeManager,
+            hardwareDetector ?? Substitute.For<IHardwareDetector>(),
+            new SmartPresetEngine(),
+            new LocalizationResolver(),
+            state,
+            updates);
+    }
+
+    private static HardwareProfile SampleHardware() => new(
+        HostOs.Windows, "Ryzen 7", 16, 32_768, 16_384, "RX 7800 XT",
+        GpuVendor.Amd, GpuArchitecture.AmdRdna3, 16_384, "24.12.1", "0x747E", true);
+
+    [Fact]
+    public async Task FirstRunWizard_FullFlow_SetsGameFolderInstallsLatestAndAppliesRecommendation()
+    {
+        string gameDir = Path.Combine(_tempDir, "game");
+        Directory.CreateDirectory(gameDir);
+        await File.WriteAllTextAsync(Path.Combine(gameDir, LarpConfigMapper.TitleExecutableName), "title");
+
+        LarpReleaseInfo older = new("amd-4.5", "4.5", DateTimeOffset.UtcNow.AddDays(-20), "", []);
+        LarpReleaseInfo latest = new("amd-4.6", "4.6", DateTimeOffset.UtcNow.AddDays(-1), "", []);
+        ILarpUpdateService larpUpdater = Substitute.For<ILarpUpdateService>();
+        larpUpdater.FetchReleasesAsync(Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<LarpReleaseInfo>>.Success([older, latest]));
+        larpUpdater.InstallReleaseAsync(latest, Arg.Any<IProgress<double>?>(), Arg.Any<CancellationToken>())
+            .Returns(Result<string>.Success("runtimes/larp/amd-4.6"));
+
+        ILarpRuntimeManager runtimeManager = Substitute.For<ILarpRuntimeManager>();
+        runtimeManager.GetInstalledTagsAsync(Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<string>>.Success(["amd-4.5"]));
+
+        IHardwareDetector detector = Substitute.For<IHardwareDetector>();
+        detector.DetectAsync(Arg.Any<CancellationToken>()).Returns(Result<HardwareProfile>.Success(SampleHardware()));
+
+        WorkspacePaths paths = new(_tempDir, _tempDir);
+        IUserSettingsStore settingsStore = Substitute.For<IUserSettingsStore>();
+        LauncherStateStore state = new(Substitute.For<IConfigSerializer>(), settingsStore, paths);
+        FirstRunWizardViewModel wizard = CreateWizard(larpUpdater, runtimeManager, state, detector);
+
+        wizard.Open();
+        Assert.True(wizard.IsOpen);
+        Assert.True(wizard.IsGameStep);
+        Assert.False(wizard.ConfirmGameFolderCommand.CanExecute(null));
+
+        wizard.GameFolderPath = Path.Combine(_tempDir, "missing");
+        Assert.False(wizard.IsGameFolderValid);
+        wizard.GameFolderPath = gameDir;
+        Assert.True(wizard.IsGameFolderValid);
+
+        await wizard.ConfirmGameFolderAsync();
+        Assert.Equal(gameDir, state.GameExecutablePath);
+        Assert.True(wizard.IsLarpStep);
+        Assert.Equal(2, wizard.Releases.Count);
+        Assert.Equal("amd-4.6", wizard.SelectedRelease?.Release.TagName);
+        Assert.True(wizard.SelectedRelease?.IsRecommended);
+        Assert.True(wizard.Releases.Single(r => r.Release.TagName == "amd-4.5").IsInstalled);
+
+        await wizard.ConfirmReleaseAsync();
+        await larpUpdater.Received(1).InstallReleaseAsync(latest, Arg.Any<IProgress<double>?>(), Arg.Any<CancellationToken>());
+        Assert.True(wizard.IsSettingsStep);
+        Assert.True(wizard.HasRecommendation);
+        Assert.NotEmpty(wizard.RecommendedRows);
+        Assert.NotNull(state.Hardware);
+
+        LaunchProfile expected = new SmartPresetEngine().RecommendProfile(SampleHardware(), LaunchProfile.Default);
+        await wizard.ApplyRecommendedAndFinishAsync();
+        Assert.Equal(expected, state.Profile);
+        Assert.False(wizard.IsOpen);
+        Assert.True(state.FirstRunWizardCompleted);
+    }
+
+    [Fact]
+    public async Task FirstRunWizard_InstalledReleaseIsActivatedAndCloseKeepsProfile()
+    {
+        LarpReleaseInfo latest = new("amd-4.6", "4.6", DateTimeOffset.UtcNow, "", []);
+        ILarpUpdateService larpUpdater = Substitute.For<ILarpUpdateService>();
+        larpUpdater.FetchReleasesAsync(Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<LarpReleaseInfo>>.Success([latest]));
+        ILarpRuntimeManager runtimeManager = Substitute.For<ILarpRuntimeManager>();
+        runtimeManager.GetInstalledTagsAsync(Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<string>>.Success(["amd-4.6"]));
+        runtimeManager.ActivateTagAsync("amd-4.6", Arg.Any<CancellationToken>()).Returns(Result.Success());
+
+        WorkspacePaths paths = new(_tempDir, _tempDir);
+        LauncherStateStore state = new(Substitute.For<IConfigSerializer>(), Substitute.For<IUserSettingsStore>(), paths);
+        FirstRunWizardViewModel wizard = CreateWizard(larpUpdater, runtimeManager, state);
+
+        wizard.Open();
+        await wizard.SkipStepAsync();
+        Assert.True(wizard.IsLarpStep);
+        Assert.Equal(string.Empty, state.GameExecutablePath);
+        Assert.True(wizard.SelectedRelease?.IsInstalled);
+
+        await wizard.ConfirmReleaseAsync();
+        await runtimeManager.Received(1).ActivateTagAsync("amd-4.6", Arg.Any<CancellationToken>());
+        await larpUpdater.DidNotReceive().InstallReleaseAsync(Arg.Any<LarpReleaseInfo>(), Arg.Any<IProgress<double>?>(), Arg.Any<CancellationToken>());
+        Assert.True(wizard.IsSettingsStep);
+
+        // No hardware detected: nothing to apply, but closing still finishes the wizard for good.
+        Assert.False(wizard.HasRecommendation);
+        LaunchProfile before = state.Profile;
+        wizard.Close();
+        Assert.False(wizard.IsOpen);
+        Assert.Same(before, state.Profile);
+        Assert.True(state.FirstRunWizardCompleted);
+    }
+
+    [Fact]
+    public void MainWindow_FirstRunWizard_OpensFromSettingsAndCloseMarksCompleted()
+    {
+        WorkspacePaths paths = new(Path.Combine(_tempDir, "app"), Path.Combine(_tempDir, "ws"));
+        using ServiceProvider provider = global::LL.App.App.BuildServiceProvider(paths);
+        MainWindowViewModel mainVm = provider.GetRequiredService<MainWindowViewModel>();
+        Assert.False(mainVm.Wizard.IsOpen);
+
+        mainVm.Settings.OpenSetupWizard();
+        Assert.True(mainVm.Wizard.IsOpen);
+        mainVm.Wizard.Close();
+        Assert.True(provider.GetRequiredService<LauncherStateStore>().FirstRunWizardCompleted);
     }
 }
