@@ -13,6 +13,8 @@ using LL.Core.Diagnostics;
 using LL.Core.Hardware;
 using LL.Core.Localization;
 using LL.Core.Presets;
+using LL.Core.Saves;
+using LL.Core.Security;
 using LL.Core.Updates;
 using LL.Infrastructure.System;
 using Microsoft.Extensions.DependencyInjection;
@@ -100,9 +102,25 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
                 "0x747E",
                 true)));
 
+        bool runningDuringRun = false;
+        Func<bool>? runningProbe = null;
         ILarpProcessRunner runner = Substitute.For<ILarpProcessRunner>();
-        runner.RunAsync(Arg.Any<string>(), Arg.Any<LarpInvocationPlan>(), Arg.Any<IProgress<string>?>(), Arg.Any<CancellationToken>())
-            .Returns(Result<int>.Success(-2005270523));
+        runner.RunAsync(Arg.Any<string>(), Arg.Any<LarpInvocationPlan>(), Arg.Any<IProgress<string>?>(), Arg.Any<IProgress<int>?>(), Arg.Any<CancellationToken>())
+            .Returns(ci =>
+            {
+                // Simulates larp starting, printing coloured tracing output, then crashing.
+                ci.ArgAt<IProgress<int>?>(3)?.Report(4242);
+                IProgress<string>? output = ci.ArgAt<IProgress<string>?>(2);
+                output?.Report("\u001b[2m2026-12-08T01:57:38Z\u001b[0m \u001b[32m INFO\u001b[0m larp: starting");
+                output?.Report("   ");
+                output?.Report("Error: device removed");
+                runningDuringRun = runningProbe?.Invoke() ?? false;
+                return Result<LarpRunOutcome>.Success(new LarpRunOutcome(-2005270523, "play.log", "Error: device removed"));
+            });
+
+        IFileHasher hasher = Substitute.For<IFileHasher>();
+        hasher.ComputeSha256Async(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Result<string>.Success(TitleExecutableIntegrity.KnownSha256));
 
         IConfigSerializer configSerializer = Substitute.For<IConfigSerializer>();
         configSerializer.LoadAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
@@ -136,9 +154,12 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
             Substitute.For<ILarpUpdateService>(),
             Substitute.For<ISelfUpdateService>(),
             new CrashAdvisor(),
+            hasher,
+            new SaveBackupsViewModel(Substitute.For<ISaveBackupService>(), Substitute.For<IPlatformShell>(), localization, state),
             localization,
             state);
         DiagnosticsViewModel diagVm = new(state, Substitute.For<ILogBundler>(), localization, paths);
+        runningProbe = () => playVm.IsProcessRunning && playVm.IsOutputCardVisible;
 
         await playVm.RefreshHardwareAsync();
         playVm.GameExecutablePath = @"D:\Game\game.exe";
@@ -149,6 +170,28 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
 
         await playVm.LaunchAsync();
 
+        Assert.True(playVm.IsTitleVerified);
+        Assert.True(playVm.CanLaunch); // Regression: the Launch button stayed disabled after the session ended.
+        Assert.False(playVm.IsLaunching);
+        Assert.False(playVm.IsTrustDialogOpen);
+        Assert.True(runningDuringRun);
+        Assert.False(playVm.IsProcessRunning);
+        Assert.Equal(4242, playVm.ProcessId);
+        Assert.Equal(["2026-12-08T01:57:38Z  INFO larp: starting", "Error: device removed"], playVm.ProcessOutputLines);
+        Assert.Equal("Error: device removed", playVm.ProcessOutputSummary);
+        Assert.True(playVm.IsOutputCardVisible);
+
+        for (int i = 0; i < PlayViewModel.MaxProcessOutputLines + 5; i++)
+        {
+            playVm.AppendProcessOutput($"line {i}");
+        }
+
+        Assert.Equal(PlayViewModel.MaxProcessOutputLines, playVm.ProcessOutputLines.Count);
+        Assert.Equal($"line {PlayViewModel.MaxProcessOutputLines + 4}", playVm.ProcessOutputLines[^1]);
+        playVm.ClearProcessOutput();
+        Assert.Empty(playVm.ProcessOutputLines);
+        Assert.False(playVm.IsOutputCardVisible);
+
         Assert.True(diagVm.HasLastAdvice);
         Assert.Equal("Device removed -2005270523", diagVm.LastAdviceText);
 
@@ -156,6 +199,218 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         diagVm.ResetDefaults();
         Assert.False(state.Profile.NoMods);
         Assert.Equal(ShaderWaveWidth.Default, state.Profile.WaveWidth);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PlayViewModel_UnknownSourceTitle_AsksForTrustBeforeLaunching(bool remember)
+    {
+        const string unknownSha = "1111111111111111111111111111111111111111111111111111111111111111";
+        IHardwareDetector hwDetector = Substitute.For<IHardwareDetector>();
+        hwDetector.DetectAsync(Arg.Any<CancellationToken>())
+            .Returns(Result<HardwareProfile>.Success(new HardwareProfile(
+                HostOs.Windows, "CPU", 16, 32_768, 16_384, "AMD Radeon RX 7800 XT", GpuVendor.Amd,
+                GpuArchitecture.AmdRdna3, 16_384, "24.12.1", "0x747E", true)));
+        ILarpProcessRunner runner = Substitute.For<ILarpProcessRunner>();
+        runner.RunAsync(Arg.Any<string>(), Arg.Any<LarpInvocationPlan>(), Arg.Any<IProgress<string>?>(), Arg.Any<IProgress<int>?>(), Arg.Any<CancellationToken>())
+            .Returns(Result<LarpRunOutcome>.Success(new LarpRunOutcome(0)));
+        IFileHasher hasher = Substitute.For<IFileHasher>();
+        hasher.ComputeSha256Async(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Result<string>.Success(unknownSha));
+        IConfigSerializer configSerializer = Substitute.For<IConfigSerializer>();
+        configSerializer.LoadAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Result<IniDocument>.Success(IniDocument.Empty()));
+        configSerializer.SaveAsync(Arg.Any<string>(), Arg.Any<IniDocument>(), Arg.Any<CancellationToken>())
+            .Returns(Result.Success());
+        IUserSettingsStore settingsStore = Substitute.For<IUserSettingsStore>();
+        settingsStore.SaveAsync(Arg.Any<UserSettings>(), Arg.Any<CancellationToken>()).Returns(Result.Success());
+
+        WorkspacePaths paths = new(_tempDir, _tempDir);
+        LauncherStateStore state = new(configSerializer, settingsStore, paths);
+        state.UpdateActiveRuntimeTag("amd-4.6");
+        LocalizationResolver localization = new();
+        PlayViewModel playVm = new(
+            hwDetector, new SmartPresetEngine(), runner,
+            Substitute.For<ILarpRuntimeManager>(), Substitute.For<ILarpUpdateService>(), Substitute.For<ISelfUpdateService>(),
+            new CrashAdvisor(), hasher,
+            new SaveBackupsViewModel(Substitute.For<ISaveBackupService>(), Substitute.For<IPlatformShell>(), localization, state),
+            localization, state);
+        await playVm.RefreshHardwareAsync();
+        playVm.GameExecutablePath = @"D:\Game";
+
+        // Unknown digest: banner state + notification, and launching stops at the trust dialog.
+        await playVm.LaunchAsync();
+        Assert.True(playVm.IsTitleUnknownSource);
+        Assert.False(playVm.IsTitleTrustedByUser);
+        Assert.Equal(unknownSha, playVm.TitleActualSha256);
+        Assert.Equal(Path.Combine(@"D:\Game", LarpConfigMapper.TitleExecutableName), playVm.TitleIntegrityPath);
+        Assert.Contains(playVm.Notifications, static n => n.Message == "home.notif_title_unknown_source" || n.Message.Contains("notif_title_unknown_source", StringComparison.Ordinal));
+        Assert.True(playVm.IsTrustDialogOpen);
+        await runner.DidNotReceiveWithAnyArgs().RunAsync(default!, default!, default, default, default);
+
+        // Declining never launches.
+        playVm.CancelTrust();
+        Assert.False(playVm.IsTrustDialogOpen);
+        await runner.DidNotReceiveWithAnyArgs().RunAsync(default!, default!, default, default, default);
+
+        // Trusting launches; "remember" persists the digest so the next launch skips the dialog.
+        await playVm.LaunchAsync();
+        playVm.TrustDialogRemember = remember;
+        await playVm.ConfirmTrustAndLaunchAsync();
+        await runner.ReceivedWithAnyArgs(1).RunAsync(default!, default!, default, default, default);
+        Assert.Equal(remember, state.TrustedTitleSha256.Contains(unknownSha));
+        Assert.Equal(remember, playVm.IsTitleTrustedByUser);
+        Assert.True(playVm.IsTitleUnknownSource);
+
+        // Same session: no second prompt either way (one-time trust or remembered).
+        await playVm.LaunchAsync();
+        Assert.False(playVm.IsTrustDialogOpen);
+        await runner.ReceivedWithAnyArgs(2).RunAsync(default!, default!, default, default, default);
+    }
+
+    [Fact]
+    public async Task PlayViewModel_StopGame_ClosesGracefullyAndIsNotReportedAsCrash()
+    {
+        TaskCompletionSource<Result<LarpRunOutcome>> exit = new();
+        ILarpProcessRunner runner = CreateHangingRunner(exit, pid: 777);
+        runner.RequestCloseAsync(777, Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            exit.TrySetResult(Result<LarpRunOutcome>.Success(new LarpRunOutcome(1))); // title returns 1 on shutdown
+            return Result.Success();
+        });
+        (PlayViewModel playVm, LauncherStateStore state) = await CreatePlayVmAsync(runner);
+
+        Task launch = playVm.LaunchAsync();
+        Assert.True(playVm.IsLaunching);
+        Assert.True(playVm.CanStopGame);
+        Assert.False(playVm.CanLaunch);
+
+        await playVm.StopGameAsync();
+        await launch;
+
+        await runner.Received(1).RequestCloseAsync(777, Arg.Any<CancellationToken>());
+        Assert.False(playVm.IsLaunching);
+        Assert.False(playVm.IsStopRequested);
+        Assert.Null(state.LastCrashAdvice);
+        Assert.Contains("play.status_closed_by_user", playVm.StatusMessage, StringComparison.Ordinal);
+        Assert.True(playVm.CanLaunch);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PlayViewModel_StopGame_OffersForceCloseWhenGracefulCloseFailsOrTimesOut(bool closeSupported)
+    {
+        TaskCompletionSource<Result<LarpRunOutcome>> exit = new();
+        ILarpProcessRunner runner = CreateHangingRunner(exit, pid: 555);
+        runner.RequestCloseAsync(555, Arg.Any<CancellationToken>())
+            .Returns(closeSupported ? Result.Success() : Result.Failure("runner.close_unsupported", "no window"));
+        (PlayViewModel playVm, LauncherStateStore state) = await CreatePlayVmAsync(runner);
+        playVm.GracefulStopTimeout = TimeSpan.FromMilliseconds(30);
+
+        Task launch = playVm.LaunchAsync();
+        await playVm.StopGameAsync(); // graceful request; game ignores it
+        for (int i = 0; i < 200 && !playVm.IsForceStopAvailable; i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.True(playVm.IsForceStopAvailable);
+        Assert.True(playVm.CanStopGame);
+        Assert.Contains(closeSupported ? "play.status_close_timeout" : "play.status_close_unsupported", playVm.StatusMessage, StringComparison.Ordinal);
+
+        await playVm.StopGameAsync(); // force: cancels the run (the executor kills the process tree)
+        await launch;
+
+        Assert.False(playVm.IsLaunching);
+        Assert.Null(state.LastCrashAdvice);
+        Assert.Contains("play.status_force_closed", playVm.StatusMessage, StringComparison.Ordinal);
+    }
+
+    private static ILarpProcessRunner CreateHangingRunner(TaskCompletionSource<Result<LarpRunOutcome>> exit, int pid)
+    {
+        ILarpProcessRunner runner = Substitute.For<ILarpProcessRunner>();
+        runner.RunAsync(Arg.Any<string>(), Arg.Any<LarpInvocationPlan>(), Arg.Any<IProgress<string>?>(), Arg.Any<IProgress<int>?>(), Arg.Any<CancellationToken>())
+            .Returns(ci =>
+            {
+                ci.ArgAt<IProgress<int>?>(3)?.Report(pid);
+                CancellationToken token = ci.ArgAt<CancellationToken>(4);
+                token.Register(() => exit.TrySetCanceled(token));
+                return exit.Task;
+            });
+        return runner;
+    }
+
+    private async Task<(PlayViewModel Vm, LauncherStateStore State)> CreatePlayVmAsync(ILarpProcessRunner runner)
+    {
+        IHardwareDetector hwDetector = Substitute.For<IHardwareDetector>();
+        hwDetector.DetectAsync(Arg.Any<CancellationToken>())
+            .Returns(Result<HardwareProfile>.Success(new HardwareProfile(
+                HostOs.Windows, "CPU", 16, 32_768, 16_384, "AMD Radeon RX 7800 XT", GpuVendor.Amd,
+                GpuArchitecture.AmdRdna3, 16_384, "24.12.1", "0x747E", true)));
+        IFileHasher hasher = Substitute.For<IFileHasher>();
+        hasher.ComputeSha256Async(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Result<string>.Success(TitleExecutableIntegrity.KnownSha256));
+        IConfigSerializer configSerializer = Substitute.For<IConfigSerializer>();
+        configSerializer.LoadAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Result<IniDocument>.Success(IniDocument.Empty()));
+        configSerializer.SaveAsync(Arg.Any<string>(), Arg.Any<IniDocument>(), Arg.Any<CancellationToken>())
+            .Returns(Result.Success());
+
+        WorkspacePaths paths = new(_tempDir, _tempDir);
+        LauncherStateStore state = new(configSerializer, Substitute.For<IUserSettingsStore>(), paths);
+        state.UpdateActiveRuntimeTag("amd-4.6");
+        LocalizationResolver localization = new();
+        PlayViewModel playVm = new(
+            hwDetector, new SmartPresetEngine(), runner,
+            Substitute.For<ILarpRuntimeManager>(), Substitute.For<ILarpUpdateService>(), Substitute.For<ISelfUpdateService>(),
+            new CrashAdvisor(), hasher,
+            new SaveBackupsViewModel(Substitute.For<ISaveBackupService>(), Substitute.For<IPlatformShell>(), localization, state),
+            localization, state);
+        await playVm.RefreshHardwareAsync();
+        playVm.GameExecutablePath = @"D:\Game\game.exe";
+        return (playVm, state);
+    }
+
+    [Fact]
+    public async Task SaveBackupsViewModel_Restore_TakesSafetyBackupFirstAndIsBlockedWhileRunning()
+    {
+        string dataDir = Path.Combine(_tempDir, "data");
+        LocalLarpInstallation install = new(
+            "amd-4.6", "amd-4.6", _tempDir, Path.Combine(_tempDir, "bin", "larp.exe"), dataDir,
+            Path.Combine(dataDir, "options.ini"), IsManaged: true);
+        SaveBackupInfo backup = new(Path.Combine(_tempDir, "b.zip"), "amd-4.6", DateTimeOffset.UtcNow, SaveBackupKind.Manual, 3, 2048);
+        ISaveBackupService service = Substitute.For<ISaveBackupService>();
+        service.ListAsync(Arg.Any<CancellationToken>()).Returns(Result<IReadOnlyList<SaveBackupInfo>>.Success([backup]));
+        service.CreateAsync(dataDir, "amd-4.6", SaveBackupKind.BeforeRestore, Arg.Any<CancellationToken>())
+            .Returns(Result<SaveBackupInfo>.Success(backup with { Kind = SaveBackupKind.BeforeRestore }));
+        service.RestoreAsync(backup.FilePath, dataDir, Arg.Any<CancellationToken>()).Returns(Result.Success());
+
+        LauncherStateStore state = new(Substitute.For<IConfigSerializer>(), Substitute.For<IUserSettingsStore>(), new WorkspacePaths(_tempDir, _tempDir));
+        state.ActiveInstallation = install;
+        SaveBackupsViewModel vm = new(service, Substitute.For<IPlatformShell>(), new LocalizationResolver(), state);
+        await vm.RefreshAsync();
+        SaveBackupItem item = Assert.Single(vm.Backups);
+        Assert.True(vm.HasBackups);
+
+        vm.IsGameRunning = true;
+        Assert.False(vm.CanModify);
+        vm.RequestRestore(item);
+        Assert.False(vm.IsConfirmDialogOpen);
+
+        vm.IsGameRunning = false;
+        vm.RequestRestore(item);
+        Assert.True(vm.IsConfirmDialogOpen);
+        await vm.ConfirmAsync();
+
+        Received.InOrder(() =>
+        {
+            service.CreateAsync(dataDir, "amd-4.6", SaveBackupKind.BeforeRestore, Arg.Any<CancellationToken>());
+            service.RestoreAsync(backup.FilePath, dataDir, Arg.Any<CancellationToken>());
+        });
+        Assert.Contains("saves.status_restored_with_safety", vm.StatusMessage, StringComparison.Ordinal);
+        Assert.False(vm.IsConfirmDialogOpen);
     }
 
     [Fact]
@@ -200,7 +455,7 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
     public async Task PlayViewModel_CarouselAndImportLocalLarp_NavigatesSlidesAndHydratesOptions()
     {
         string extRoot = Path.Combine(_tempDir, "larp-amd-fix-4.2");
-        Directory.CreateDirectory(Path.Combine(extRoot, "bin"));
+        Directory.CreateDirectory(Path.Combine(extRoot, "bin", "shader-replace"));
         Directory.CreateDirectory(Path.Combine(extRoot, "data"));
         await File.WriteAllTextAsync(Path.Combine(extRoot, "bin", "larp.exe"), "stub");
         await File.WriteAllTextAsync(Path.Combine(extRoot, "BUILD.txt"), "amd-4.6");
@@ -278,6 +533,7 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         services.AddSingleton(selfUpdater);
         services.AddSingleton(runtimeManager);
         services.AddSingleton<LauncherStateStore>();
+        services.AddSingleton<SaveBackupsViewModel>();
         services.AddSingleton<PlayViewModel>();
         services.AddSingleton<GraphicsViewModel>();
         services.AddSingleton<ControlsViewModel>();
@@ -294,7 +550,7 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
 
         // 6 default carousel slides
         Assert.Equal(6, mainVm.Play.CarouselSlides.Count);
-        Assert.Contains("0.1.0", mainVm.AppVersionTag, StringComparison.Ordinal);
+        Assert.Contains("0.2.0", mainVm.AppVersionTag, StringComparison.Ordinal);
 
         // Collapsible sidebar toggles & persists
         Assert.False(mainVm.IsSidebarCollapsed);

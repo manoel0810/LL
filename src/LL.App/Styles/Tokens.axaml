@@ -76,6 +76,7 @@
       <SolidColorBrush x:Key="LlErrorBgBrush" Color="#2C1214" />
       <SolidColorBrush x:Key="LlErrorBorderBrush" Color="#5C2428" />
       <SolidColorBrush x:Key="LlErrorFgBrush" Color="#FF8A8E" />
+      <SolidColorBrush x:Key="LlModalScrimBrush" Color="#B3050609" />
 
       <SolidColorBrush x:Key="LlInfoBgBrush" Color="#171530" />
       <SolidColorBrush x:Key="LlInfoBorderBrush" Color="#3B3363" />
@@ -112,6 +113,7 @@
       <SolidColorBrush x:Key="LlErrorBgBrush" Color="#FFF1F1" />
       <SolidColorBrush x:Key="LlErrorBorderBrush" Color="#F3C2C4" />
       <SolidColorBrush x:Key="LlErrorFgBrush" Color="#B4262B" />
+      <SolidColorBrush x:Key="LlModalScrimBrush" Color="#730D0E14" />
 
       <SolidColorBrush x:Key="LlInfoBgBrush" Color="#FAF9FF" />
       <SolidColorBrush x:Key="LlInfoBorderBrush" Color="#DDD7FF" />

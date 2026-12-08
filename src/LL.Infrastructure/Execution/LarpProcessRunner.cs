@@ -1,6 +1,9 @@
+using System.Diagnostics;
+using System.Globalization;
 using LL.Core.Abstractions;
 using LL.Core.Common;
 using LL.Core.Configuration;
+using LL.Core.Diagnostics;
 using LL.Core.Updates;
 using LL.Infrastructure.System;
 
@@ -9,10 +12,12 @@ namespace LL.Infrastructure.Execution;
 public sealed record LarpRunnerOptions(string? CompatibilityWrapperPath = null);
 
 /// <summary>
-/// Launches <c>larp.exe</c> natively on Windows or via a configured compatibility wrapper (Wine/Proton/CrossOver) on macOS/Linux,
-/// preserving the active installation's <c>data/</c> and <c>cache/</c> directories.
+/// Launches <c>larp.exe</c> the way the upstream <c>bin/launch.ps1</c> (series-x.cmd / series-s.cmd) does:
+/// inherited <c>LARP_*</c> cleared, <c>options.ini</c> translated into <c>LARP_*</c> (larp.exe never reads it),
+/// DLSS/FSR folders from <c>bin/</c>, the package root as working directory, and output written to <c>logs/play.log</c>.
+/// Runs natively on Windows or via a configured compatibility wrapper (Wine/Proton/CrossOver) on macOS/Linux.
 /// </summary>
-public sealed class LarpProcessRunner : ILarpProcessRunner
+public sealed partial class LarpProcessRunner : ILarpProcessRunner
 {
     private readonly IProcessExecutor _processExecutor;
     private readonly WorkspacePaths _paths;
@@ -34,103 +39,161 @@ public sealed class LarpProcessRunner : ILarpProcessRunner
         _runtimeManager = runtimeManager;
     }
 
-    public async Task<Result<int>> RunAsync(
+    public async Task<Result<LarpRunOutcome>> RunAsync(
         string runtimeTag,
         LarpInvocationPlan invocationPlan,
         IProgress<string>? outputLog = null,
+        IProgress<int>? processStarted = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(invocationPlan);
 
         if (string.IsNullOrWhiteSpace(runtimeTag))
         {
-            return Result<int>.Failure("runner.invalid_tag", "Runtime tag cannot be empty.");
+            return Result<LarpRunOutcome>.Failure("runner.invalid_tag", "Runtime tag cannot be empty.");
         }
 
-        string? larpExe = null;
-        string dataDir = _paths.DataDirectory;
-        string cacheDir = Path.Combine(_paths.DataDirectory, "cache");
-        string? workingDir = null;
-
-        if (_runtimeManager is not null)
+        LaunchLayout? layout = await ResolveLayoutAsync(runtimeTag, cancellationToken).ConfigureAwait(false);
+        if (layout is null)
         {
-            Result<IReadOnlyList<LocalLarpInstallation>> installations = await _runtimeManager
-                .GetInstallationsAsync(cancellationToken)
-                .ConfigureAwait(false);
-
-            LocalLarpInstallation? matched = installations.IsSuccess
-                ? installations.Value.FirstOrDefault(i => string.Equals(i.Id, runtimeTag, StringComparison.OrdinalIgnoreCase))
-                : null;
-
-            if (matched is not null)
-            {
-                larpExe = File.Exists(matched.ExecutablePath) ? matched.ExecutablePath : ResolveLarpExecutable(matched.RootPath);
-                if (!matched.IsManaged)
-                {
-                    // Preserve external pre-configured installation's own data/ and cache/ folders.
-                    dataDir = matched.DataDirectoryPath;
-                    cacheDir = Path.Combine(matched.RootPath, "cache");
-                    workingDir = matched.RootPath;
-                }
-            }
-        }
-
-        if (larpExe is null)
-        {
-            string runtimeDir = _paths.GetRuntimeDirectory(runtimeTag);
-            larpExe = ResolveLarpExecutable(runtimeDir);
-            workingDir ??= Path.GetDirectoryName(larpExe);
-        }
-
-        if (larpExe is null)
-        {
-            return Result<int>.Failure(
+            return Result<LarpRunOutcome>.Failure(
                 "runner.executable_not_found",
                 $"Could not locate larp.exe inside runtime '{runtimeTag}'.");
         }
 
-        Directory.CreateDirectory(dataDir);
-
-        Dictionary<string, string> env = new(invocationPlan.EnvironmentVariables, StringComparer.Ordinal)
+        // Fail fast with a readable reason instead of larp's "Access denied (os error 5)" / exit code 1.
+        string? titleExecutable = invocationPlan.Arguments.Count > 1 ? invocationPlan.Arguments[1] : null;
+        if (OperatingSystem.IsWindows() && (string.IsNullOrWhiteSpace(titleExecutable) || !File.Exists(titleExecutable)))
         {
-            ["LARP_DATA_DIR"] = dataDir,
-            ["LARP_CACHE_DIR"] = cacheDir
-        };
+            return Result<LarpRunOutcome>.Failure(
+                "runner.title_not_found",
+                $"Title executable '{titleExecutable}' was not found. Select the game folder that contains {LarpConfigMapper.TitleExecutableName}.");
+        }
+
+        IniDocument? optionsIni = await TryLoadIniAsync(layout.OptionsIniPath, cancellationToken).ConfigureAwait(false);
+        string binDirectory = Path.GetDirectoryName(layout.LarpExe) ?? layout.RootPath;
+        bool xessAvailable =
+            File.Exists(Path.Combine(binDirectory, "xess", "libxess_fg.dll")) &&
+            File.Exists(Path.Combine(binDirectory, "xess", "libxell.dll"));
+        LarpOptionsEnvironment optionsEnv = LarpOptionsEnvironmentMapper.Build(optionsIni, binDirectory, xessAvailable);
+
+        Directory.CreateDirectory(layout.DataDirectory);
+        Directory.CreateDirectory(layout.CacheDirectory);
+        if (optionsEnv.EmptyShaderReplaceDirectory is { } emptyShaderReplace)
+        {
+            Directory.CreateDirectory(emptyShaderReplace);
+        }
+
+        // LL profile switches first, then the options.ini translation (same precedence as upstream), then the folders.
+        Dictionary<string, string> env = new(invocationPlan.EnvironmentVariables, StringComparer.Ordinal);
+        foreach (KeyValuePair<string, string> kvp in optionsEnv.Variables)
+        {
+            env[kvp.Key] = kvp.Value;
+        }
+
+        env["LARP_DATA_DIR"] = layout.DataDirectory;
+        env["LARP_CACHE_DIR"] = layout.CacheDirectory;
 
         string targetExecutable;
         List<string> finalArgs;
 
         if (OperatingSystem.IsWindows())
         {
-            targetExecutable = larpExe;
+            targetExecutable = layout.LarpExe;
             finalArgs = [.. invocationPlan.Arguments];
         }
         else
         {
             if (string.IsNullOrWhiteSpace(_options.CompatibilityWrapperPath))
             {
-                return Result<int>.Failure(
+                return Result<LarpRunOutcome>.Failure(
                     "runner.wrapper_required",
                     "Running larp.exe on macOS/Linux requires a configured Wine/Proton/CrossOver compatibility wrapper path.");
             }
 
             targetExecutable = _options.CompatibilityWrapperPath.Trim();
-            finalArgs = [larpExe, .. invocationPlan.Arguments];
+            finalArgs = [layout.LarpExe, .. invocationPlan.Arguments];
         }
 
+        string logPath = Path.Combine(layout.LogsDirectory, "play.log");
         ProcessStartSpec spec = new(
             targetExecutable,
             finalArgs,
-            workingDir ?? Path.GetDirectoryName(larpExe),
-            env);
+            layout.RootPath,
+            env,
+            OutputLogPath: logPath,
+            ClearInheritedEnvironmentPrefix: "LARP_",
+            ProcessStarted: processStarted);
 
         Result<ProcessExecutionResult> execResult = await _processExecutor
             .RunAsync(spec, outputLog, cancellationToken)
             .ConfigureAwait(false);
 
-        return execResult.IsSuccess
-            ? Result<int>.Success(execResult.Value.ExitCode)
-            : Result<int>.Failure(execResult.Error!);
+        if (execResult.IsFailure)
+        {
+            return Result<LarpRunOutcome>.Failure(execResult.Error!);
+        }
+
+        string? lastError = execResult.Value.ExitCode == 0
+            ? null
+            : FindLastErrorLine(execResult.Value.StandardOutput, execResult.Value.StandardError);
+
+        return Result<LarpRunOutcome>.Success(new LarpRunOutcome(execResult.Value.ExitCode, logPath, lastError));
+    }
+
+    public async Task<Result> RequestCloseAsync(int processId, CancellationToken cancellationToken = default)
+    {
+        Process process;
+        try
+        {
+            process = Process.GetProcessById(processId);
+        }
+        catch (ArgumentException)
+        {
+            return Result.Success(); // Already gone.
+        }
+
+        using (process)
+        {
+            if (process.HasExited)
+            {
+                return Result.Success();
+            }
+
+            if (OperatingSystem.IsWindows())
+            {
+                // WM_CLOSE to the game window: same as clicking X, so larp/the title exit normally.
+                return process.CloseMainWindow()
+                    ? Result.Success()
+                    : Result.Failure("runner.close_unsupported", "The larp process has no window that can be closed.");
+            }
+
+            // macOS/Linux (Wine/Proton): SIGTERM lets the wrapper shut the title down cleanly.
+            Result<ProcessExecutionResult> term = await _processExecutor
+                .RunAsync(
+                    new ProcessStartSpec("kill", ["-TERM", processId.ToString(CultureInfo.InvariantCulture)], Timeout: TimeSpan.FromSeconds(5)),
+                    cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+            return term.IsSuccess && term.Value.ExitCode == 0
+                ? Result.Success()
+                : Result.Failure("runner.close_unsupported", "SIGTERM could not be delivered to the larp process.");
+        }
+    }
+
+    /// <summary>Picks the most useful failure line from larp's output tail (ANSI colours stripped).</summary>
+    internal static string? FindLastErrorLine(string? standardOutput, string? standardError)
+    {
+        string[] lines = $"{standardOutput}\n{standardError}"
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(static l => ConsoleText.StripAnsi(l).Trim())
+            .Where(static l => l.Length > 0)
+            .ToArray();
+
+        return lines.LastOrDefault(static l =>
+                   l.StartsWith("Error", StringComparison.OrdinalIgnoreCase) ||
+                   l.Contains(" ERROR ", StringComparison.Ordinal) ||
+                   l.Contains("panicked", StringComparison.OrdinalIgnoreCase))
+               ?? lines.LastOrDefault();
     }
 
     internal static string? ResolveLarpExecutable(string runtimeDir)
@@ -154,4 +217,81 @@ public sealed class LarpProcessRunner : ILarpProcessRunner
 
         return Directory.EnumerateFiles(runtimeDir, "larp.exe", SearchOption.AllDirectories).FirstOrDefault();
     }
+
+    private async Task<LaunchLayout?> ResolveLayoutAsync(string runtimeTag, CancellationToken cancellationToken)
+    {
+        LocalLarpInstallation? matched = null;
+        if (_runtimeManager is not null)
+        {
+            Result<IReadOnlyList<LocalLarpInstallation>> installations = await _runtimeManager
+                .GetInstallationsAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            matched = installations.IsSuccess
+                ? installations.Value.FirstOrDefault(i => string.Equals(i.Id, runtimeTag, StringComparison.OrdinalIgnoreCase))
+                : null;
+        }
+
+        if (matched is not null && !matched.IsManaged)
+        {
+            // External package: everything stays inside it, exactly like series-x.cmd (data\, cache\, logs\, options.ini).
+            string? exe = File.Exists(matched.ExecutablePath) ? matched.ExecutablePath : ResolveLarpExecutable(matched.RootPath);
+            if (exe is null)
+            {
+                return null;
+            }
+
+            string root = matched.RootPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            return new LaunchLayout(
+                exe,
+                root,
+                matched.DataDirectoryPath,
+                Path.Combine(root, "cache"),
+                Path.Combine(root, "logs"),
+                matched.OptionsIniPath);
+        }
+
+        // Managed runtime: program in runtimes/larp/<tag>/, user state in the shared workspace data/ (survives updates).
+        string runtimeDir = matched?.RootPath ?? _paths.GetRuntimeDirectory(runtimeTag);
+        string? managedExe = matched is not null && File.Exists(matched.ExecutablePath)
+            ? matched.ExecutablePath
+            : ResolveLarpExecutable(runtimeDir);
+        if (managedExe is null)
+        {
+            return null;
+        }
+
+        string managedBin = Path.GetDirectoryName(managedExe) ?? runtimeDir;
+        string managedRoot = string.Equals(Path.GetFileName(managedBin), "bin", StringComparison.OrdinalIgnoreCase)
+            ? Path.GetDirectoryName(managedBin) ?? runtimeDir
+            : managedBin;
+
+        return new LaunchLayout(
+            managedExe,
+            managedRoot,
+            _paths.DataDirectory,
+            Path.Combine(_paths.DataDirectory, "cache"),
+            _paths.LogsDirectory,
+            matched?.OptionsIniPath ?? Path.Combine(_paths.DataDirectory, "options.ini"));
+    }
+
+    private static async Task<IniDocument?> TryLoadIniAsync(string path, CancellationToken cancellationToken)
+    {
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        string content = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
+        Result<IniDocument> parsed = IniParser.Parse(content);
+        return parsed.IsSuccess ? parsed.Value : null;
+    }
+
+    private sealed record LaunchLayout(
+        string LarpExe,
+        string RootPath,
+        string DataDirectory,
+        string CacheDirectory,
+        string LogsDirectory,
+        string OptionsIniPath);
 }

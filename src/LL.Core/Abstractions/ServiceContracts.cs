@@ -53,6 +53,16 @@ public interface ILarpRuntimeManager
     /// </summary>
     public Task<Result<IReadOnlyList<MissingLarpInstallation>>> PruneMissingInstallationsAsync(
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Removes an installation. Managed runtimes have their <c>runtimes/larp/&lt;tag&gt;/</c> folder deleted; local
+    /// folders are only unregistered (LL does not own them). <paramref name="deleteData"/> also deletes the saves and
+    /// settings folder (<c>data/</c>) the installation uses. Deleted folders go to the Recycle Bin on Windows.
+    /// </summary>
+    public Task<Result> DeleteInstallationAsync(
+        string installationId,
+        bool deleteData,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -86,13 +96,26 @@ public interface ISelfUpdateService
 /// <summary>
 /// Executes <c>larp.exe</c> (natively on Windows or via configured compatibility wrapper on macOS/Linux).
 /// </summary>
+/// <summary>Result of a finished <c>larp.exe</c> session: exit code, where its output was logged, and the last error line.</summary>
+public sealed record LarpRunOutcome(int ExitCode, string? LogFilePath = null, string? LastErrorLine = null);
+
 public interface ILarpProcessRunner
 {
-    public Task<Result<int>> RunAsync(
+    /// <param name="outputLog">Receives every stdout/stderr line while larp runs.</param>
+    /// <param name="processStarted">Receives the OS process ID as soon as larp has started.</param>
+    public Task<Result<LarpRunOutcome>> RunAsync(
         string runtimeTag,
         LarpInvocationPlan invocationPlan,
         IProgress<string>? outputLog = null,
+        IProgress<int>? processStarted = null,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Asks a running larp process to close the way the user would (window close on Windows, SIGTERM elsewhere),
+    /// so the game can shut down cleanly instead of being killed. Returns as soon as the request was sent.
+    /// Fails with <c>runner.close_unsupported</c> when there is no window to close.
+    /// </summary>
+    public Task<Result> RequestCloseAsync(int processId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -103,6 +126,13 @@ public interface ILogBundler
     public Task<Result<string>> CreateSanitizedBundleAsync(
         string outputDirectory,
         CancellationToken cancellationToken = default);
+}
+
+/// <summary>Computes file digests (used to check the title executable's authenticity).</summary>
+public interface IFileHasher
+{
+    /// <returns>Lower-case hex SHA-256, or <c>hash.file_not_found</c> / <c>hash.read_failed</c>.</returns>
+    public Task<Result<string>> ComputeSha256Async(string filePath, CancellationToken cancellationToken = default);
 }
 
 /// <summary>

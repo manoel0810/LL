@@ -17,11 +17,15 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
 {
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
     private readonly WorkspacePaths _paths;
+    private readonly bool _useRecycleBin;
 
-    public LarpRuntimeManager(WorkspacePaths paths)
+    /// <param name="paths">Workspace layout.</param>
+    /// <param name="useRecycleBin">On Windows, send deleted folders to the Recycle Bin (default) instead of deleting them outright.</param>
+    public LarpRuntimeManager(WorkspacePaths paths, bool useRecycleBin = true)
     {
         ArgumentNullException.ThrowIfNull(paths);
         _paths = paths;
+        _useRecycleBin = useRecycleBin;
     }
 
     public Task<Result<IReadOnlyList<string>>> GetInstalledTagsAsync(CancellationToken cancellationToken = default)
@@ -69,7 +73,7 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
                 }
 
                 List<ExternalInstallationRecord> external = await LoadExternalRecordsAsync(cancellationToken).ConfigureAwait(false);
-                if (external.Any(e => string.Equals(e.Id, tag, StringComparison.OrdinalIgnoreCase) && File.Exists(ResolveExecutableInRoot(e.RootPath))))
+                if (external.Any(e => string.Equals(e.Id, tag, StringComparison.OrdinalIgnoreCase) && ResolveExternalPackageExecutable(e.RootPath) is not null))
                 {
                     return Result<string?>.Success(tag);
                 }
@@ -100,7 +104,7 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
         if (!isManaged)
         {
             List<ExternalInstallationRecord> external = await LoadExternalRecordsAsync(cancellationToken).ConfigureAwait(false);
-            isExternal = external.Any(e => string.Equals(e.Id, tagName, StringComparison.OrdinalIgnoreCase) && ResolveExecutableInRoot(e.RootPath) is not null);
+            isExternal = external.Any(e => string.Equals(e.Id, tagName, StringComparison.OrdinalIgnoreCase) && ResolveExternalPackageExecutable(e.RootPath) is not null);
         }
 
         if (!isManaged && !isExternal)
@@ -159,7 +163,7 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
         List<ExternalInstallationRecord> externals = await LoadExternalRecordsAsync(cancellationToken).ConfigureAwait(false);
         foreach (ExternalInstallationRecord ext in externals)
         {
-            string? exe = ResolveExecutableInRoot(ext.RootPath);
+            string? exe = ResolveExternalPackageExecutable(ext.RootPath);
             if (exe is null)
             {
                 continue;
@@ -200,23 +204,33 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
             return Result<LocalLarpInstallation>.Failure("runtime.invalid_path", "Installation path cannot be empty.");
         }
 
-        string fullRoot = Path.GetFullPath(rootDirectoryPath.Trim());
+        string fullRoot = NormalizeRoot(Path.GetFullPath(rootDirectoryPath.Trim().Trim('"')));
         if (!Directory.Exists(fullRoot))
         {
             return Result<LocalLarpInstallation>.Failure("runtime.dir_not_found", $"Directory '{fullRoot}' does not exist.");
         }
 
-        string? exe = ResolveExecutableInRoot(fullRoot);
-        if (exe is null)
+        // Picking the package's bin\ folder is a common slip: use the package root it belongs to.
+        if (string.Equals(Path.GetFileName(fullRoot), "bin", StringComparison.OrdinalIgnoreCase) &&
+            Path.GetDirectoryName(fullRoot) is { } parent &&
+            ResolveExternalPackageExecutable(parent) is not null)
         {
-            return Result<LocalLarpInstallation>.Failure(
-                "runtime.executable_not_found",
-                $"Could not find 'larp.exe' or 'bin/larp.exe' inside '{fullRoot}'.");
+            fullRoot = NormalizeRoot(parent);
         }
 
-        string id = ComputeExternalId(fullRoot);
+        Result packageCheck = ValidateExternalPackage(fullRoot);
+        if (packageCheck.IsFailure)
+        {
+            return Result<LocalLarpInstallation>.Failure(packageCheck.Error!);
+        }
+
+        string exe = ResolveExternalPackageExecutable(fullRoot)!;
         List<ExternalInstallationRecord> records = await LoadExternalRecordsAsync(cancellationToken).ConfigureAwait(false);
-        if (!records.Any(r => string.Equals(r.Id, id, StringComparison.OrdinalIgnoreCase)))
+        ExternalInstallationRecord? existing = records.FirstOrDefault(r =>
+            string.Equals(NormalizeRoot(r.RootPath), fullRoot, StringComparison.OrdinalIgnoreCase));
+
+        string id = existing?.Id ?? ComputeExternalId(fullRoot);
+        if (existing is null)
         {
             records.Add(new ExternalInstallationRecord(id, fullRoot));
             await SaveExternalRecordsAsync(records, cancellationToken).ConfigureAwait(false);
@@ -230,6 +244,35 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
         }
 
         return Result<LocalLarpInstallation>.Success(model);
+    }
+
+    /// <summary>
+    /// A usable larp package has the program in <c>bin\larp.exe</c> next to its own <c>bin\shader-replace</c>
+    /// (upstream: "use the whole package") and package metadata (<c>BUILD.txt</c> or <c>options.ini</c>).
+    /// </summary>
+    internal static Result ValidateExternalPackage(string root)
+    {
+        if (ResolveExternalPackageExecutable(root) is null)
+        {
+            return Result.Failure(
+                "runtime.package_missing_exe",
+                $"'{root}' is not a larp package: bin{Path.DirectorySeparatorChar}larp.exe was not found.");
+        }
+
+        List<string> missing = [];
+        if (!Directory.Exists(Path.Combine(root, "bin", "shader-replace")))
+        {
+            missing.Add(Path.Combine("bin", "shader-replace"));
+        }
+
+        if (!File.Exists(Path.Combine(root, "BUILD.txt")) && !File.Exists(Path.Combine(root, "options.ini")))
+        {
+            missing.Add("BUILD.txt / options.ini");
+        }
+
+        return missing.Count == 0
+            ? Result.Success()
+            : Result.Failure("runtime.package_incomplete", $"'{root}' is an incomplete larp package; missing: {string.Join(", ", missing)}.");
     }
 
     public async Task<Result> RemoveExternalInstallationAsync(string installationId, CancellationToken cancellationToken = default)
@@ -261,9 +304,12 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
 
             foreach (ExternalInstallationRecord record in records)
             {
-                if (ResolveExecutableInRoot(record.RootPath) is null)
+                if (ResolveExternalPackageExecutable(record.RootPath) is null)
                 {
-                    missing.Add(new MissingLarpInstallation(record.Id, GetFolderName(record.RootPath), record.RootPath, IsManaged: false));
+                    MissingInstallationReason reason = Directory.Exists(record.RootPath)
+                        ? MissingInstallationReason.InvalidPackage
+                        : MissingInstallationReason.NotFound;
+                    missing.Add(new MissingLarpInstallation(record.Id, GetFolderName(record.RootPath), record.RootPath, IsManaged: false, reason));
                 }
                 else
                 {
@@ -306,6 +352,95 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
             return Result<IReadOnlyList<MissingLarpInstallation>>.Failure("runtime.prune_failed", ex.Message);
         }
     }
+
+    public async Task<Result> DeleteInstallationAsync(
+        string installationId,
+        bool deleteData,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(installationId))
+        {
+            return Result.Failure("runtime.invalid_tag", "Installation ID cannot be empty.");
+        }
+
+        try
+        {
+            string? activeTag = await ReadRawActiveTagAsync(cancellationToken).ConfigureAwait(false);
+            List<ExternalInstallationRecord> records = await LoadExternalRecordsAsync(cancellationToken).ConfigureAwait(false);
+            ExternalInstallationRecord? external = records.FirstOrDefault(r =>
+                string.Equals(r.Id, installationId, StringComparison.OrdinalIgnoreCase));
+
+            if (external is not null)
+            {
+                // LL does not own a local folder: only unregister it, and delete its data\ only when asked.
+                records.Remove(external);
+                await SaveExternalRecordsAsync(records, cancellationToken).ConfigureAwait(false);
+                if (deleteData)
+                {
+                    DeleteDirectorySafely(Path.Combine(external.RootPath, "data"));
+                }
+            }
+            else
+            {
+                string runtimeDir = Path.GetFullPath(_paths.GetRuntimeDirectory(installationId));
+                string runtimesRoot = Path.GetFullPath(_paths.RuntimesDirectory) + Path.DirectorySeparatorChar;
+                if (!runtimeDir.StartsWith(runtimesRoot, StringComparison.OrdinalIgnoreCase) || !Directory.Exists(runtimeDir))
+                {
+                    return Result.Failure("runtime.not_installed", $"Installation '{installationId}' was not found.");
+                }
+
+                DeleteDirectorySafely(runtimeDir);
+                if (deleteData)
+                {
+                    DeleteDirectorySafely(_paths.DataDirectory);
+                }
+            }
+
+            if (string.Equals(activeTag, installationId, StringComparison.OrdinalIgnoreCase) && File.Exists(_paths.ActiveRuntimeFilePath))
+            {
+                File.Delete(_paths.ActiveRuntimeFilePath);
+            }
+
+            return Result.Success();
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return Result.Failure("runtime.delete_failed", ex.Message);
+        }
+    }
+
+    /// <summary>Sends a folder to the Recycle Bin on Windows (recoverable); deletes it elsewhere.</summary>
+    private void DeleteDirectorySafely(string path)
+    {
+        if (!Directory.Exists(path))
+        {
+            return;
+        }
+
+        if (_useRecycleBin && OperatingSystem.IsWindows())
+        {
+            Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(
+                path,
+                Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
+                Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+            return;
+        }
+
+        Directory.Delete(path, recursive: true);
+    }
+
+    private static string? ResolveExternalPackageExecutable(string root)
+    {
+        string exe = Path.Combine(root, "bin", "larp.exe");
+        return File.Exists(exe) ? exe : null;
+    }
+
+    private static string NormalizeRoot(string path) =>
+        Path.TrimEndingDirectorySeparator(path.Trim());
 
     public string? ResolveExecutablePath(string tagName) =>
         ResolveExecutableInRoot(_paths.GetRuntimeDirectory(tagName));

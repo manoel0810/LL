@@ -11,6 +11,7 @@ public sealed partial class PlayView : UserControl
 {
     private readonly DispatcherTimer _carouselTimer;
     private bool _isPointerOverCarousel;
+    private PlayViewModel? _observedVm;
 
     public PlayView()
     {
@@ -29,6 +30,48 @@ public sealed partial class PlayView : UserControl
         };
         AttachedToVisualTree += (_, _) => _carouselTimer.Start();
         DetachedFromVisualTree += (_, _) => _carouselTimer.Stop();
+        DataContextChanged += OnDataContextChanged;
+    }
+
+    private void OnDataContextChanged(object? sender, EventArgs e)
+    {
+        if (_observedVm is not null)
+        {
+            _observedVm.ProcessOutputLines.CollectionChanged -= OnProcessOutputChanged;
+        }
+
+        _observedVm = DataContext as PlayViewModel;
+        if (_observedVm is not null)
+        {
+            _observedVm.ProcessOutputLines.CollectionChanged += OnProcessOutputChanged;
+        }
+    }
+
+    /// <summary>Keeps the output box pinned to the newest line unless the user scrolled up to read.</summary>
+    private void OnProcessOutputChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        ScrollViewer? scroll = this.FindControl<ScrollViewer>("OutputScroll");
+        if (scroll is null)
+        {
+            return;
+        }
+
+        bool atBottom = scroll.Offset.Y >= scroll.Extent.Height - scroll.Viewport.Height - 24;
+        if (atBottom)
+        {
+            Dispatcher.UIThread.Post(scroll.ScrollToEnd, DispatcherPriority.Background);
+        }
+    }
+
+    private async void OnCopyOutputClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not PlayViewModel vm || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)
+        {
+            return;
+        }
+
+        await clipboard.SetTextAsync(vm.GetProcessOutputText());
+        await vm.MarkOutputCopiedAsync();
     }
 
     private void OnCarouselPointerEntered(object? sender, PointerEventArgs e) =>
@@ -76,6 +119,17 @@ public sealed partial class PlayView : UserControl
             vm.LocalInstallationPathInput = picked[0].Path.LocalPath;
             await vm.ImportLocalInstallationCommand.ExecuteAsync(null);
         }
+    }
+
+    private async void OnCopyCliClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not PlayViewModel vm || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)
+        {
+            return;
+        }
+
+        await clipboard.SetTextAsync(vm.CliPreview);
+        await vm.MarkCliCopiedAsync();
     }
 
     private async void OnAddTitleCoverClick(object? sender, RoutedEventArgs e)

@@ -67,6 +67,7 @@ public sealed class HeadlessUiRenderTests
             services.AddSingleton(fakeSelf);
 
             services.AddSingleton<LauncherStateStore>();
+            services.AddSingleton<SaveBackupsViewModel>();
             services.AddSingleton<PlayViewModel>();
             services.AddSingleton<GraphicsViewModel>();
             services.AddSingleton<ControlsViewModel>();
@@ -111,8 +112,9 @@ public sealed class HeadlessUiRenderTests
             foreach (string folder in new[] { "larp-amd-fix-4.2", "larp-old-gone" })
             {
                 string binDir = Path.Combine(tempWs, "external", folder, "bin");
-                Directory.CreateDirectory(binDir);
+                Directory.CreateDirectory(Path.Combine(binDir, "shader-replace"));
                 await File.WriteAllTextAsync(Path.Combine(binDir, "larp.exe"), "stub");
+                await File.WriteAllTextAsync(Path.Combine(tempWs, "external", folder, "BUILD.txt"), "larp.exe tag amd-4.6");
                 Assert.True((await runtimeManager.RegisterExternalInstallationAsync(Path.GetDirectoryName(binDir)!)).IsSuccess);
             }
             Directory.Delete(Path.Combine(tempWs, "external", "larp-old-gone"), recursive: true);
@@ -194,6 +196,126 @@ public sealed class HeadlessUiRenderTests
                 comboFrame.Save(Path.Combine(scratchDir, "v4_install_origin_badges.png"));
             }
             installCombo.IsDropDownOpen = false;
+
+            // CLI preview card with its copy button
+            sv.ScrollToEnd();
+            PumpFrames();
+            using (Bitmap? cliFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(cliFrame);
+                cliFrame.Save(Path.Combine(scratchDir, "v5_cli_copy.png"));
+            }
+
+            // Running session: green "Em execução" tag with PID + expanded larp output box
+            mainVm.Play.ProcessIdText = "PID 18244";
+            mainVm.Play.ProcessId = 18244;
+            mainVm.Play.IsLaunching = true;
+            mainVm.Play.IsProcessRunning = true;
+            Assert.True(mainVm.Play.CanStopGame);
+            foreach (string line in new[]
+            {
+                "\u001b[2m2026-12-08T01:57:38Z\u001b[0m \u001b[32m INFO\u001b[0m larp: larp.exe tag amd-4.6 (series-x)",
+                "2026-12-08T01:57:38Z  INFO larp::shader: preloading 18342 pipelines with 16 threads",
+                "2026-12-08T01:57:41Z  WARN larp::d3d12: DRED enabled (gpu_debug = on)",
+                "2026-12-08T01:57:44Z  INFO larp::title: game_scarlett_master.exe started"
+            })
+            {
+                mainVm.Play.AppendProcessOutput(line);
+            }
+            mainVm.Play.IsOutputExpanded = true;
+            sv.ScrollToHome();
+            PumpFrames();
+            using (Bitmap? runningTopFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(runningTopFrame);
+                runningTopFrame.Save(Path.Combine(scratchDir, "v6_running_hero.png"));
+            }
+            sv.Offset = new Vector(0, 420);
+            PumpFrames();
+            using (Bitmap? runningFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(runningFrame);
+                runningFrame.Save(Path.Combine(scratchDir, "v6_running_output.png"));
+            }
+            mainVm.Play.IsProcessRunning = false;
+            mainVm.Play.IsLaunching = false;
+            Assert.True(mainVm.Play.CanLaunch);
+            mainVm.Play.ClearProcessOutput();
+            mainVm.Play.IsOutputExpanded = false;
+            sv.ScrollToEnd();
+            PumpFrames();
+
+            // Save backups card: one manual backup listed, then the restore confirmation
+            string saveFile = Path.Combine(paths.DataDirectory, "7952987A", "saves", "0009000000000001");
+            Directory.CreateDirectory(Path.GetDirectoryName(saveFile)!);
+            await File.WriteAllTextAsync(saveFile, "slot");
+            await File.WriteAllTextAsync(Path.Combine(paths.DataDirectory, "7952987A", "settings.ini"), "x=1");
+            SaveBackupsViewModel saves = mainVm.Play.Saves;
+            await saves.CreateBackupAsync();
+            Assert.True(saves.HasBackups);
+            saves.IsExpanded = true;
+            mainVm.Play.ToggleHardwareExpanded();
+            sv.Offset = new Vector(0, 420);
+            PumpFrames();
+            using (Bitmap? savesFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(savesFrame);
+                savesFrame.Save(Path.Combine(scratchDir, "v8_saves_card.png"));
+            }
+
+            saves.RequestRestore(saves.Backups[0]);
+            Assert.True(saves.IsConfirmDialogOpen);
+            PumpFrames();
+            using (Bitmap? restoreFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(restoreFrame);
+                restoreFrame.Save(Path.Combine(scratchDir, "v8_restore_dialog.png"));
+            }
+            saves.CancelConfirm();
+            saves.IsExpanded = false;
+            mainVm.Play.ToggleHardwareExpanded();
+
+            // Unknown-source title executable: red SHA-256 banner, then the trust dialog on launch
+            string fakeGameDir = Path.Combine(tempWs, "game");
+            Directory.CreateDirectory(fakeGameDir);
+            await File.WriteAllTextAsync(Path.Combine(fakeGameDir, LL.Core.Configuration.LarpConfigMapper.TitleExecutableName), "not the authentic title");
+            string originalGamePath = mainVm.Play.GameExecutablePath;
+            mainVm.Play.GameExecutablePath = fakeGameDir;
+            await mainVm.Play.CheckTitleIntegrityAsync();
+            Assert.True(mainVm.Play.IsTitleUnknownSource);
+            sv.Offset = new Vector(0, 520);
+            PumpFrames();
+            using (Bitmap? unknownFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(unknownFrame);
+                unknownFrame.Save(Path.Combine(scratchDir, "v7_title_unknown_source.png"));
+            }
+
+            await mainVm.Play.LaunchAsync();
+            Assert.True(mainVm.Play.IsTrustDialogOpen);
+            PumpFrames();
+            using (Bitmap? trustFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(trustFrame);
+                trustFrame.Save(Path.Combine(scratchDir, "v7_trust_dialog.png"));
+            }
+            mainVm.Play.CancelTrust();
+            mainVm.Play.GameExecutablePath = originalGamePath;
+            sv.ScrollToEnd();
+            PumpFrames();
+
+            // Delete-installation confirmation dialog (asks about data\)
+            Assert.NotNull(mainVm.Play.SelectedInstallation);
+            mainVm.Play.RequestDeleteInstallation();
+            Assert.True(mainVm.Play.IsDeleteDialogOpen);
+            PumpFrames();
+            using (Bitmap? deleteFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(deleteFrame);
+                deleteFrame.Save(Path.Combine(scratchDir, "v5_delete_modal.png"));
+            }
+            mainVm.Play.CancelDeleteInstallation();
+            Assert.False(mainVm.Play.IsDeleteDialogOpen);
 
             sv.ScrollToHome();
             PumpFrames();

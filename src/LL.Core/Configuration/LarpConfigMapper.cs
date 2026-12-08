@@ -8,6 +8,43 @@ namespace LL.Core.Configuration;
 /// </summary>
 public static class LarpConfigMapper
 {
+    /// <summary>The Xbox Series title executable inside the game folder (what upstream launch.ps1 runs).</summary>
+    public const string TitleExecutableName = "game_scarlett_master.exe";
+
+    /// <summary>Title argument upstream passes unless <c>-Intro</c> is given: skips the intro video.</summary>
+    public const string SkipIntroTitleArgument = "-skipToIIS";
+
+    /// <summary>
+    /// Accepts either the title executable or the game folder (as written in <c>game-dir.txt</c>) and returns the
+    /// executable path: passing the folder made <c>larp.exe run</c> fail with "Access denied (os error 5)", exit code 1.
+    /// </summary>
+    public static string ResolveTitleExecutable(string gamePath)
+    {
+        ArgumentNullException.ThrowIfNull(gamePath);
+
+        string trimmed = gamePath.Trim().Trim('"').Trim();
+        if (trimmed.Length == 0 || trimmed.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        {
+            return trimmed;
+        }
+
+        return Path.Combine(trimmed.TrimEnd('\\', '/'), TitleExecutableName);
+    }
+
+    /// <summary>Formats a copyable command line, quoting the executable and any argument containing spaces.</summary>
+    public static string FormatCommandLine(string executable, IEnumerable<string> arguments)
+    {
+        ArgumentNullException.ThrowIfNull(executable);
+        ArgumentNullException.ThrowIfNull(arguments);
+
+        static string Quote(string value) =>
+            value.Length == 0 || value.Any(char.IsWhiteSpace) || value.Contains('"', StringComparison.Ordinal)
+                ? $"\"{value.Replace("\"", "\\\"", StringComparison.Ordinal)}\""
+                : value;
+
+        return string.Join(' ', new[] { Quote(executable) }.Concat(arguments.Select(Quote)));
+    }
+
     public static Result<LarpInvocationPlan> BuildInvocationPlan(LaunchProfile profile, string gameExecutablePath)
     {
         ArgumentNullException.ThrowIfNull(profile);
@@ -19,20 +56,28 @@ public static class LarpConfigMapper
                 "Game executable path cannot be empty.");
         }
 
+        // Same shape as upstream bin/launch.ps1: run "<title exe>" --execute [--console series-s] [--stream-budget N] -- -skipToIIS
         List<string> args =
         [
             "run",
-            gameExecutablePath,
-            "--execute",
-            "--console",
-            profile.Console == ConsoleProfile.SeriesX ? "series-x" : "series-s"
+            ResolveTitleExecutable(gameExecutablePath),
+            "--execute"
         ];
+
+        if (profile.Console == ConsoleProfile.SeriesS)
+        {
+            args.Add("--console");
+            args.Add("series-s");
+        }
 
         if (profile.StreamBudgetMb is > 0)
         {
             args.Add("--stream-budget");
             args.Add(profile.StreamBudgetMb.Value.ToString(CultureInfo.InvariantCulture));
         }
+
+        args.Add("--");
+        args.Add(SkipIntroTitleArgument);
 
         Dictionary<string, string> env = new(StringComparer.Ordinal)
         {
@@ -68,9 +113,15 @@ public static class LarpConfigMapper
             ["LARP_HDR_PAPER_WHITE"] = Math.Clamp(profile.HdrPaperWhiteNits, 80, 500).ToString(CultureInfo.InvariantCulture),
             ["LARP_NO_MODS"] = ToFlag(profile.NoMods),
             ["LARP_AMD_GLASS_PREPASS"] = ToFlag(profile.AmdGlassPrepass),
-            ["LARP_AMD_LEAVE_OUT"] = string.IsNullOrWhiteSpace(profile.AmdLeaveOut) ? "default" : profile.AmdLeaveOut.Trim(),
             ["LARP_MFG_UNLOCKER"] = ToFlag(profile.MfgUnlocker)
         };
+
+        // "default" is a sentinel for options.ini only; upstream never exports it as an environment value.
+        string amdLeaveOut = string.IsNullOrWhiteSpace(profile.AmdLeaveOut) ? "default" : profile.AmdLeaveOut.Trim();
+        if (!string.Equals(amdLeaveOut, "default", StringComparison.OrdinalIgnoreCase))
+        {
+            env["LARP_AMD_LEAVE_OUT"] = amdLeaveOut;
+        }
 
         if (profile.DisplayMode == DisplayMode.Fullscreen && profile.DisplayRefreshHz is >= 24 and <= 500)
         {
@@ -98,7 +149,8 @@ public static class LarpConfigMapper
                 ? profile.StreamBudgetMb.Value.ToString(CultureInfo.InvariantCulture)
                 : "default",
             ["wave_lanes"] = profile.WaveWidth == ShaderWaveWidth.Lanes32 ? "32" : "default",
-            ["compile_threads"] = profile.CompileThreads == ShaderCompileThreads.Fewer ? "fewer" : "max",
+            // upstream accepts default|low|medium|high|max|1-32; "default" = three quarters of the threads (at most 8 on AMD)
+            ["compile_threads"] = profile.CompileThreads == ShaderCompileThreads.Fewer ? "default" : "max",
             ["fg_hudless"] = profile.FgHudless ? "on" : "off",
             ["antilag2"] = profile.LowLatency switch
             {
@@ -106,7 +158,7 @@ public static class LarpConfigMapper
                 LowLatencyMode.On => "on",
                 _ => "menu"
             },
-            ["amd_leave_out"] = env["LARP_AMD_LEAVE_OUT"],
+            ["amd_leave_out"] = amdLeaveOut,
             ["no_live_quads"] = profile.NoLiveQuads ? "all" : "default",
             ["pipeline_hold"] = profile.PipelineHold ? "drawn" : "all",
             ["xess_fg"] = profile.FrameGeneration == FrameGenerationMode.Xess2x ? "2" : "off",

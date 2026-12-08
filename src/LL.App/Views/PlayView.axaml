@@ -59,9 +59,32 @@
                      Margin="64,0,180,22">
             <Button Classes="ll-primary"
                     Margin="0,0,10,4"
+                    IsVisible="{Binding !IsLaunching}"
                     IsEnabled="{Binding CanLaunch}"
                     Command="{Binding LaunchCommand}"
                     Content="{loc:Tr play.launch_cta}" />
+            <Button Classes="ll-danger"
+                    Margin="0,0,10,4"
+                    IsVisible="{Binding IsLaunching}"
+                    IsEnabled="{Binding CanStopGame}"
+                    ToolTip.Tip="{loc:Tr play.stop_tooltip}"
+                    Command="{Binding StopGameCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Path Width="12" Height="12" Stretch="Uniform"
+                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                      Data="M 5,5 H 19 V 19 H 5 Z" />
+                <TextBlock VerticalAlignment="Center"
+                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                           Text="{Binding StopButtonText}" />
+              </StackPanel>
+            </Button>
+            <Border Classes="ll-running-badge" Margin="0,0,10,4" IsVisible="{Binding IsProcessRunning}">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <Ellipse Classes="ll-pulse-dot" />
+                <TextBlock Text="{loc:Tr play.running_badge}" />
+                <TextBlock Classes="ll-running-pid" Text="{Binding ProcessIdText}" />
+              </StackPanel>
+            </Border>
             <Button Classes="ll-hero-secondary"
                     Margin="0,0,10,4"
                     Command="{Binding ApplyRecommendedSettingsCommand}"
@@ -122,7 +145,7 @@
               <TextBlock Classes="ll-muted" Text="{loc:Tr runtime.local_subtitle}" />
             </StackPanel>
 
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
               <ComboBox Grid.Column="0"
                         Classes="ll-combo"
                         HorizontalAlignment="Stretch"
@@ -164,6 +187,25 @@
                       Classes="ll-secondary"
                       Click="OnBrowseLarpFolderClick"
                       Content="{loc:Tr runtime.select_folder}" />
+              <Button Grid.Column="2"
+                      Classes="ll-danger"
+                      Padding="12,0"
+                      MinWidth="44"
+                      VerticalAlignment="Stretch"
+                      VerticalContentAlignment="Center"
+                      HorizontalContentAlignment="Center"
+                      AutomationProperties.Name="{loc:Tr runtime.delete_button}"
+                      ToolTip.Tip="{loc:Tr runtime.delete_tooltip}"
+                      IsEnabled="{Binding SelectedInstallation, Converter={x:Static ObjectConverters.IsNotNull}}"
+                      Command="{Binding RequestDeleteInstallationCommand}">
+                <Path Width="15" Height="15" Stretch="Uniform"
+                      HorizontalAlignment="Center"
+                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                      StrokeThickness="2"
+                      StrokeLineCap="Round"
+                      StrokeJoin="Round"
+                      Data="M 4,7 H 20 M 9,7 V 4 H 15 V 7 M 6,7 L 7,20 H 17 L 18,7 M 10,11 V 16 M 14,11 V 16" />
+              </Button>
             </Grid>
 
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
@@ -198,6 +240,47 @@
                         Click="OnBrowseExecutableClick"
                         Content="{loc:Tr play.browse_button}" />
               </Grid>
+
+              <!-- Title executable authenticity (SHA-256) -->
+              <TextBlock Classes="ll-muted" FontSize="12"
+                         IsVisible="{Binding IsCheckingTitleIntegrity}"
+                         Text="{loc:Tr play.integrity_checking}" />
+              <Border Classes="ll-banner-ok" IsVisible="{Binding IsTitleVerified}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Path Width="14" Height="14" Stretch="Uniform" StrokeThickness="2" StrokeJoin="Round" StrokeLineCap="Round"
+                        Stroke="{DynamicResource LlSuccessFgBrush}"
+                        Data="M 12,3 L 20,6 V 11 C 20,16 16.5,19.5 12,21 C 7.5,19.5 4,16 4,11 V 6 Z M 8.5,12 L 11,14.5 L 15.5,9.5" />
+                  <TextBlock FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"
+                             Foreground="{DynamicResource LlSuccessFgBrush}"
+                             Text="{loc:Tr play.integrity_verified}" />
+                </StackPanel>
+              </Border>
+              <Border Classes="ll-banner-error" IsVisible="{Binding IsTitleUnknownSource}" Classes.trusted="{Binding IsTitleTrustedByUser}">
+                <StackPanel Spacing="8">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Path Width="14" Height="14" Stretch="Uniform" StrokeThickness="2" StrokeJoin="Round" StrokeLineCap="Round"
+                          Stroke="{DynamicResource LlErrorFgBrush}"
+                          Data="M 12,3 L 20,6 V 11 C 20,16 16.5,19.5 12,21 C 7.5,19.5 4,16 4,11 V 6 Z M 12,8 V 12.5 M 12,15.5 V 15.6" />
+                    <TextBlock FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource LlErrorFgBrush}" Text="{loc:Tr play.integrity_unknown_title}" />
+                  </StackPanel>
+                  <TextBlock FontSize="12" TextWrapping="Wrap"
+                             Foreground="{DynamicResource LlInkSecondaryBrush}"
+                             Text="{loc:Tr play.integrity_unknown_body}" />
+                  <TextBlock FontSize="12" TextWrapping="Wrap" FontWeight="SemiBold"
+                             Foreground="{DynamicResource LlWarningFgBrush}"
+                             IsVisible="{Binding IsTitleTrustedByUser}"
+                             Text="{loc:Tr play.integrity_unknown_trusted}" />
+                  <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="2">
+                    <TextBlock Grid.Row="0" Grid.Column="0" FontSize="11" Foreground="{DynamicResource LlErrorFgBrush}" Text="{loc:Tr play.integrity_expected}" />
+                    <SelectableTextBlock Grid.Row="0" Grid.Column="1" Classes="ll-mono" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource LlInkSecondaryBrush}" Text="{Binding KnownTitleSha256}" />
+                    <TextBlock Grid.Row="1" Grid.Column="0" FontSize="11" Foreground="{DynamicResource LlErrorFgBrush}" Text="{loc:Tr play.integrity_found}" />
+                    <SelectableTextBlock Grid.Row="1" Grid.Column="1" Classes="ll-mono" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource LlInkSecondaryBrush}" Text="{Binding TitleActualSha256}" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+              <TextBlock Classes="ll-muted" FontSize="12" TextWrapping="Wrap"
+                         IsVisible="{Binding IsTitleUnreadable}"
+                         Text="{loc:Tr play.integrity_unreadable}" />
             </StackPanel>
 
             <Border Classes="ll-banner-info"
@@ -209,7 +292,206 @@
                          TextWrapping="Wrap" />
             </Border>
 
-            <TextBlock Classes="ll-muted" Text="{Binding StatusMessage}" />
+            <TextBlock Classes="ll-muted" Text="{Binding StatusMessage}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+        <!-- Collapsible larp Output Card (visible while running and after a session) -->
+        <Border Classes="ll-card" IsVisible="{Binding IsOutputCardVisible}">
+          <StackPanel Spacing="0">
+            <Button Classes="ll-accordion-header"
+                    Classes.collapsed="{Binding !IsOutputExpanded}"
+                    Command="{Binding ToggleOutputExpandedCommand}">
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                <StackPanel Grid.Column="0" Spacing="4" VerticalAlignment="Center">
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <TextBlock Classes="ll-section-title" VerticalAlignment="Center" Text="{loc:Tr play.output_title}" />
+                    <Border Classes="ll-running-badge" IsVisible="{Binding IsProcessRunning}">
+                      <StackPanel Orientation="Horizontal" Spacing="7">
+                        <Ellipse Classes="ll-pulse-dot" />
+                        <TextBlock Text="{loc:Tr play.running_badge}" />
+                        <TextBlock Classes="ll-running-pid" Text="{Binding ProcessIdText}" />
+                      </StackPanel>
+                    </Border>
+                  </StackPanel>
+                  <TextBlock Classes="ll-accordion-summary ll-mono"
+                             IsVisible="{Binding !IsOutputExpanded}"
+                             TextTrimming="CharacterEllipsis"
+                             Text="{Binding ProcessOutputSummary}" />
+                </StackPanel>
+                <Border Grid.Column="1" Classes="ll-accordion-count" IsVisible="{Binding HasProcessOutput}">
+                  <TextBlock Classes="ll-tabular" Text="{Binding ProcessOutputLines.Count}" />
+                </Border>
+                <Border Grid.Column="2" Classes="ll-accordion-chevron">
+                  <Path Classes="ll-chevron" />
+                </Border>
+              </Grid>
+            </Button>
+
+            <StackPanel Classes="ll-accordion-body" Spacing="10" IsVisible="{Binding IsOutputExpanded}">
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <TextBlock Grid.Column="0"
+                           Classes="ll-muted ll-tabular"
+                           VerticalAlignment="Center"
+                           Text="{Binding ProcessOutputCountText}" />
+                <Button Grid.Column="1"
+                        Classes="ll-secondary"
+                        Padding="10,5"
+                        IsEnabled="{Binding HasProcessOutput}"
+                        ToolTip.Tip="{loc:Tr play.output_copy_tooltip}"
+                        Click="OnCopyOutputClick">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Path Width="12" Height="12" Stretch="Uniform"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="2"
+                          StrokeLineCap="Round"
+                          StrokeJoin="Round"
+                          Data="M 9,9 H 20 V 20 H 9 Z M 5,15 H 4 V 4 H 15 V 5" />
+                    <TextBlock FontSize="12"
+                               VerticalAlignment="Center"
+                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                               IsVisible="{Binding !IsOutputCopied}"
+                               Text="{loc:Tr play.cli_copy}" />
+                    <TextBlock FontSize="12"
+                               VerticalAlignment="Center"
+                               Foreground="{DynamicResource LlSuccessFgBrush}"
+                               IsVisible="{Binding IsOutputCopied}"
+                               Text="{loc:Tr play.cli_copied}" />
+                  </StackPanel>
+                </Button>
+                <Button Grid.Column="2"
+                        Classes="ll-secondary"
+                        Padding="10,5"
+                        FontSize="12"
+                        IsEnabled="{Binding HasProcessOutput}"
+                        ToolTip.Tip="{loc:Tr play.output_clear_tooltip}"
+                        Command="{Binding ClearProcessOutputCommand}"
+                        Content="{loc:Tr play.output_clear}" />
+              </Grid>
+
+              <Border Classes="ll-console">
+                <Grid>
+                  <TextBlock Classes="ll-muted"
+                             IsVisible="{Binding !HasProcessOutput}"
+                             Text="{loc:Tr play.output_waiting}" />
+                  <ScrollViewer x:Name="OutputScroll"
+                                MaxHeight="300"
+                                HorizontalScrollBarVisibility="Auto"
+                                VerticalScrollBarVisibility="Auto"
+                                IsVisible="{Binding HasProcessOutput}">
+                    <ItemsControl ItemsSource="{Binding ProcessOutputLines}" Margin="0,0,0,14">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <VirtualizingStackPanel />
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                          <SelectableTextBlock Classes="ll-console-line" Text="{Binding}" />
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </ScrollViewer>
+                </Grid>
+              </Border>
+
+              <TextBlock Classes="ll-muted" FontSize="11" TextWrapping="Wrap" Text="{loc:Tr play.output_hint}" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- Collapsible Save Backup Card -->
+        <Border Classes="ll-card" DataContext="{Binding Saves}" x:DataType="vm:SaveBackupsViewModel">
+          <StackPanel Spacing="0">
+            <Button Classes="ll-accordion-header"
+                    Classes.collapsed="{Binding !IsExpanded}"
+                    Command="{Binding ToggleExpandedCommand}">
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                  <TextBlock Classes="ll-section-title" Text="{loc:Tr saves.card_title}" />
+                  <TextBlock Classes="ll-accordion-summary"
+                             IsVisible="{Binding !IsExpanded}"
+                             Text="{Binding Summary}" />
+                </StackPanel>
+                <Border Grid.Column="1" Classes="ll-accordion-count" IsVisible="{Binding HasBackups}">
+                  <TextBlock Classes="ll-tabular" Text="{Binding Backups.Count}" />
+                </Border>
+                <Border Grid.Column="2" Classes="ll-accordion-chevron">
+                  <Path Classes="ll-chevron" />
+                </Border>
+              </Grid>
+            </Button>
+
+            <StackPanel Classes="ll-accordion-body" Spacing="12" IsVisible="{Binding IsExpanded}">
+              <TextBlock Classes="ll-muted" FontSize="12" TextWrapping="Wrap" Text="{loc:Tr saves.description}" />
+              <WrapPanel Orientation="Horizontal">
+                <Button Classes="ll-secondary"
+                        Margin="0,0,8,0"
+                        IsEnabled="{Binding CanModify}"
+                        Command="{Binding CreateBackupCommand}"
+                        Content="{loc:Tr saves.create}" />
+                <Button Classes="ll-secondary"
+                        IsEnabled="{Binding HasBackups}"
+                        Command="{Binding OpenFolderCommand}"
+                        Content="{loc:Tr saves.open_folder}" />
+              </WrapPanel>
+              <Border Classes="ll-banner-warn" IsVisible="{Binding IsGameRunning}">
+                <TextBlock FontSize="12" TextWrapping="Wrap"
+                           Foreground="{DynamicResource LlWarningFgBrush}"
+                           Text="{loc:Tr saves.running_hint}" />
+              </Border>
+              <TextBlock Classes="ll-muted" FontSize="12" TextWrapping="Wrap"
+                         IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                         Text="{Binding StatusMessage}" />
+              <TextBlock Classes="ll-muted" FontSize="12" TextWrapping="Wrap"
+                         IsVisible="{Binding !HasBackups}"
+                         Text="{loc:Tr saves.empty}" />
+
+              <ItemsControl ItemsSource="{Binding Backups}" IsVisible="{Binding HasBackups}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <StackPanel Spacing="8" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:SaveBackupItem">
+                    <Border Classes="ll-card-soft" Padding="14,10">
+                      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                        <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Classes="ll-tabular" FontWeight="SemiBold" VerticalAlignment="Center" Text="{Binding Title}" />
+                            <Border Classes="ll-origin-badge local" IsVisible="{Binding IsAutomatic}">
+                              <TextBlock Classes="ll-origin-label" Text="{loc:Tr saves.auto_badge}" />
+                            </Border>
+                          </StackPanel>
+                          <TextBlock Classes="ll-muted" FontSize="12" TextTrimming="CharacterEllipsis" Text="{Binding Details}" />
+                        </StackPanel>
+                        <Button Grid.Column="1"
+                                Classes="ll-secondary"
+                                Padding="10,5"
+                                FontSize="12"
+                                IsEnabled="{Binding $parent[ItemsControl].((vm:SaveBackupsViewModel)DataContext).CanModify}"
+                                Command="{Binding $parent[ItemsControl].((vm:SaveBackupsViewModel)DataContext).RequestRestoreCommand}"
+                                CommandParameter="{Binding}"
+                                Content="{loc:Tr saves.restore}" />
+                        <Button Grid.Column="2"
+                                Classes="ll-danger"
+                                Padding="10,5"
+                                FontSize="12"
+                                ToolTip.Tip="{loc:Tr saves.delete}"
+                                Command="{Binding $parent[ItemsControl].((vm:SaveBackupsViewModel)DataContext).RequestDeleteCommand}"
+                                CommandParameter="{Binding}">
+                          <Path Width="12" Height="12" Stretch="Uniform"
+                                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round"
+                                Data="M 4,7 H 20 M 9,7 V 4 H 15 V 7 M 6,7 L 7,20 H 17 L 18,7 M 10,11 V 16 M 14,11 V 16" />
+                        </Button>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
           </StackPanel>
         </Border>
 
@@ -389,9 +671,38 @@
 
         <!-- Live CLI Preview Card -->
         <Border Classes="ll-card-soft">
-          <StackPanel Spacing="6">
-            <TextBlock Classes="ll-subhead" Text="{loc:Tr play.cli_preview_title}" />
-            <TextBlock Classes="ll-mono" Text="{Binding CliPreview}" TextWrapping="Wrap" />
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock Grid.Column="0"
+                         Classes="ll-subhead"
+                         VerticalAlignment="Center"
+                         Text="{loc:Tr play.cli_preview_title}" />
+              <Button Grid.Column="1"
+                      Classes="ll-secondary"
+                      Padding="10,5"
+                      ToolTip.Tip="{loc:Tr play.cli_copy_tooltip}"
+                      Click="OnCopyCliClick">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Path Width="12" Height="12" Stretch="Uniform"
+                        Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                        StrokeThickness="2"
+                        StrokeLineCap="Round"
+                        StrokeJoin="Round"
+                        Data="M 9,9 H 20 V 20 H 9 Z M 5,15 H 4 V 4 H 15 V 5" />
+                  <TextBlock FontSize="12"
+                             VerticalAlignment="Center"
+                             Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                             IsVisible="{Binding !IsCliCopied}"
+                             Text="{loc:Tr play.cli_copy}" />
+                  <TextBlock FontSize="12"
+                             VerticalAlignment="Center"
+                             Foreground="{DynamicResource LlSuccessFgBrush}"
+                             IsVisible="{Binding IsCliCopied}"
+                             Text="{loc:Tr play.cli_copied}" />
+                </StackPanel>
+              </Button>
+            </Grid>
+            <SelectableTextBlock Classes="ll-mono" Text="{Binding CliPreview}" TextWrapping="Wrap" />
           </StackPanel>
         </Border>
       </StackPanel>

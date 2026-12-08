@@ -206,6 +206,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         RefreshHeaderChrome();
 
         await Play.RefreshHomeFeedAsync(cancellationToken).ConfigureAwait(false);
+        await Play.Saves.RefreshAsync(cancellationToken).ConfigureAwait(false);
         RefreshHeaderChrome();
     }
 
