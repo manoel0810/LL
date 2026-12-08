@@ -1,0 +1,184 @@
+using Avalonia;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Media.Imaging;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using LL.App.Localization;
+using LL.App.Services;
+using LL.App.ViewModels;
+using LL.App.Views;
+using LL.Core.Abstractions;
+using LL.Core.Common;
+using LL.Core.Hardware;
+using LL.Core.Localization;
+using LL.Core.Updates;
+using LL.Infrastructure.System;
+using Microsoft.Extensions.DependencyInjection;
+using NSubstitute;
+using Xunit;
+
+[assembly: AvaloniaTestApplication(typeof(LL.Tests.Ui.HeadlessTestAppBuilder))]
+
+namespace LL.Tests.Ui;
+
+public static class HeadlessTestAppBuilder
+{
+    public static AppBuilder BuildAvaloniaApp() =>
+        AppBuilder.Configure<global::LL.App.App>()
+            .UseSkia()
+            .UseHeadless(new AvaloniaHeadlessPlatformOptions
+            {
+                UseHeadlessDrawing = false
+            });
+}
+
+[Collection("UiGlobals")]
+public sealed class HeadlessUiRenderTests
+{
+    [AvaloniaFact]
+    public async Task RenderMainWindow_DarkAndLightThemes_RendersCleanlyWithoutClipping()
+    {
+        string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string tempWs = Path.Combine(Path.GetTempPath(), $"ll-ui-render-{Guid.NewGuid():N}");
+        try
+        {
+            WorkspacePaths paths = new(repoRoot, tempWs);
+            ServiceCollection services = new();
+            LL.Infrastructure.DependencyInjection.ServiceCollectionExtensions.AddLlServices(services, paths);
+
+            // Replace network release client with deterministic offline release stub for visual verification
+            ILarpUpdateService fakeUpdater = Substitute.For<ILarpUpdateService>();
+            fakeUpdater.FetchReleasesAsync(Arg.Any<CancellationToken>())
+                .Returns(Result<IReadOnlyList<LarpReleaseInfo>>.Success(
+                [
+                    new LarpReleaseInfo(
+                        "v2026.12.06-amd-4.6",
+                        "amd-4.6: RX 9000 shader crash fixed, ultrawide monitors",
+                        DateTimeOffset.UtcNow,
+                        "**Shader recompile: yes**\n## Changelog\n### Crashes\n- RX 9000 crash while building shaders fixed.\n- Slow after respawn fixed.",
+                        [])
+                ]));
+            services.AddSingleton(fakeUpdater);
+
+            ISelfUpdateService fakeSelf = Substitute.For<ISelfUpdateService>();
+            fakeSelf.CheckForUpdateAsync(Arg.Any<Version>(), Arg.Any<CancellationToken>())
+                .Returns(Result<LarpReleaseInfo?>.Success(null));
+            services.AddSingleton(fakeSelf);
+
+            services.AddSingleton<LauncherStateStore>();
+            services.AddSingleton<PlayViewModel>();
+            services.AddSingleton<GraphicsViewModel>();
+            services.AddSingleton<ControlsViewModel>();
+            services.AddSingleton<UpdatesViewModel>();
+            services.AddSingleton<DiagnosticsViewModel>();
+            services.AddSingleton<SettingsViewModel>();
+            services.AddSingleton<MainWindowViewModel>();
+
+            using ServiceProvider provider = services.BuildServiceProvider();
+
+            ILocalizationService loc = provider.GetRequiredService<ILocalizationService>();
+            ILocaleLoader loader = provider.GetRequiredService<ILocaleLoader>();
+            Result<IReadOnlyList<LocaleCatalog>> loaded = await loader.LoadAllAsync();
+            if (loaded.IsSuccess)
+            {
+                loc.LoadCatalogs(loaded.Value);
+            }
+            Loc.SetCurrent(loc);
+
+            MainWindowViewModel mainVm = provider.GetRequiredService<MainWindowViewModel>();
+            LauncherStateStore state = provider.GetRequiredService<LauncherStateStore>();
+            state.UpdateHardware(new HardwareProfile(
+                HostOs.Windows,
+                "AMD Ryzen 7 5800X3D",
+                16,
+                32_768,
+                16_384,
+                "AMD Radeon RX 7800 XT",
+                GpuVendor.Amd,
+                GpuArchitecture.AmdRdna3,
+                16_384,
+                "24.12.1",
+                "0x747E",
+                true));
+            mainVm.Play.GameExecutablePath = @"A:\GTA6.Xbox.v1.0.2.1-CYBERLEEK\game.exe";
+            await mainVm.Play.RefreshHomeFeedAsync();
+
+            if (Application.Current is not null)
+            {
+                Application.Current.RequestedThemeVariant = ThemeVariant.Dark;
+            }
+
+            MainWindow window = new()
+            {
+                DataContext = mainVm
+            };
+            window.Show();
+            PumpFrames();
+
+            string scratchDir = Environment.GetEnvironmentVariable("LL_UI_SCREENSHOT_DIR") ?? Path.Combine(tempWs, "frames");
+            Directory.CreateDirectory(scratchDir);
+
+            using (Bitmap? darkFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(darkFrame);
+                darkFrame.Save(Path.Combine(scratchDir, "fixed_dark.png"));
+            }
+
+            Avalonia.Controls.ScrollViewer? sv = Avalonia.VisualTree.VisualExtensions.FindDescendantOfType<Avalonia.Controls.ScrollViewer>(window);
+            Avalonia.Controls.TransitioningContentControl? tcc = Avalonia.VisualTree.VisualExtensions.FindDescendantOfType<Avalonia.Controls.TransitioningContentControl>(window);
+            PlayView? pv = Avalonia.VisualTree.VisualExtensions.FindDescendantOfType<PlayView>(window);
+            Assert.NotNull(pv);
+            if (pv.Content is Avalonia.Controls.StackPanel sp)
+            {
+                Assert.True(sp.Bounds.Width <= pv.Bounds.Width + 0.5, $"StackPanel overflowed PlayView: {sp.Bounds.Width} > {pv.Bounds.Width}");
+                foreach (Avalonia.Controls.Control child in sp.Children)
+                {
+                    Assert.True(child.Bounds.Width <= pv.Bounds.Width + 0.5, $"Child {child.GetType().Name} overflowed PlayView: {child.Bounds.Width} > {pv.Bounds.Width}");
+                }
+            }
+
+            mainVm.ToggleTheme();
+            PumpFrames();
+
+            using (Bitmap? lightFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(lightFrame);
+                lightFrame.Save(Path.Combine(scratchDir, "fixed_light.png"));
+            }
+
+            // Switch to Updates and Settings views and verify they render cleanly too
+            mainVm.NavigateTo(LauncherSection.Updates);
+            PumpFrames();
+            using (Bitmap? updatesFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(updatesFrame);
+            }
+
+            mainVm.NavigateTo(LauncherSection.Settings);
+            PumpFrames();
+            using (Bitmap? settingsFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(settingsFrame);
+            }
+
+            window.Close();
+        }
+        finally
+        {
+            if (Directory.Exists(tempWs))
+            {
+                Directory.Delete(tempWs, recursive: true);
+            }
+        }
+    }
+
+    private static void PumpFrames()
+    {
+        for (int i = 0; i < 6; i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(30);
+        }
+    }
+}

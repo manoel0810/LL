@@ -11,28 +11,29 @@ using LL.Infrastructure.System;
 
 namespace LL.App.Services;
 
-public enum AppThemePreference
-{
-    System = 0,
-    Dark = 1,
-    Light = 2
-}
-
 /// <summary>
-/// Central reactive state store shared across ViewModels during the desktop session.
+/// Central reactive state store shared across ViewModels during the desktop session,
+/// persisting user preferences across restarts via <see cref="IUserSettingsStore"/>.
 /// </summary>
 public sealed partial class LauncherStateStore : ObservableObject
 {
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
     private readonly IConfigSerializer _configSerializer;
+    private readonly IUserSettingsStore _userSettingsStore;
     private readonly WorkspacePaths _paths;
+    private bool _suppressAutoSave;
 
-    public LauncherStateStore(IConfigSerializer configSerializer, WorkspacePaths paths)
+    public LauncherStateStore(
+        IConfigSerializer configSerializer,
+        IUserSettingsStore userSettingsStore,
+        WorkspacePaths paths)
     {
         ArgumentNullException.ThrowIfNull(configSerializer);
+        ArgumentNullException.ThrowIfNull(userSettingsStore);
         ArgumentNullException.ThrowIfNull(paths);
 
         _configSerializer = configSerializer;
+        _userSettingsStore = userSettingsStore;
         _paths = paths;
     }
 
@@ -52,7 +53,10 @@ public sealed partial class LauncherStateStore : ObservableObject
     private LocalLarpInstallation? _activeInstallation;
 
     [ObservableProperty]
-    private AppThemePreference _themePreference = AppThemePreference.Dark;
+    private ThemeModePreference _themePreference = ThemeModePreference.Dark;
+
+    [ObservableProperty]
+    private string _localeCode = "pt-BR";
 
     [ObservableProperty]
     private string _compatibilityWrapperPath = string.Empty;
@@ -64,11 +68,50 @@ public sealed partial class LauncherStateStore : ObservableObject
 
     public event EventHandler? StateChanged;
 
+    public async Task LoadUserSettingsAsync(CancellationToken cancellationToken = default)
+    {
+        _suppressAutoSave = true;
+        try
+        {
+            Result<UserSettings> result = await _userSettingsStore.LoadAsync(cancellationToken).ConfigureAwait(false);
+            if (result.IsSuccess)
+            {
+                UserSettings s = result.Value;
+                ThemePreference = s.Theme;
+                LocaleCode = string.IsNullOrWhiteSpace(s.LocaleCode) ? "pt-BR" : s.LocaleCode;
+                GameExecutablePath = s.GameExecutablePath ?? string.Empty;
+                CompatibilityWrapperPath = s.CompatibilityWrapperPath ?? string.Empty;
+                Profile = s.Profile ?? LaunchProfile.Default;
+            }
+        }
+        finally
+        {
+            _suppressAutoSave = false;
+        }
+
+        StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public async Task<Result> SaveUserSettingsAsync(CancellationToken cancellationToken = default)
+    {
+        UserSettings snapshot = new()
+        {
+            Theme = ThemePreference,
+            LocaleCode = LocaleCode,
+            GameExecutablePath = GameExecutablePath,
+            CompatibilityWrapperPath = CompatibilityWrapperPath,
+            Profile = Profile
+        };
+
+        return await _userSettingsStore.SaveAsync(snapshot, cancellationToken).ConfigureAwait(false);
+    }
+
     public void UpdateProfile(LaunchProfile updated)
     {
         ArgumentNullException.ThrowIfNull(updated);
         Profile = updated;
         StateChanged?.Invoke(this, EventArgs.Empty);
+        TriggerAutoSave();
     }
 
     public void UpdateHardware(HardwareProfile hardware)
@@ -82,6 +125,37 @@ public sealed partial class LauncherStateStore : ObservableObject
     {
         GameExecutablePath = path ?? string.Empty;
         StateChanged?.Invoke(this, EventArgs.Empty);
+        TriggerAutoSave();
+    }
+
+    public void UpdateThemePreference(ThemeModePreference theme, bool persist = true)
+    {
+        ThemePreference = theme;
+        StateChanged?.Invoke(this, EventArgs.Empty);
+        if (persist)
+        {
+            TriggerAutoSave();
+        }
+    }
+
+    public void UpdateLocalePreference(string localeCode, bool persist = true)
+    {
+        if (!string.IsNullOrWhiteSpace(localeCode))
+        {
+            LocaleCode = localeCode.Trim();
+            StateChanged?.Invoke(this, EventArgs.Empty);
+            if (persist)
+            {
+                TriggerAutoSave();
+            }
+        }
+    }
+
+    public void UpdateCompatibilityWrapperPath(string path)
+    {
+        CompatibilityWrapperPath = path ?? string.Empty;
+        StateChanged?.Invoke(this, EventArgs.Empty);
+        TriggerAutoSave();
     }
 
     public void UpdateActiveRuntimeTag(string? tag)
@@ -105,30 +179,38 @@ public sealed partial class LauncherStateStore : ObservableObject
 
         if (installation is not null)
         {
-            if (string.IsNullOrWhiteSpace(GameExecutablePath) &&
-                !string.IsNullOrWhiteSpace(installation.DetectedGameDirectory))
+            _suppressAutoSave = true;
+            try
             {
-                GameExecutablePath = installation.DetectedGameDirectory;
-            }
-
-            LaunchProfile hydrated = Profile;
-            if (installation.DetectedConsoleProfile is { } detectedConsole)
-            {
-                hydrated = hydrated with { Console = detectedConsole };
-            }
-
-            if (File.Exists(installation.OptionsIniPath))
-            {
-                Result<IniDocument> iniRes = await _configSerializer
-                    .LoadAsync(installation.OptionsIniPath, cancellationToken)
-                    .ConfigureAwait(false);
-                if (iniRes.IsSuccess)
+                if (string.IsNullOrWhiteSpace(GameExecutablePath) &&
+                    !string.IsNullOrWhiteSpace(installation.DetectedGameDirectory))
                 {
-                    hydrated = LarpConfigMapper.ApplyIniOverrides(hydrated, iniRes.Value);
+                    GameExecutablePath = installation.DetectedGameDirectory;
                 }
-            }
 
-            Profile = hydrated;
+                LaunchProfile hydrated = Profile;
+                if (installation.DetectedConsoleProfile is { } detectedConsole)
+                {
+                    hydrated = hydrated with { Console = detectedConsole };
+                }
+
+                if (File.Exists(installation.OptionsIniPath))
+                {
+                    Result<IniDocument> iniRes = await _configSerializer
+                        .LoadAsync(installation.OptionsIniPath, cancellationToken)
+                        .ConfigureAwait(false);
+                    if (iniRes.IsSuccess)
+                    {
+                        hydrated = LarpConfigMapper.ApplyIniOverrides(hydrated, iniRes.Value);
+                    }
+                }
+
+                Profile = hydrated;
+            }
+            finally
+            {
+                _suppressAutoSave = false;
+            }
         }
 
         StateChanged?.Invoke(this, EventArgs.Empty);
@@ -200,5 +282,27 @@ public sealed partial class LauncherStateStore : ObservableObject
         }
 
         return await _configSerializer.SaveAsync(optionsPath, doc, cancellationToken).ConfigureAwait(false);
+    }
+
+    private void TriggerAutoSave()
+    {
+        if (_suppressAutoSave)
+        {
+            return;
+        }
+
+        _ = SaveUserSettingsSafeAsync();
+    }
+
+    private async Task SaveUserSettingsSafeAsync()
+    {
+        try
+        {
+            await SaveUserSettingsAsync().ConfigureAwait(false);
+        }
+        catch
+        {
+            // Persistence failures must not crash the UI loop.
+        }
     }
 }

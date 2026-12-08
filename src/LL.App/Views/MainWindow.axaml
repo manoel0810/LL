@@ -6,23 +6,24 @@
         x:DataType="vm:MainWindowViewModel"
         Title="{loc:Tr app.title}"
         Icon="avares://LL.App/Assets/ll-icon.png"
-        Width="1240"
-        Height="800"
+        Width="1280"
+        Height="840"
         MinWidth="1040"
         MinHeight="680"
         Background="{DynamicResource LlBgBrush}"
         WindowStartupLocation="CenterScreen">
 
-  <Grid ColumnDefinitions="244,*">
+  <Grid ColumnDefinitions="236,*">
     <!-- Left SPA Navigation Rail -->
     <Border Grid.Column="0"
+            ClipToBounds="True"
             Background="{DynamicResource LlSurfaceBrush}"
             BorderBrush="{DynamicResource LlBorderBrush}"
             BorderThickness="0,0,1,0"
-            Padding="18,22">
+            Padding="16,20">
       <DockPanel>
         <!-- Original LL Brand Emblem -->
-        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="12" Margin="4,0,0,26">
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="12" Margin="4,0,0,24">
           <Border Width="38"
                   Height="38"
                   CornerRadius="10"
@@ -52,18 +53,12 @@
           </StackPanel>
         </StackPanel>
 
-        <!-- Bottom Runtime Status & Quick Theme Toggle -->
-        <StackPanel DockPanel.Dock="Bottom" Spacing="10" Margin="0,16,0,0">
-          <Border Classes="ll-card-soft" Padding="12,10">
-            <TextBlock Classes="ll-mono"
-                       Text="{Binding ActiveRuntimeSummary}"
-                       TextWrapping="Wrap" />
-          </Border>
-          <Button Classes="ll-secondary"
-                  HorizontalAlignment="Stretch"
-                  Command="{Binding ToggleThemeCommand}"
-                  Content="{loc:Tr header.theme_toggle}" />
-        </StackPanel>
+        <!-- Bottom Runtime Status Card -->
+        <Border DockPanel.Dock="Bottom" Classes="ll-card-soft" Padding="12,10" Margin="0,16,0,0">
+          <TextBlock Classes="ll-mono"
+                     Text="{Binding ActiveRuntimeSummary}"
+                     TextWrapping="Wrap" />
+        </Border>
 
         <!-- SPA Navigation Pills -->
         <StackPanel Spacing="6" VerticalAlignment="Top">
@@ -101,8 +96,36 @@
       </DockPanel>
     </Border>
 
-    <!-- SPA Content Viewport + Footer -->
+    <!-- Right SPA Workspace -->
     <DockPanel Grid.Column="1">
+      <!-- Prominent Top SPA Bar (Section Title + Notifications Pill + Quick Theme Toggle) -->
+      <Border DockPanel.Dock="Top"
+              Height="58"
+              Background="{DynamicResource LlNavBgBrush}"
+              BorderBrush="{DynamicResource LlBorderBrush}"
+              BorderThickness="0,0,0,1"
+              Padding="24,0">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Grid.Column="0"
+                     Classes="ll-section-title"
+                     VerticalAlignment="Center"
+                     Text="{Binding ActiveSectionTitle}" />
+
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <Button Classes="ll-secondary"
+                    Padding="12,7"
+                    Command="{Binding NavigateToCommand}"
+                    CommandParameter="{x:Static vm:LauncherSection.Updates}"
+                    Content="{Binding NotificationsBadgeText}" />
+            <Button Classes="ll-secondary"
+                    Padding="14,7"
+                    Command="{Binding ToggleThemeCommand}"
+                    Content="{Binding ThemeToggleLabel}" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- Bottom BYOF Legal Notice Strip -->
       <Border DockPanel.Dock="Bottom"
               Background="{DynamicResource LlSurfaceSoftBrush}"
               BorderBrush="{DynamicResource LlBorderBrush}"
@@ -114,14 +137,18 @@
                    Text="{loc:Tr app.byof_notice}" />
       </Border>
 
-      <ScrollViewer Padding="28,24">
-        <TransitioningContentControl MaxWidth="1120"
-                                     HorizontalAlignment="Stretch"
-                                     Content="{Binding CurrentContent}">
-          <TransitioningContentControl.PageTransition>
-            <CrossFade Duration="0:0:0.22" />
-          </TransitioningContentControl.PageTransition>
-        </TransitioningContentControl>
+      <!-- Main Scrollable Viewport (padding placed on inner Border so ScrollViewer measures exact viewport width) -->
+      <ScrollViewer HorizontalScrollBarVisibility="Disabled"
+                    VerticalScrollBarVisibility="Auto"
+                    Padding="0">
+        <Border Padding="24,20">
+          <TransitioningContentControl HorizontalAlignment="Stretch"
+                                       Content="{Binding CurrentContent}">
+            <TransitioningContentControl.PageTransition>
+              <CrossFade Duration="0:0:0.20" />
+            </TransitioningContentControl.PageTransition>
+          </TransitioningContentControl>
+        </Border>
       </ScrollViewer>
     </DockPanel>
   </Grid>

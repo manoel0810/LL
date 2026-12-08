@@ -18,6 +18,8 @@ namespace LL.App.ViewModels;
 
 public sealed record PreflightIssueDisplay(string Message, PreflightSeverity Severity);
 
+public sealed record HomeNotificationItem(string Message, PreflightSeverity Severity);
+
 public sealed partial class CarouselSlideItem : ObservableObject
 {
     public CarouselSlideItem(
@@ -49,7 +51,7 @@ public sealed partial class CarouselSlideItem : ObservableObject
 
 /// <summary>
 /// ViewModel for the Home SPA screen: Minecraft-Launcher-style game carousel,
-/// local <c>larp</c> installation importer, smart hardware preset, preflight checks, and game launch.
+/// local <c>larp</c> installation importer, smart preset, notifications, and latest releases feed.
 /// </summary>
 public sealed partial class PlayViewModel : ViewModelBase
 {
@@ -57,16 +59,22 @@ public sealed partial class PlayViewModel : ViewModelBase
     private readonly ISmartPresetEngine _smartPresetEngine;
     private readonly ILarpProcessRunner _processRunner;
     private readonly ILarpRuntimeManager _runtimeManager;
+    private readonly ILarpUpdateService _larpUpdater;
+    private readonly ISelfUpdateService _selfUpdater;
     private readonly ICrashAdvisor _crashAdvisor;
     private readonly ILocalizationService _localization;
     private readonly LauncherStateStore _state;
     private bool _isSyncingInstallation;
+    private LarpReleaseInfo? _latestLarpRelease;
+    private LarpReleaseInfo? _latestSelfRelease;
 
     public PlayViewModel(
         IHardwareDetector hardwareDetector,
         ISmartPresetEngine smartPresetEngine,
         ILarpProcessRunner processRunner,
         ILarpRuntimeManager runtimeManager,
+        ILarpUpdateService larpUpdater,
+        ISelfUpdateService selfUpdater,
         ICrashAdvisor crashAdvisor,
         ILocalizationService localization,
         LauncherStateStore state)
@@ -75,6 +83,8 @@ public sealed partial class PlayViewModel : ViewModelBase
         ArgumentNullException.ThrowIfNull(smartPresetEngine);
         ArgumentNullException.ThrowIfNull(processRunner);
         ArgumentNullException.ThrowIfNull(runtimeManager);
+        ArgumentNullException.ThrowIfNull(larpUpdater);
+        ArgumentNullException.ThrowIfNull(selfUpdater);
         ArgumentNullException.ThrowIfNull(crashAdvisor);
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(state);
@@ -83,11 +93,14 @@ public sealed partial class PlayViewModel : ViewModelBase
         _smartPresetEngine = smartPresetEngine;
         _processRunner = processRunner;
         _runtimeManager = runtimeManager;
+        _larpUpdater = larpUpdater;
+        _selfUpdater = selfUpdater;
         _crashAdvisor = crashAdvisor;
         _localization = localization;
         _state = state;
 
         _statusMessage = _localization.Translate("play.status_idle");
+        _latestReleaseSummary = _localization.Translate("home.releases_loading");
 
         _state.StateChanged += (_, _) => RefreshDerivedState();
         _localization.CurrentLocaleChanged += (_, _) =>
@@ -101,9 +114,15 @@ public sealed partial class PlayViewModel : ViewModelBase
 
     public ObservableCollection<PreflightIssueDisplay> PreflightIssues { get; } = [];
 
+    public ObservableCollection<HomeNotificationItem> Notifications { get; } = [];
+
+    public ObservableCollection<string> LatestReleaseHighlights { get; } = [];
+
     public ObservableCollection<CarouselSlideItem> CarouselSlides { get; } = [];
 
     public ObservableCollection<LocalLarpInstallation> Installations { get; } = [];
+
+    public event EventHandler? OpenUpdatesRequested;
 
     [ObservableProperty]
     private CarouselSlideItem? _activeSlide;
@@ -152,6 +171,24 @@ public sealed partial class PlayViewModel : ViewModelBase
 
     [ObservableProperty]
     private bool _isPreflightClean;
+
+    [ObservableProperty]
+    private string _latestReleaseTag = string.Empty;
+
+    [ObservableProperty]
+    private string _latestReleaseSummary;
+
+    [ObservableProperty]
+    private bool _hasLatestRelease;
+
+    [ObservableProperty]
+    private bool _latestReleaseRequiresShaders;
+
+    [ObservableProperty]
+    private bool _hasNotifications;
+
+    [ObservableProperty]
+    private int _notificationCount;
 
     partial void OnGameExecutablePathChanged(string value)
     {
@@ -213,6 +250,9 @@ public sealed partial class PlayViewModel : ViewModelBase
             SelectSlideIndex(idx);
         }
     }
+
+    [RelayCommand]
+    public void OpenUpdates() => OpenUpdatesRequested?.Invoke(this, EventArgs.Empty);
 
     public async Task AddCustomTitleSlideAsync(
         string title,
@@ -317,6 +357,30 @@ public sealed partial class PlayViewModel : ViewModelBase
         {
             _state.UpdateHardware(result.Value);
         }
+    }
+
+    [RelayCommand]
+    public async Task RefreshHomeFeedAsync(CancellationToken cancellationToken = default)
+    {
+        Result<IReadOnlyList<LarpReleaseInfo>>? larpRes = await _larpUpdater
+            .FetchReleasesAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        if (larpRes is { IsSuccess: true } && larpRes.Value.Count > 0)
+        {
+            _latestLarpRelease = larpRes.Value[0];
+        }
+
+        Result<LarpReleaseInfo?>? selfRes = await _selfUpdater
+            .CheckForUpdateAsync(UpdatesViewModel.CurrentAppVersion, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (selfRes is { IsSuccess: true })
+        {
+            _latestSelfRelease = selfRes.Value;
+        }
+
+        RefreshDerivedState();
     }
 
     [RelayCommand]
@@ -449,12 +513,97 @@ public sealed partial class PlayViewModel : ViewModelBase
             IsPreflightClean = false;
         }
 
+        RefreshReleaseAndNotificationsFeed();
+
         string exeForPreview = string.IsNullOrWhiteSpace(_state.GameExecutablePath) ? "<game.exe>" : _state.GameExecutablePath;
         Result<LarpInvocationPlan> previewPlan = LarpConfigMapper.BuildInvocationPlan(_state.Profile, exeForPreview);
         if (previewPlan.IsSuccess)
         {
             CliPreview = $"larp.exe {string.Join(' ', previewPlan.Value.Arguments)}";
         }
+    }
+
+    private void RefreshReleaseAndNotificationsFeed()
+    {
+        Notifications.Clear();
+        LatestReleaseHighlights.Clear();
+
+        if (_latestLarpRelease is not null)
+        {
+            HasLatestRelease = true;
+            LatestReleaseTag = _latestLarpRelease.TagName;
+            LatestReleaseSummary = _latestLarpRelease.Title;
+
+            ChangelogAnalysis analysis = ChangelogParser.Analyze(_latestLarpRelease.BodyMarkdown);
+            LatestReleaseRequiresShaders = analysis.RequiresShaderRecompile;
+
+            foreach (ChangelogSection section in analysis.Sections)
+            {
+                foreach (string item in section.Items.Take(2))
+                {
+                    if (LatestReleaseHighlights.Count >= 4)
+                    {
+                        break;
+                    }
+
+                    LatestReleaseHighlights.Add($"• {item}");
+                }
+            }
+
+            string? activeBuild = _state.ActiveInstallation?.DetectedBuildInfo ?? _state.ActiveRuntimeTag;
+            if (string.IsNullOrWhiteSpace(activeBuild) ||
+                !activeBuild.Contains(_latestLarpRelease.TagName.Replace("v2026.12.06-", "", StringComparison.OrdinalIgnoreCase), StringComparison.OrdinalIgnoreCase))
+            {
+                Notifications.Add(new HomeNotificationItem(
+                    _localization.Translate(
+                        "home.notif_update_available",
+                        new Dictionary<string, string> { ["tag"] = _latestLarpRelease.TagName }),
+                    PreflightSeverity.Info));
+            }
+
+            if (analysis.RequiresShaderRecompile)
+            {
+                Notifications.Add(new HomeNotificationItem(
+                    _localization.Translate(
+                        "updates.shader_recompile_warning",
+                        new Dictionary<string, string> { ["version"] = _latestLarpRelease.TagName }),
+                    PreflightSeverity.Warning));
+            }
+        }
+        else
+        {
+            HasLatestRelease = false;
+            LatestReleaseTag = string.Empty;
+            LatestReleaseSummary = _localization.Translate("home.releases_none");
+            LatestReleaseRequiresShaders = false;
+        }
+
+        if (_latestSelfRelease is not null)
+        {
+            Notifications.Add(new HomeNotificationItem(
+                _localization.Translate(
+                    "home.notif_self_update",
+                    new Dictionary<string, string> { ["tag"] = _latestSelfRelease.TagName }),
+                PreflightSeverity.Info));
+        }
+
+        if (_state.ActiveInstallation is null)
+        {
+            Notifications.Add(new HomeNotificationItem(
+                _localization.Translate("home.notif_no_runtime"),
+                PreflightSeverity.Warning));
+        }
+
+        foreach (PreflightIssueDisplay issue in PreflightIssues.Where(static i => i.Severity != PreflightSeverity.Info))
+        {
+            if (issue.Message != _localization.Translate("preflight.runtime_missing"))
+            {
+                Notifications.Add(new HomeNotificationItem(issue.Message, issue.Severity));
+            }
+        }
+
+        NotificationCount = Notifications.Count;
+        HasNotifications = NotificationCount > 0;
     }
 
     private async Task ActivateInstallationAsync(LocalLarpInstallation installation)
@@ -548,7 +697,6 @@ public sealed partial class PlayViewModel : ViewModelBase
         }
         catch
         {
-            // Headless unit tests without Avalonia app assets initialized safely render without bitmap.
             return null;
         }
     }

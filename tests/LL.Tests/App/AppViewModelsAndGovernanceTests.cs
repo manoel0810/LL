@@ -19,6 +19,7 @@ using Xunit;
 
 namespace LL.Tests.Ui;
 
+[Collection("UiGlobals")]
 public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
 {
     private readonly string _tempDir = Path.Combine(Path.GetTempPath(), $"ll-app-test-{Guid.NewGuid():N}");
@@ -108,7 +109,7 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
             .Returns(Result.Success());
 
         WorkspacePaths paths = new(_tempDir, _tempDir);
-        LauncherStateStore state = new(configSerializer, paths);
+        LauncherStateStore state = new(configSerializer, Substitute.For<IUserSettingsStore>(), paths);
         state.UpdateActiveRuntimeTag("amd-4.6");
 
         LocalizationResolver localization = new();
@@ -130,6 +131,8 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
             new SmartPresetEngine(),
             runner,
             Substitute.For<ILarpRuntimeManager>(),
+            Substitute.For<ILarpUpdateService>(),
+            Substitute.For<ISelfUpdateService>(),
             new CrashAdvisor(),
             localization,
             state);
@@ -179,7 +182,7 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
 
         LocalizationResolver localization = new();
         WorkspacePaths paths = new(_tempDir, _tempDir);
-        LauncherStateStore state = new(Substitute.For<IConfigSerializer>(), paths);
+        LauncherStateStore state = new(Substitute.For<IConfigSerializer>(), Substitute.For<IUserSettingsStore>(), paths);
 
         UpdatesViewModel vm = new(larpUpdater, runtimeManager, selfUpdater, localization, state);
         await vm.RefreshLocalStateAsync();
@@ -226,6 +229,35 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         Assert.Equal("larp-amd-fix-4.2", state.ActiveInstallation.DisplayName);
         Assert.Equal(ConsoleProfile.SeriesS, state.Profile.Console);
         Assert.Equal(3072, state.Profile.StreamBudgetMb);
+    }
+
+    [Fact]
+    public async Task UserSettingsStore_SaveAndRestore_PersistsThemeLocaleAndProfileAcrossSessions()
+    {
+        string appDir = Path.Combine(_tempDir, "app");
+        string wsDir = Path.Combine(_tempDir, "ws");
+        WorkspacePaths paths = new(appDir, wsDir);
+
+        using (ServiceProvider sp1 = global::LL.App.App.BuildServiceProvider(paths))
+        {
+            MainWindowViewModel main1 = sp1.GetRequiredService<MainWindowViewModel>();
+            main1.ToggleTheme(); // Dark -> Light
+            main1.Play.GameExecutablePath = @"D:\MyGame\title.exe";
+            LauncherStateStore store1 = sp1.GetRequiredService<LauncherStateStore>();
+            store1.UpdateProfile(store1.Profile with { Console = ConsoleProfile.SeriesS });
+            Result saved = await store1.SaveUserSettingsAsync();
+            Assert.True(saved.IsSuccess);
+        }
+
+        using (ServiceProvider sp2 = global::LL.App.App.BuildServiceProvider(paths))
+        {
+            LauncherStateStore store2 = sp2.GetRequiredService<LauncherStateStore>();
+            await store2.LoadUserSettingsAsync();
+
+            Assert.Equal(ThemeModePreference.Light, store2.ThemePreference);
+            Assert.Equal(@"D:\MyGame\title.exe", store2.GameExecutablePath);
+            Assert.Equal(ConsoleProfile.SeriesS, store2.Profile.Console);
+        }
     }
 
     [Fact]

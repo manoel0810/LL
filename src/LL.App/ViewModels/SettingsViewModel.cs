@@ -2,11 +2,13 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LL.App.Services;
 using LL.Core.Abstractions;
 using LL.Core.Common;
+using LL.Core.Configuration;
 using LL.Core.Localization;
 using LL.Infrastructure.System;
 
@@ -14,10 +16,10 @@ namespace LL.App.ViewModels;
 
 public sealed record LocaleOption(string Code, string DisplayLabel);
 
-public sealed record ThemeOption(AppThemePreference Preference, string LocalizationKey, string DisplayName);
+public sealed record ThemeOption(ThemeModePreference Preference, string LocalizationKey, string DisplayName);
 
 /// <summary>
-/// ViewModel for launcher language selection (external <c>locales/*.json</c>), theme switching, and workspace paths.
+/// ViewModel for launcher language selection (external <c>locales/*.json</c>), persistent theme switching, and workspace paths.
 /// </summary>
 public sealed partial class SettingsViewModel : ViewModelBase
 {
@@ -53,6 +55,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         ThemeOptions = [];
         RefreshThemeOptions();
 
+        _state.StateChanged += (_, _) => SyncFromState();
         _localization.CurrentLocaleChanged += (_, _) =>
         {
             RefreshLocaleOptions();
@@ -84,7 +87,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
             return;
         }
 
-        _localization.SetLocale(value.Code);
+        if (_localization.SetLocale(value.Code))
+        {
+            _state.UpdateLocalePreference(value.Code);
+        }
     }
 
     partial void OnSelectedThemeChanged(ThemeOption? value)
@@ -99,20 +105,34 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     partial void OnCompatibilityWrapperPathChanged(string value)
     {
-        _state.CompatibilityWrapperPath = value ?? string.Empty;
+        if (_isSyncing)
+        {
+            return;
+        }
+
+        _state.UpdateCompatibilityWrapperPath(value);
     }
 
-    public void ApplyTheme(AppThemePreference preference)
+    public void ApplyTheme(ThemeModePreference preference, bool persist = true)
     {
-        _state.ThemePreference = preference;
-        if (Application.Current is not null)
+        _state.UpdateThemePreference(preference, persist);
+        if (Application.Current is { } app)
         {
-            Application.Current.RequestedThemeVariant = preference switch
+            ThemeVariant variant = preference switch
             {
-                AppThemePreference.Dark => ThemeVariant.Dark,
-                AppThemePreference.Light => ThemeVariant.Light,
+                ThemeModePreference.Dark => ThemeVariant.Dark,
+                ThemeModePreference.Light => ThemeVariant.Light,
                 _ => ThemeVariant.Default
             };
+
+            if (Dispatcher.UIThread.CheckAccess())
+            {
+                app.RequestedThemeVariant = variant;
+            }
+            else
+            {
+                Dispatcher.UIThread.Post(() => app.RequestedThemeVariant = variant);
+            }
         }
     }
 
@@ -136,6 +156,25 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [RelayCommand]
     public Task OpenLarpRepoAsync(CancellationToken cancellationToken = default) =>
         _platformShell.OpenUrlAsync("https://github.com/iceboerg00/larp-amd", cancellationToken);
+
+    private void SyncFromState()
+    {
+        _isSyncing = true;
+        try
+        {
+            if (!string.Equals(CompatibilityWrapperPath, _state.CompatibilityWrapperPath, StringComparison.Ordinal))
+            {
+                CompatibilityWrapperPath = _state.CompatibilityWrapperPath;
+            }
+
+            SelectedTheme = ThemeOptions.FirstOrDefault(t => t.Preference == _state.ThemePreference)
+                ?? ThemeOptions.FirstOrDefault();
+        }
+        finally
+        {
+            _isSyncing = false;
+        }
+    }
 
     private void RefreshLocaleOptions()
     {
@@ -175,9 +214,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
         try
         {
             ThemeOptions.Clear();
-            ThemeOptions.Add(new ThemeOption(AppThemePreference.System, "settings.theme_system", _localization.Translate("settings.theme_system")));
-            ThemeOptions.Add(new ThemeOption(AppThemePreference.Dark, "settings.theme_dark", _localization.Translate("settings.theme_dark")));
-            ThemeOptions.Add(new ThemeOption(AppThemePreference.Light, "settings.theme_light", _localization.Translate("settings.theme_light")));
+            ThemeOptions.Add(new ThemeOption(ThemeModePreference.System, "settings.theme_system", _localization.Translate("settings.theme_system")));
+            ThemeOptions.Add(new ThemeOption(ThemeModePreference.Dark, "settings.theme_dark", _localization.Translate("settings.theme_dark")));
+            ThemeOptions.Add(new ThemeOption(ThemeModePreference.Light, "settings.theme_light", _localization.Translate("settings.theme_light")));
 
             SelectedTheme = ThemeOptions.FirstOrDefault(t => t.Preference == _state.ThemePreference)
                 ?? ThemeOptions.FirstOrDefault();

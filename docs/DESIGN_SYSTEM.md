@@ -90,8 +90,8 @@ Bundled font assets in `LL.App/Assets/Fonts/` ensure identical rendering across 
   - Status Badges & Chips: `999px` (pill) or `8px` (`LlRadiusChip`)
 - **Card Framing**: `1px` solid `LlBorderBrush`, `20px–24px` inner padding, `16px` gap between sibling cards.
 - **SPA Navigation Shell**:
-  - Left vertical SPA rail (`244px` width) featuring the **original interlocking geometric `LL` prism emblem** (`Assets/ll-icon.png`), animated navigation pills (`translateX` + border highlight), active `larp` installation status card, and quick theme toggle.
-  - Content stage uses `TransitioningContentControl` (`CrossFade` `220ms`) for smooth SPA view switching, plus `CubicEaseOut` hover/focus/press transitions on cards, buttons, and inputs.
+  - Left vertical SPA rail (`236px` width) featuring the **original interlocking geometric `LL` monogram** (`Assets/ll-icon.png`), animated navigation pills (`translateX` + border highlight), and active `larp` installation status card.
+  - Top SPA header bar (`58px` height) displaying the active section title, **Notifications pill**, prominent **Quick Theme Toggle button** (`Tema: Escuro` / `Tema: Claro`), and zero-clipping inner-bordered `ScrollViewer` (`CrossFade` `200ms`).
   - Responsive layout supporting minimum `1040×680` desktop windows cleanly with fluid grid wrapping.
 
 ---

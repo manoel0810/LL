@@ -99,6 +99,16 @@ public interface ILogBundler
 }
 
 /// <summary>
+/// Persists user preferences (theme, language, paths, and <see cref="LaunchProfile"/>) across sessions.
+/// </summary>
+public interface IUserSettingsStore
+{
+    public Task<Result<UserSettings>> LoadAsync(CancellationToken cancellationToken = default);
+
+    public Task<Result> SaveAsync(UserSettings settings, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
 /// Abstracts OS-specific shell interactions (pickers, URLs, revealing folders, OS theme preference).
 /// </summary>
 public interface IPlatformShell

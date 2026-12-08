@@ -1,6 +1,8 @@
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LL.App.Services;
+using LL.Core.Configuration;
 using LL.Core.Localization;
 
 namespace LL.App.ViewModels;
@@ -16,7 +18,8 @@ public enum LauncherSection
 }
 
 /// <summary>
-/// Root shell ViewModel orchestrating top-level navigation, active runtime pill, and startup initialization.
+/// Root SPA shell ViewModel orchestrating navigation, persistent startup initialization,
+/// prominent theme toggle, and notifications indicator.
 /// </summary>
 public sealed partial class MainWindowViewModel : ViewModelBase
 {
@@ -53,10 +56,22 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
         _currentContent = Play;
         _activeRuntimeSummary = string.Empty;
+        _activeSectionTitle = string.Empty;
+        _themeToggleLabel = string.Empty;
+        _notificationsBadgeText = string.Empty;
 
-        _state.StateChanged += (_, _) => RefreshRuntimeBadge();
-        _localization.CurrentLocaleChanged += (_, _) => RefreshRuntimeBadge();
-        RefreshRuntimeBadge();
+        Play.OpenUpdatesRequested += (_, _) => NavigateTo(LauncherSection.Updates);
+        Play.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(PlayViewModel.NotificationCount))
+            {
+                RefreshHeaderChrome();
+            }
+        };
+
+        _state.StateChanged += (_, _) => RefreshHeaderChrome();
+        _localization.CurrentLocaleChanged += (_, _) => RefreshHeaderChrome();
+        RefreshHeaderChrome();
     }
 
     public PlayViewModel Play { get; }
@@ -74,6 +89,15 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     [ObservableProperty]
     private string _activeRuntimeSummary;
+
+    [ObservableProperty]
+    private string _activeSectionTitle;
+
+    [ObservableProperty]
+    private string _themeToggleLabel;
+
+    [ObservableProperty]
+    private string _notificationsBadgeText;
 
     public bool IsPlayActive => ActiveSection == LauncherSection.Play;
     public bool IsGraphicsActive => ActiveSection == LauncherSection.Graphics;
@@ -100,6 +124,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsUpdatesActive));
         OnPropertyChanged(nameof(IsDiagnosticsActive));
         OnPropertyChanged(nameof(IsSettingsActive));
+        RefreshHeaderChrome();
     }
 
     [RelayCommand]
@@ -108,29 +133,39 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     public void ToggleTheme()
     {
-        AppThemePreference next = _state.ThemePreference == AppThemePreference.Dark
-            ? AppThemePreference.Light
-            : AppThemePreference.Dark;
+        ThemeModePreference next = _state.ThemePreference == ThemeModePreference.Dark
+            ? ThemeModePreference.Light
+            : ThemeModePreference.Dark;
 
-        Settings.ApplyTheme(next);
-        ThemeOption? matching = Settings.ThemeOptions.FirstOrDefault(t => t.Preference == next);
-        if (matching is not null)
-        {
-            Settings.SelectedTheme = matching;
-        }
+        Settings.ApplyTheme(next, persist: true);
+        RefreshHeaderChrome();
     }
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
+        await _state.LoadUserSettingsAsync(cancellationToken).ConfigureAwait(false);
         await Settings.ReloadLocalesAsync(cancellationToken).ConfigureAwait(false);
+
+        if (!string.IsNullOrWhiteSpace(_state.LocaleCode))
+        {
+            _localization.SetLocale(_state.LocaleCode);
+        }
+
+        Settings.ApplyTheme(_state.ThemePreference, persist: false);
+
         await _state.LoadLibraryAsync(cancellationToken).ConfigureAwait(false);
         await Updates.RefreshLocalStateAsync(cancellationToken).ConfigureAwait(false);
         await Play.RefreshInstallationsAsync(cancellationToken).ConfigureAwait(false);
         await Play.RefreshHardwareAsync(cancellationToken).ConfigureAwait(false);
         Play.RefreshDerivedState();
+        RefreshHeaderChrome();
+
+        // Fetch GitHub releases/notifications without blocking initial interactivity.
+        await Play.RefreshHomeFeedAsync(cancellationToken).ConfigureAwait(false);
+        RefreshHeaderChrome();
     }
 
-    private void RefreshRuntimeBadge()
+    private void RefreshHeaderChrome()
     {
         string? label = _state.ActiveInstallation?.DisplayName ?? _state.ActiveRuntimeTag;
         ActiveRuntimeSummary = string.IsNullOrWhiteSpace(label)
@@ -138,5 +173,30 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             : _localization.Translate(
                 "header.runtime_active",
                 new Dictionary<string, string> { ["tag"] = label });
+
+        string sectionKey = ActiveSection switch
+        {
+            LauncherSection.Graphics => "nav.graphics",
+            LauncherSection.Controls => "nav.controls",
+            LauncherSection.Updates => "nav.updates",
+            LauncherSection.Diagnostics => "nav.diagnostics",
+            LauncherSection.Settings => "nav.settings",
+            _ => "nav.play"
+        };
+        ActiveSectionTitle = _localization.Translate(sectionKey);
+
+        ThemeToggleLabel = _state.ThemePreference switch
+        {
+            ThemeModePreference.Light => _localization.Translate("header.theme_light_label"),
+            ThemeModePreference.System => _localization.Translate("header.theme_system_label"),
+            _ => _localization.Translate("header.theme_dark_label")
+        };
+
+        int count = Play.NotificationCount;
+        NotificationsBadgeText = count > 0
+            ? _localization.Translate(
+                "header.notifications_badge",
+                new Dictionary<string, string> { ["count"] = count.ToString(CultureInfo.InvariantCulture) })
+            : _localization.Translate("header.notifications_clear");
     }
 }

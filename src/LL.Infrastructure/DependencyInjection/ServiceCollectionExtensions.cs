@@ -44,6 +44,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IGitHubReleaseClient, GitHubReleaseClient>();
 
         services.AddSingleton<IConfigSerializer, FileConfigSerializer>();
+        services.AddSingleton<IUserSettingsStore, JsonUserSettingsStore>();
         services.AddSingleton<ILocaleLoader, JsonLocaleLoader>();
         services.AddSingleton<IHardwareDetector, HardwareDetector>();
         services.AddSingleton<ILarpRuntimeManager, LarpRuntimeManager>();

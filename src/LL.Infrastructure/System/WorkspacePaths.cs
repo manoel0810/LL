@@ -23,6 +23,8 @@ public sealed record WorkspacePaths(string AppBaseDirectory, string WorkspaceDir
 
     public string LibraryFilePath => Path.Combine(WorkspaceDirectory, "library.json");
 
+    public string UserSettingsFilePath => Path.Combine(WorkspaceDirectory, "launcher-settings.json");
+
     public string SelfUpdateStagingDirectory => Path.Combine(StagingDirectory, "self-update");
 
     public string GetRuntimeDirectory(string tagName)
