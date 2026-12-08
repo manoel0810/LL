@@ -76,4 +76,4 @@
 
 ### Phase 4 — Cross-Platform CI/CD & Packaging *(Next)*
 - [x] Add automated PR build & governance workflow across `windows-latest`, `macos-latest`, and `ubuntu-latest` (`.github/workflows/ci.yml`, [`docs/CI_CD.md`](CI_CD.md))
-- [ ] Add tagged release workflow (`release.yml`) publishing self-contained builds (`win-x64`, `osx-arm64`, `linux-x64`) with `.sha256` manifests for LL self-updates
+- [x] Add `release` branch workflow (`release.yml`) with a version gate (blocks unchanged `<Version>`), self-contained builds for `win-x64`/`win-arm64`/`osx-arm64`/`osx-x64`/`linux-x64`/`linux-arm64` with `.sha256` manifests for LL self-updates, and an auto-generated Conventional-Commit changelog on the GitHub Release

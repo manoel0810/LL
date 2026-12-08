@@ -46,12 +46,52 @@ In GitHub repository **Settings → Branches → Branch protection rules** for `
 
 ---
 
-## 3. Planned Release Pipeline (`release.yml` — Phase 4)
+## 3. Release Pipeline (`.github/workflows/release.yml`)
 
-On version tags (`v*.*.*`), a dedicated release workflow will:
-1. Run full `build-and-test` across Windows, macOS, and Linux.
-2. Publish self-contained binaries for `win-x64`, `win-arm64`, `osx-arm64`, `osx-x64`, `linux-x64`, and `linux-arm64` with native platform icons:
-   - **Windows**: `Assets/ll-icon.ico` embedded directly in `LL.App.exe` via `<ApplicationIcon>`.
-   - **macOS**: Assembled `LL.app` bundle containing `Packaging/macos/Info.plist` and `Assets/ll-icon.icns` in `Contents/Resources/`, plus runtime Dock icon via Avalonia.
-   - **Linux**: Runtime XDG window icon via Avalonia plus `Packaging/linux/ll.desktop`, `install-desktop.sh`, and `Assets/ll-icon-512.png` for desktop launcher integration.
-3. Generate `.sha256` checksum files alongside each archive so LL's **Self-Updater** (`ISelfUpdateService`) can verify integrity before applying updates.
+Publishing is driven by the **`release` branch**. `<Version>` in `Directory.Build.props` is the single source of truth for the app version, the Git tag (`v<Version>`), and the package names.
+
+```mermaid
+flowchart LR
+    Push["Push / merge to release"] --> Gate["version-gate"]
+    Gate --> CI["ci (reuses ci.yml: governance + 3-OS build/test)"]
+    CI --> Pub["publish x6 RIDs (self-contained)"]
+    Pub --> Rel["github-release (changelog + assets)"]
+```
+
+| Trigger | Jobs that run |
+|---|---|
+| `pull_request` → `release` | `version-gate` + `ci` only (blocks an unchanged version before merge) |
+| `push` → `release` / `workflow_dispatch` | All jobs: gate, CI, publish, GitHub Release |
+
+### Job 1: `version-gate` (`.github/scripts/Get-ReleaseVersion.ps1`)
+- Reads `<Version>` (must be valid SemVer, e.g. `0.2.0` or `0.2.0-beta.1`).
+- **Fails the pipeline** if tag `v<Version>` already exists or if the version is not strictly greater than the highest published `v*` tag. Every release therefore ships with a bumped version.
+- Exposes `version`, `tag`, `previous_tag`, and `prerelease` (SemVer pre-release label present) to later jobs. The gate runs again right before the release is created to guard against races.
+
+### Job 2: `ci`
+Calls `ci.yml` via `workflow_call`, so releases get exactly the same governance, `-warnaserror` build, and tests on Windows, macOS, and Linux.
+
+### Job 3: `publish` (`.github/scripts/Publish-LL.ps1`, matrix of 6 RIDs)
+`dotnet publish -c Release -r <rid> --self-contained true` (no `.pdb`), packaged as `LL-<version>-<rid>.zip` plus `LL-<version>-<rid>.zip.sha256` (`<sha256>  <file>`). Asset names contain the RID token and a sibling `.sha256`, which is exactly what `SelfUpdateService.MatchPlatformAsset` and its checksum lookup expect.
+
+| RID | Runner | Package contents |
+|---|---|---|
+| `win-x64`, `win-arm64` | `windows-latest` | `LL-<version>-<rid>/` folder; icon embedded in `LL.App.exe` via `<ApplicationIcon>` |
+| `osx-arm64`, `osx-x64` | `macos-latest` | `LL.app` bundle: `Info.plist` stamped with the version (`CFBundleShortVersionString` / `CFBundleVersion`), `ll-icon.icns`, ad-hoc `codesign` (not notarized), zipped with `ditto` |
+| `linux-x64`, `linux-arm64` | `ubuntu-latest` | `LL-<version>-<rid>/` folder zipped with `zip -y` (keeps the executable bit) incl. `Packaging/linux/install-desktop.sh` |
+
+### Job 4: `github-release` (`contents: write`)
+1. Downloads the 12 assets (6 zips + 6 `.sha256`) and fails if any is missing.
+2. Builds the changelog with `.github/scripts/New-ReleaseNotes.ps1`: Conventional Commits since `previous_tag` grouped into *Novidades*, *Correções*, *Desempenho*, *Refatorações*, *Documentação*, *Testes*, and *Manutenção*, with commit links, a downloads section, and a compare link. The body only uses headings, bullets, bold, inline code, and links so LL's in-app Markdown renderer displays it cleanly.
+3. `gh release create v<Version> --target <sha>` with the notes and assets; marked `--prerelease` for SemVer pre-release versions, otherwise `--latest`.
+
+### How to Publish a Release
+1. Bump `<Version>` in `Directory.Build.props` on `main` (e.g. `0.1.0` → `0.2.0`) and merge it.
+2. Open a PR from `main` into `release` (the gate + CI validate it) and merge, or push `main` to `release` directly.
+3. The pipeline tags `v<Version>`, uploads the packages, and publishes the release.
+
+To try the scripts locally: `pwsh .github/scripts/Get-ReleaseVersion.ps1`, `pwsh .github/scripts/New-ReleaseNotes.ps1 -Version 0.2.0 -PreviousTag v0.1.0`, `pwsh .github/scripts/Publish-LL.ps1 -Rid win-x64 -Version 0.2.0`.
+
+### Recommended Branch Protection (`release`)
+- Require a pull request and the status checks `version-gate`, `ci / governance-and-lint`, and `ci / build-and-test (*)`.
+- Restrict who can push to `release`.
