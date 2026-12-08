@@ -248,28 +248,26 @@
     <Setter Property="Background" Value="{DynamicResource LlSurfaceElevatedBrush}" />
   </Style>
 
+  <!-- Chevron hit area only: no circular chrome, the whole header is the click target -->
   <Style Selector="Border.ll-accordion-chevron">
-    <Setter Property="Width" Value="28" />
-    <Setter Property="Height" Value="28" />
-    <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusPill}" />
-    <Setter Property="Background" Value="{DynamicResource LlSurfaceSoftBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource LlBorderBrush}" />
-    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Width" Value="24" />
+    <Setter Property="Height" Value="24" />
+    <Setter Property="Background" Value="Transparent" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
 
-  <Style Selector="Button.ll-accordion-header:pointerover Border.ll-accordion-chevron">
-    <Setter Property="BorderBrush" Value="{DynamicResource LlAccentVioletBrush}" />
+  <Style Selector="Button.ll-accordion-header:pointerover Path.ll-chevron">
+    <Setter Property="Stroke" Value="{DynamicResource LlAccentVioletBrush}" />
   </Style>
 
   <Style Selector="Path.ll-chevron">
-    <Setter Property="Width" Value="12" />
-    <Setter Property="Height" Value="12" />
+    <Setter Property="Width" Value="14" />
+    <Setter Property="Height" Value="14" />
     <Setter Property="Stretch" Value="Uniform" />
     <Setter Property="StrokeThickness" Value="2" />
     <Setter Property="StrokeLineCap" Value="Round" />
     <Setter Property="StrokeJoin" Value="Round" />
-    <Setter Property="Stroke" Value="{DynamicResource LlInkSecondaryBrush}" />
+    <Setter Property="Stroke" Value="{DynamicResource LlMutedBrush}" />
     <Setter Property="Data" Value="M 6,9 L 12,15 L 18,9" />
     <Setter Property="HorizontalAlignment" Value="Center" />
     <Setter Property="VerticalAlignment" Value="Center" />
@@ -312,6 +310,56 @@
 
   <Style Selector="TextBlock.ll-markdown-compact">
     <Setter Property="Foreground" Value="{DynamicResource LlInkSecondaryBrush}" />
+  </Style>
+
+  <!-- Installation Origin Badges (managed download vs. local folder) -->
+  <Style Selector="Border.ll-origin-badge">
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusPill}" />
+    <Setter Property="Padding" Value="8,2" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Border.ll-origin-badge.managed">
+    <Setter Property="Background" Value="{DynamicResource LlInfoBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LlInfoBorderBrush}" />
+  </Style>
+
+  <Style Selector="Border.ll-origin-badge.local">
+    <Setter Property="Background" Value="{DynamicResource LlWarningBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LlWarningBorderBrush}" />
+  </Style>
+
+  <Style Selector="Border.ll-origin-badge.managed TextBlock.ll-origin-label">
+    <Setter Property="Foreground" Value="{DynamicResource LlInfoFgBrush}" />
+  </Style>
+
+  <Style Selector="Border.ll-origin-badge.local TextBlock.ll-origin-label">
+    <Setter Property="Foreground" Value="{DynamicResource LlWarningFgBrush}" />
+  </Style>
+
+  <Style Selector="Border.ll-origin-badge.managed Path.ll-origin-icon">
+    <Setter Property="Stroke" Value="{DynamicResource LlInfoFgBrush}" />
+  </Style>
+
+  <Style Selector="Border.ll-origin-badge.local Path.ll-origin-icon">
+    <Setter Property="Stroke" Value="{DynamicResource LlWarningFgBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.ll-origin-label">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Path.ll-origin-icon">
+    <Setter Property="Width" Value="11" />
+    <Setter Property="Height" Value="11" />
+    <Setter Property="Stretch" Value="Uniform" />
+    <Setter Property="StrokeThickness" Value="2" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="StrokeJoin" Value="Round" />
+    <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
 
   <!-- Hero Overlay Button (high contrast over dark banner without harsh white border) -->

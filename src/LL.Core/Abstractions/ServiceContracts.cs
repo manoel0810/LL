@@ -46,6 +46,13 @@ public interface ILarpRuntimeManager
     public Task<Result> RemoveExternalInstallationAsync(
         string installationId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Startup integrity check: unregisters external installations whose folder or <c>larp.exe</c> vanished and
+    /// clears an active pointer that targets a missing runtime. Never deletes files or the user's <c>data/</c>.
+    /// </summary>
+    public Task<Result<IReadOnlyList<MissingLarpInstallation>>> PruneMissingInstallationsAsync(
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>

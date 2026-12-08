@@ -102,7 +102,30 @@ public sealed class HeadlessUiRenderTests
                 "0x747E",
                 true));
             mainVm.Play.GameExecutablePath = @"A:\GTA6.Xbox.v1.0.2.1-CYBERLEEK\game.exe";
+
+            // One managed runtime, one local folder, and one local folder that vanished before startup
+            string managedExeDir = Path.Combine(paths.GetRuntimeDirectory("amd-4.6.1"), "bin");
+            Directory.CreateDirectory(managedExeDir);
+            await File.WriteAllTextAsync(Path.Combine(managedExeDir, "larp.exe"), "stub");
+            ILarpRuntimeManager runtimeManager = provider.GetRequiredService<ILarpRuntimeManager>();
+            foreach (string folder in new[] { "larp-amd-fix-4.2", "larp-old-gone" })
+            {
+                string binDir = Path.Combine(tempWs, "external", folder, "bin");
+                Directory.CreateDirectory(binDir);
+                await File.WriteAllTextAsync(Path.Combine(binDir, "larp.exe"), "stub");
+                Assert.True((await runtimeManager.RegisterExternalInstallationAsync(Path.GetDirectoryName(binDir)!)).IsSuccess);
+            }
+            Directory.Delete(Path.Combine(tempWs, "external", "larp-old-gone"), recursive: true);
+            Assert.True((await runtimeManager.ActivateTagAsync("amd-4.6.1")).IsSuccess);
+
+            await mainVm.Play.VerifyInstallationsAsync();
+            await mainVm.Play.RefreshInstallationsAsync();
+            Assert.Equal(2, mainVm.Play.Installations.Count);
+            Assert.Contains(mainVm.Play.Installations, static i => i.IsManaged);
+            Assert.Contains(mainVm.Play.Installations, static i => !i.IsManaged);
             await mainVm.Play.RefreshHomeFeedAsync();
+            Assert.Contains(mainVm.Play.Notifications, static n => n.Message.Contains("larp-old-gone", StringComparison.Ordinal));
+            Assert.DoesNotContain("[missing:", mainVm.Play.StatusMessage, StringComparison.Ordinal);
 
             if (Application.Current is not null)
             {
@@ -155,6 +178,23 @@ public sealed class HeadlessUiRenderTests
             mainVm.Play.ToggleHardwareExpanded();
             mainVm.Play.ToggleNotificationsExpanded();
             mainVm.Play.ToggleReleasesExpanded();
+
+            // Installation picker dropdown with origin badges
+            Avalonia.Controls.ComboBox? installCombo = Avalonia.VisualTree.VisualExtensions
+                .GetVisualDescendants(window)
+                .OfType<Avalonia.Controls.ComboBox>()
+                .FirstOrDefault(static c => c.ItemsSource is System.Collections.ObjectModel.ObservableCollection<LocalLarpInstallation>);
+            Assert.NotNull(installCombo);
+            sv.Offset = new Vector(0, 300);
+            installCombo.IsDropDownOpen = true;
+            PumpFrames();
+            using (Bitmap? comboFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(comboFrame);
+                comboFrame.Save(Path.Combine(scratchDir, "v4_install_origin_badges.png"));
+            }
+            installCombo.IsDropDownOpen = false;
+
             sv.ScrollToHome();
             PumpFrames();
 

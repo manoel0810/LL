@@ -250,6 +250,63 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
         return Result.Success();
     }
 
+    public async Task<Result<IReadOnlyList<MissingLarpInstallation>>> PruneMissingInstallationsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            List<MissingLarpInstallation> missing = [];
+            List<ExternalInstallationRecord> records = await LoadExternalRecordsAsync(cancellationToken).ConfigureAwait(false);
+            List<ExternalInstallationRecord> kept = [];
+
+            foreach (ExternalInstallationRecord record in records)
+            {
+                if (ResolveExecutableInRoot(record.RootPath) is null)
+                {
+                    missing.Add(new MissingLarpInstallation(record.Id, GetFolderName(record.RootPath), record.RootPath, IsManaged: false));
+                }
+                else
+                {
+                    kept.Add(record);
+                }
+            }
+
+            if (kept.Count != records.Count)
+            {
+                await SaveExternalRecordsAsync(kept, cancellationToken).ConfigureAwait(false);
+            }
+
+            // A managed runtime folder deleted by hand leaves a dangling active pointer; clear it (data/ stays untouched).
+            string? activeTag = await ReadRawActiveTagAsync(cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(activeTag))
+            {
+                string managedRoot = _paths.GetRuntimeDirectory(activeTag);
+                bool managedPresent = ResolveExecutableInRoot(managedRoot) is not null;
+                bool externalPresent = kept.Any(r => string.Equals(r.Id, activeTag, StringComparison.OrdinalIgnoreCase));
+
+                if (!managedPresent && !externalPresent)
+                {
+                    if (!missing.Any(m => string.Equals(m.Id, activeTag, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        missing.Add(new MissingLarpInstallation(activeTag, activeTag, managedRoot, IsManaged: true));
+                    }
+
+                    File.Delete(_paths.ActiveRuntimeFilePath);
+                }
+            }
+
+            return Result<IReadOnlyList<MissingLarpInstallation>>.Success(missing);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return Result<IReadOnlyList<MissingLarpInstallation>>.Failure("runtime.prune_failed", ex.Message);
+        }
+    }
+
     public string? ResolveExecutablePath(string tagName) =>
         ResolveExecutableInRoot(_paths.GetRuntimeDirectory(tagName));
 
@@ -275,13 +332,36 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
         return Directory.EnumerateFiles(runtimeDir, "larp.exe", SearchOption.AllDirectories).FirstOrDefault();
     }
 
-    private static LocalLarpInstallation BuildExternalModel(string id, string rootPath, string exePath)
+    private static string GetFolderName(string rootPath)
     {
         string folderName = Path.GetFileName(rootPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-        if (string.IsNullOrWhiteSpace(folderName))
+        return string.IsNullOrWhiteSpace(folderName) ? rootPath : folderName;
+    }
+
+    private async Task<string?> ReadRawActiveTagAsync(CancellationToken cancellationToken)
+    {
+        if (!File.Exists(_paths.ActiveRuntimeFilePath))
         {
-            folderName = rootPath;
+            return null;
         }
+
+        try
+        {
+            string json = await File.ReadAllTextAsync(_paths.ActiveRuntimeFilePath, Utf8NoBom, cancellationToken).ConfigureAwait(false);
+            using JsonDocument doc = JsonDocument.Parse(json);
+            return doc.RootElement.TryGetProperty("activeTag", out JsonElement tagEl) && tagEl.ValueKind == JsonValueKind.String
+                ? tagEl.GetString()
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static LocalLarpInstallation BuildExternalModel(string id, string rootPath, string exePath)
+    {
+        string folderName = GetFolderName(rootPath);
 
         string dataDir = Path.Combine(rootPath, "data");
         string optionsIni = File.Exists(Path.Combine(rootPath, "options.ini"))

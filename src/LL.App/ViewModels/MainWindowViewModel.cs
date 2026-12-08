@@ -197,6 +197,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         IsSidebarCollapsed = _state.SidebarCollapsed;
         Settings.ApplyTheme(_state.ThemePreference, persist: false);
 
+        await Play.VerifyInstallationsAsync(cancellationToken).ConfigureAwait(false);
         await _state.LoadLibraryAsync(cancellationToken).ConfigureAwait(false);
         await Updates.RefreshLocalStateAsync(cancellationToken).ConfigureAwait(false);
         await Play.RefreshInstallationsAsync(cancellationToken).ConfigureAwait(false);

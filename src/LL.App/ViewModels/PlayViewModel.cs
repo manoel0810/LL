@@ -72,6 +72,12 @@ public sealed partial class PlayViewModel : ViewModelBase
     private bool _isSyncingInstallation;
     private LarpReleaseInfo? _latestLarpRelease;
     private LarpReleaseInfo? _latestSelfRelease;
+    private IReadOnlyList<MissingLarpInstallation> _missingInstallations = [];
+
+    // Status is stored as a localization key (not a translated string) so it re-renders when catalogs load or the
+    // language changes; translating once in the constructor produced "[missing:...]" before catalogs were loaded.
+    private string? _statusKey;
+    private IReadOnlyDictionary<string, string>? _statusArgs;
 
     public PlayViewModel(
         IHardwareDetector hardwareDetector,
@@ -104,13 +110,15 @@ public sealed partial class PlayViewModel : ViewModelBase
         _localization = localization;
         _state = state;
 
-        _statusMessage = _localization.Translate("play.status_idle");
+        _statusMessage = string.Empty;
+        SetStatus("play.status_idle");
         _latestReleaseSummary = _localization.Translate("home.releases_loading");
 
         _state.StateChanged += (_, _) => RefreshDerivedState();
         _state.InstallationsChanged += (_, _) => OnExternalInstallationsChanged();
         _localization.CurrentLocaleChanged += (_, _) =>
         {
+            RetranslateStatus();
             RebuildCarouselSlides();
             RefreshDerivedState();
         };
@@ -321,6 +329,20 @@ public sealed partial class PlayViewModel : ViewModelBase
         SelectSlideIndex(0);
     }
 
+    /// <summary>
+    /// Startup integrity check: drops installations whose folders vanished from the listing and queues a
+    /// Home notification for each (files and <c>data/</c> are never touched). Run it before the library and
+    /// installation list load so they never see the stale entries.
+    /// </summary>
+    public async Task VerifyInstallationsAsync(CancellationToken cancellationToken = default)
+    {
+        Result<IReadOnlyList<MissingLarpInstallation>>? pruned = await _runtimeManager
+            .PruneMissingInstallationsAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        _missingInstallations = pruned is { IsSuccess: true } ? pruned.Value : [];
+    }
+
     [RelayCommand]
     public async Task RefreshInstallationsAsync(CancellationToken cancellationToken = default)
     {
@@ -388,13 +410,13 @@ public sealed partial class PlayViewModel : ViewModelBase
 
         if (registerRes.IsFailure)
         {
-            StatusMessage = registerRes.Error?.Message ?? string.Empty;
+            SetRawStatus(registerRes.Error?.Message ?? string.Empty);
             return;
         }
 
         LocalInstallationPathInput = string.Empty;
         await RefreshInstallationsAsync(cancellationToken).ConfigureAwait(false);
-        StatusMessage = _localization.Translate(
+        SetStatus(
             "runtime.imported_ok",
             new Dictionary<string, string> { ["name"] = registerRes.Value.DisplayName });
     }
@@ -456,19 +478,19 @@ public sealed partial class PlayViewModel : ViewModelBase
         string? tag = _state.ActiveRuntimeTag;
         if (string.IsNullOrWhiteSpace(tag))
         {
-            StatusMessage = _localization.Translate("preflight.runtime_missing");
+            SetStatus("preflight.runtime_missing");
             return;
         }
 
         Result<LarpInvocationPlan> planResult = LarpConfigMapper.BuildInvocationPlan(_state.Profile, GameExecutablePath);
         if (planResult.IsFailure)
         {
-            StatusMessage = _localization.Translate("preflight.game_dir_missing");
+            SetStatus("preflight.game_dir_missing");
             return;
         }
 
         IsLaunching = true;
-        StatusMessage = _localization.Translate("play.launching");
+        SetStatus("play.launching");
         try
         {
             await _state.SaveOptionsIniAsync(cancellationToken).ConfigureAwait(false);
@@ -479,7 +501,7 @@ public sealed partial class PlayViewModel : ViewModelBase
 
             if (runResult.IsFailure)
             {
-                StatusMessage = _localization.Translate(
+                SetStatus(
                     "play.status_launch_failed",
                     new Dictionary<string, string> { ["message"] = runResult.Error?.Message ?? string.Empty });
                 return;
@@ -488,13 +510,13 @@ public sealed partial class PlayViewModel : ViewModelBase
             if (runResult.Value == 0)
             {
                 _state.UpdateLastCrashAdvice(null);
-                StatusMessage = _localization.Translate("play.status_exited_ok");
+                SetStatus("play.status_exited_ok");
             }
             else
             {
                 CrashAdvice advice = _crashAdvisor.Analyze(runResult.Value);
                 _state.UpdateLastCrashAdvice(advice);
-                StatusMessage = _localization.Translate(
+                SetStatus(
                     "play.status_exited_error",
                     new Dictionary<string, string> { ["exitCode"] = runResult.Value.ToString(CultureInfo.InvariantCulture) });
             }
@@ -651,6 +673,16 @@ public sealed partial class PlayViewModel : ViewModelBase
                 LauncherSection.Updates));
         }
 
+        foreach (MissingLarpInstallation missing in _missingInstallations)
+        {
+            Notifications.Add(new HomeNotificationItem(
+                _localization.Translate(
+                    missing.IsManaged ? "home.notif_installation_missing_managed" : "home.notif_installation_missing_local",
+                    new Dictionary<string, string> { ["name"] = missing.DisplayName, ["path"] = missing.RootPath }),
+                PreflightSeverity.Warning,
+                LauncherSection.Play));
+        }
+
         if (_state.ActiveInstallation is null)
         {
             Notifications.Add(new HomeNotificationItem(
@@ -672,6 +704,28 @@ public sealed partial class PlayViewModel : ViewModelBase
 
         NotificationCount = Notifications.Count;
         HasNotifications = NotificationCount > 0;
+    }
+
+    private void SetStatus(string key, IReadOnlyDictionary<string, string>? args = null)
+    {
+        _statusKey = key;
+        _statusArgs = args;
+        StatusMessage = _localization.Translate(key, args);
+    }
+
+    private void SetRawStatus(string message)
+    {
+        _statusKey = null;
+        _statusArgs = null;
+        StatusMessage = message;
+    }
+
+    private void RetranslateStatus()
+    {
+        if (_statusKey is not null)
+        {
+            StatusMessage = _localization.Translate(_statusKey, _statusArgs);
+        }
     }
 
     private void OnExternalInstallationsChanged() => _ = RefreshInstallationsSafeAsync();

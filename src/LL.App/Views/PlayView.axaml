@@ -126,9 +126,40 @@
               <ComboBox Grid.Column="0"
                         Classes="ll-combo"
                         HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Stretch"
                         ItemsSource="{Binding Installations}"
-                        SelectedItem="{Binding SelectedInstallation}"
-                        DisplayMemberBinding="{Binding DisplayName}" />
+                        SelectedItem="{Binding SelectedInstallation}">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate DataType="updates:LocalLarpInstallation">
+                    <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="10">
+                      <TextBlock Grid.Column="0"
+                                 VerticalAlignment="Center"
+                                 FontWeight="SemiBold"
+                                 Text="{Binding DisplayName}" />
+                      <!-- Origin badge: downloaded/managed by LL vs. user-selected local folder -->
+                      <Border Grid.Column="1" Classes="ll-origin-badge managed" IsVisible="{Binding IsManaged}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <Path Classes="ll-origin-icon" Data="M 12,3 V 15 M 7,10 L 12,15 L 17,10 M 4,19 H 20" />
+                          <TextBlock Classes="ll-origin-label" Text="{loc:Tr runtime.badge_managed}" />
+                        </StackPanel>
+                      </Border>
+                      <Border Grid.Column="1" Classes="ll-origin-badge local" IsVisible="{Binding !IsManaged}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <Path Classes="ll-origin-icon" Data="M 3,6 A 1,1 0 0 1 4,5 H 9 L 11,7 H 20 A 1,1 0 0 1 21,8 V 18 A 1,1 0 0 1 20,19 H 4 A 1,1 0 0 1 3,18 Z" />
+                          <TextBlock Classes="ll-origin-label" Text="{loc:Tr runtime.badge_local}" />
+                        </StackPanel>
+                      </Border>
+                      <TextBlock Grid.Column="2"
+                                 Classes="ll-mono ll-accordion-summary"
+                                 MaxWidth="240"
+                                 HorizontalAlignment="Left"
+                                 VerticalAlignment="Center"
+                                 ToolTip.Tip="{Binding RootPath}"
+                                 Text="{Binding RootPath}" />
+                    </Grid>
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
               <Button Grid.Column="1"
                       Classes="ll-secondary"
                       Click="OnBrowseLarpFolderClick"

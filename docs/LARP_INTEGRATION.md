@@ -43,6 +43,13 @@ Users who already maintain an unpacked `larp` folder (for example `larp-amd-fix-
 - Detects `bin/larp.exe` (or `larp.exe`), `BUILD.txt`, `game-dir.txt`, `launcher.ini`, and `options.ini` at the installation root.
 - Hydrates LL's `LaunchProfile` from the existing `options.ini` without altering or copying over the installation's `data/` saves or `cache/` compiled shaders (`LARP_DATA_DIR` and `LARP_CACHE_DIR` continue pointing to that installation's native folders when active).
 
+### Startup Installation Integrity Check
+On every launch, before the library and installation list load, LL calls `ILarpRuntimeManager.PruneMissingInstallationsAsync`:
+- External local folders whose root or `larp.exe` no longer exist are unregistered from `external-runtimes` records.
+- An `active-runtime.json` pointer targeting a runtime that no longer exists (e.g., a managed `runtimes/larp/<tag>/` folder deleted by hand) is cleared.
+- Each removed entry is surfaced as a Home warning notification (`home.notif_installation_missing_local` / `home.notif_installation_missing_managed`).
+- The check **never deletes files**: user `data/` saves, `options.ini`, and shader `cache/` stay untouched.
+
 ---
 
 ## 3. CLI Subcommands (`larp.exe`)

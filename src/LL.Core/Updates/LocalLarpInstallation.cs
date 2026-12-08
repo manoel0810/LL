@@ -17,3 +17,13 @@ public sealed record LocalLarpInstallation(
     string? DetectedBuildInfo = null,
     string? DetectedGameDirectory = null,
     ConsoleProfile? DetectedConsoleProfile = null);
+
+/// <summary>
+/// A previously known installation whose folder or <c>larp.exe</c> no longer exists on disk
+/// and was removed from LL's listing (the files themselves are never touched).
+/// </summary>
+public sealed record MissingLarpInstallation(
+    string Id,
+    string DisplayName,
+    string RootPath,
+    bool IsManaged);

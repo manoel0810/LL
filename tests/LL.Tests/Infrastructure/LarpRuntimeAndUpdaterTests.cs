@@ -206,6 +206,67 @@ public sealed class LarpRuntimeAndUpdaterTests : IDisposable
         Assert.True(removed.IsSuccess);
     }
 
+    [Fact]
+    public async Task PruneMissingInstallationsAsync_DeletedExternalFolder_UnregistersAndClearsActivePointer()
+    {
+        Directory.CreateDirectory(_tempDir);
+        WorkspacePaths paths = new(Path.Combine(_tempDir, "app"), Path.Combine(_tempDir, "ws"));
+        string keptRoot = Path.Combine(_tempDir, "larp-kept");
+        string goneRoot = Path.Combine(_tempDir, "larp-amd-fix-4.2");
+        foreach (string root in new[] { keptRoot, goneRoot })
+        {
+            Directory.CreateDirectory(Path.Combine(root, "bin"));
+            await File.WriteAllTextAsync(Path.Combine(root, "bin", "larp.exe"), "stub");
+        }
+
+        LarpRuntimeManager manager = new(paths);
+        Result<LocalLarpInstallation> kept = await manager.RegisterExternalInstallationAsync(keptRoot);
+        Result<LocalLarpInstallation> gone = await manager.RegisterExternalInstallationAsync(goneRoot); // becomes active
+        Assert.True(kept.IsSuccess && gone.IsSuccess);
+
+        Directory.Delete(goneRoot, recursive: true);
+
+        Result<IReadOnlyList<MissingLarpInstallation>> pruned = await manager.PruneMissingInstallationsAsync();
+
+        Assert.True(pruned.IsSuccess);
+        MissingLarpInstallation missing = Assert.Single(pruned.Value);
+        Assert.Equal(gone.Value.Id, missing.Id);
+        Assert.Equal("larp-amd-fix-4.2", missing.DisplayName);
+        Assert.False(missing.IsManaged);
+        Assert.False(File.Exists(paths.ActiveRuntimeFilePath));
+
+        Result<IReadOnlyList<LocalLarpInstallation>> all = await manager.GetInstallationsAsync();
+        Assert.Equal(kept.Value.Id, Assert.Single(all.Value).Id);
+
+        // Second run is a no-op: nothing left to report.
+        Assert.Empty((await manager.PruneMissingInstallationsAsync()).Value);
+    }
+
+    [Fact]
+    public async Task PruneMissingInstallationsAsync_ActiveManagedRuntimeDeleted_ReportsManagedAndKeepsData()
+    {
+        Directory.CreateDirectory(_tempDir);
+        WorkspacePaths paths = new(Path.Combine(_tempDir, "app"), Path.Combine(_tempDir, "ws"));
+        string runtimeDir = paths.GetRuntimeDirectory("amd-4.6.1");
+        Directory.CreateDirectory(Path.Combine(runtimeDir, "bin"));
+        await File.WriteAllTextAsync(Path.Combine(runtimeDir, "bin", "larp.exe"), "stub");
+        Directory.CreateDirectory(paths.DataDirectory);
+        string savePath = Path.Combine(paths.DataDirectory, "options.ini");
+        await File.WriteAllTextAsync(savePath, "wave_lanes = 32\n");
+
+        LarpRuntimeManager manager = new(paths);
+        Assert.True((await manager.ActivateTagAsync("amd-4.6.1")).IsSuccess);
+        Directory.Delete(runtimeDir, recursive: true);
+
+        Result<IReadOnlyList<MissingLarpInstallation>> pruned = await manager.PruneMissingInstallationsAsync();
+
+        MissingLarpInstallation missing = Assert.Single(pruned.Value);
+        Assert.Equal("amd-4.6.1", missing.Id);
+        Assert.True(missing.IsManaged);
+        Assert.False(File.Exists(paths.ActiveRuntimeFilePath));
+        Assert.True(File.Exists(savePath));
+    }
+
     private async Task<string> CreateSampleRuntimeZipAsync(string fileName, string version)
     {
         Directory.CreateDirectory(_tempDir);

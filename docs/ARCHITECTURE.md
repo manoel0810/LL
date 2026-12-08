@@ -71,7 +71,7 @@ All cross-boundary capabilities are modeled as small, single-purpose interfaces 
 | `ISmartPresetEngine` | Maps a `HardwareProfile` + target title capabilities to a recommended `LaunchProfile` (Series X vs. Series S, stream budget, upscaler, frame generation, Anti-Lag 2, AMD workarounds). |
 | `IConfigSerializer` | Reads and writes `options.ini`, `controls.ini` / `bindings.ini`, and `settings.ini` cleanly while preserving unknown keys and comments. |
 | `IUserSettingsStore` | Persists user launcher preferences (`ThemeModePreference`, `LocaleCode`, `GameExecutablePath`, `CompatibilityWrapperPath`, `LaunchProfile`) across restarts. |
-| `ILarpRuntimeManager` | Manages versioned `larp` runtime directories (`runtimes/larp/<tag>/`), active version pointer, `data/` symlink/copy preservation, and 1-click rollback. |
+| `ILarpRuntimeManager` | Manages versioned `larp` runtime directories (`runtimes/larp/<tag>/`), user-selected external folders, active version pointer, `data/` symlink/copy preservation, 1-click rollback, and the startup prune of vanished installations (`PruneMissingInstallationsAsync`). |
 | `ILarpUpdateService` | Queries GitHub Releases for `iceboerg00/larp-amd` (or user-configured fork/channel), parses changelogs and shader-recompile notices, verifies SHA-256 checksums, and stages installs. |
 | `ISelfUpdateService` | Queries GitHub Releases for `manoel0810/LL`, verifies platform artifact checksums, stages replacement binary, and invokes the OS-appropriate atomic restart/swap flow. |
 | `ILarpProcessRunner` | Resolves CLI flags and `LARP_*` environment variables, launches `larp.exe` (native on Windows, optional Wine/Proton/CrossOver wrapper on Linux/macOS), and streams stdout/stderr/exit codes. |
