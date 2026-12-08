@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LL.App.Services;
@@ -10,27 +12,61 @@ using LL.Core.Diagnostics;
 using LL.Core.Hardware;
 using LL.Core.Localization;
 using LL.Core.Presets;
+using LL.Core.Updates;
 
 namespace LL.App.ViewModels;
 
 public sealed record PreflightIssueDisplay(string Message, PreflightSeverity Severity);
 
+public sealed partial class CarouselSlideItem : ObservableObject
+{
+    public CarouselSlideItem(
+        string id,
+        string title,
+        string subtitle,
+        string badge,
+        Bitmap? bannerImage,
+        string? linkedExecutablePath = null)
+    {
+        Id = id;
+        Title = title;
+        Subtitle = subtitle;
+        Badge = badge;
+        BannerImage = bannerImage;
+        LinkedExecutablePath = linkedExecutablePath;
+    }
+
+    public string Id { get; }
+    public string Title { get; }
+    public string Subtitle { get; }
+    public string Badge { get; }
+    public Bitmap? BannerImage { get; }
+    public string? LinkedExecutablePath { get; }
+
+    [ObservableProperty]
+    private bool _isActive;
+}
+
 /// <summary>
-/// ViewModel for the Play (Start) screen: hardware summary, smart preset, preflight checks, and game launch.
+/// ViewModel for the Home SPA screen: Minecraft-Launcher-style game carousel,
+/// local <c>larp</c> installation importer, smart hardware preset, preflight checks, and game launch.
 /// </summary>
 public sealed partial class PlayViewModel : ViewModelBase
 {
     private readonly IHardwareDetector _hardwareDetector;
     private readonly ISmartPresetEngine _smartPresetEngine;
     private readonly ILarpProcessRunner _processRunner;
+    private readonly ILarpRuntimeManager _runtimeManager;
     private readonly ICrashAdvisor _crashAdvisor;
     private readonly ILocalizationService _localization;
     private readonly LauncherStateStore _state;
+    private bool _isSyncingInstallation;
 
     public PlayViewModel(
         IHardwareDetector hardwareDetector,
         ISmartPresetEngine smartPresetEngine,
         ILarpProcessRunner processRunner,
+        ILarpRuntimeManager runtimeManager,
         ICrashAdvisor crashAdvisor,
         ILocalizationService localization,
         LauncherStateStore state)
@@ -38,6 +74,7 @@ public sealed partial class PlayViewModel : ViewModelBase
         ArgumentNullException.ThrowIfNull(hardwareDetector);
         ArgumentNullException.ThrowIfNull(smartPresetEngine);
         ArgumentNullException.ThrowIfNull(processRunner);
+        ArgumentNullException.ThrowIfNull(runtimeManager);
         ArgumentNullException.ThrowIfNull(crashAdvisor);
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(state);
@@ -45,6 +82,7 @@ public sealed partial class PlayViewModel : ViewModelBase
         _hardwareDetector = hardwareDetector;
         _smartPresetEngine = smartPresetEngine;
         _processRunner = processRunner;
+        _runtimeManager = runtimeManager;
         _crashAdvisor = crashAdvisor;
         _localization = localization;
         _state = state;
@@ -52,10 +90,35 @@ public sealed partial class PlayViewModel : ViewModelBase
         _statusMessage = _localization.Translate("play.status_idle");
 
         _state.StateChanged += (_, _) => RefreshDerivedState();
-        _localization.CurrentLocaleChanged += (_, _) => RefreshDerivedState();
+        _localization.CurrentLocaleChanged += (_, _) =>
+        {
+            RebuildCarouselSlides();
+            RefreshDerivedState();
+        };
+
+        RebuildCarouselSlides();
     }
 
     public ObservableCollection<PreflightIssueDisplay> PreflightIssues { get; } = [];
+
+    public ObservableCollection<CarouselSlideItem> CarouselSlides { get; } = [];
+
+    public ObservableCollection<LocalLarpInstallation> Installations { get; } = [];
+
+    [ObservableProperty]
+    private CarouselSlideItem? _activeSlide;
+
+    [ObservableProperty]
+    private int _activeSlideIndex;
+
+    [ObservableProperty]
+    private LocalLarpInstallation? _selectedInstallation;
+
+    [ObservableProperty]
+    private string _localInstallationPathInput = string.Empty;
+
+    [ObservableProperty]
+    private string _activeInstallationBuildSummary = string.Empty;
 
     [ObservableProperty]
     private string _gameExecutablePath = string.Empty;
@@ -96,6 +159,154 @@ public sealed partial class PlayViewModel : ViewModelBase
         {
             _state.UpdateGameExecutablePath(value);
         }
+    }
+
+    partial void OnSelectedInstallationChanged(LocalLarpInstallation? value)
+    {
+        if (_isSyncingInstallation || value is null)
+        {
+            return;
+        }
+
+        _ = ActivateInstallationAsync(value);
+    }
+
+    [RelayCommand]
+    public void NextSlide()
+    {
+        if (CarouselSlides.Count == 0)
+        {
+            return;
+        }
+
+        SelectSlideIndex((ActiveSlideIndex + 1) % CarouselSlides.Count);
+    }
+
+    [RelayCommand]
+    public void PreviousSlide()
+    {
+        if (CarouselSlides.Count == 0)
+        {
+            return;
+        }
+
+        int prev = ActiveSlideIndex - 1;
+        if (prev < 0)
+        {
+            prev = CarouselSlides.Count - 1;
+        }
+
+        SelectSlideIndex(prev);
+    }
+
+    [RelayCommand]
+    public void SelectSlide(CarouselSlideItem? slide)
+    {
+        if (slide is null)
+        {
+            return;
+        }
+
+        int idx = CarouselSlides.IndexOf(slide);
+        if (idx >= 0)
+        {
+            SelectSlideIndex(idx);
+        }
+    }
+
+    public async Task AddCustomTitleSlideAsync(
+        string title,
+        string executablePath,
+        string? coverImagePath = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(executablePath))
+        {
+            return;
+        }
+
+        string cleanTitle = string.IsNullOrWhiteSpace(title)
+            ? Path.GetFileNameWithoutExtension(executablePath)
+            : title.Trim();
+
+        GameLibraryEntry entry = new(
+            $"title-{Guid.NewGuid():N}"[..14],
+            cleanTitle,
+            executablePath.Trim(),
+            executablePath.Trim(),
+            string.IsNullOrWhiteSpace(coverImagePath) ? null : coverImagePath.Trim(),
+            _state.Profile.Console);
+
+        await _state.AddOrUpdateLibraryEntryAsync(entry, cancellationToken).ConfigureAwait(false);
+        _state.UpdateGameExecutablePath(entry.ExecutablePath);
+        RebuildCarouselSlides();
+        SelectSlideIndex(0);
+    }
+
+    [RelayCommand]
+    public async Task RefreshInstallationsAsync(CancellationToken cancellationToken = default)
+    {
+        Result<IReadOnlyList<LocalLarpInstallation>>? allRes = await _runtimeManager
+            .GetInstallationsAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        Result<LocalLarpInstallation?>? activeRes = await _runtimeManager
+            .GetActiveInstallationAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        _isSyncingInstallation = true;
+        try
+        {
+            Installations.Clear();
+            if (allRes is { IsSuccess: true })
+            {
+                foreach (LocalLarpInstallation inst in allRes.Value)
+                {
+                    Installations.Add(inst);
+                }
+            }
+
+            LocalLarpInstallation? active = activeRes is { IsSuccess: true } ? activeRes.Value : null;
+            SelectedInstallation = active is not null
+                ? Installations.FirstOrDefault(i => string.Equals(i.Id, active.Id, StringComparison.OrdinalIgnoreCase))
+                : Installations.FirstOrDefault();
+
+            if (SelectedInstallation is not null)
+            {
+                await _state.ApplyInstallationAsync(SelectedInstallation, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            _isSyncingInstallation = false;
+        }
+
+        RefreshDerivedState();
+    }
+
+    [RelayCommand]
+    public async Task ImportLocalInstallationAsync(CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(LocalInstallationPathInput))
+        {
+            return;
+        }
+
+        Result<LocalLarpInstallation> registerRes = await _runtimeManager
+            .RegisterExternalInstallationAsync(LocalInstallationPathInput, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (registerRes.IsFailure)
+        {
+            StatusMessage = registerRes.Error?.Message ?? string.Empty;
+            return;
+        }
+
+        LocalInstallationPathInput = string.Empty;
+        await RefreshInstallationsAsync(cancellationToken).ConfigureAwait(false);
+        StatusMessage = _localization.Translate(
+            "runtime.imported_ok",
+            new Dictionary<string, string> { ["name"] = registerRes.Value.DisplayName });
     }
 
     [RelayCommand]
@@ -187,6 +398,19 @@ public sealed partial class PlayViewModel : ViewModelBase
             GameExecutablePath = _state.GameExecutablePath;
         }
 
+        LocalLarpInstallation? inst = _state.ActiveInstallation;
+        if (inst is not null)
+        {
+            string kindLabel = _localization.Translate(inst.IsManaged ? "runtime.detected_managed" : "runtime.detected_external");
+            ActiveInstallationBuildSummary = string.IsNullOrWhiteSpace(inst.DetectedBuildInfo)
+                ? $"{inst.DisplayName} · {kindLabel}"
+                : $"{inst.DisplayName} · {kindLabel} · {inst.DetectedBuildInfo}";
+        }
+        else
+        {
+            ActiveInstallationBuildSummary = _localization.Translate("header.runtime_none");
+        }
+
         HardwareProfile? hw = _state.Hardware;
         if (hw is not null)
         {
@@ -230,6 +454,119 @@ public sealed partial class PlayViewModel : ViewModelBase
         if (previewPlan.IsSuccess)
         {
             CliPreview = $"larp.exe {string.Join(' ', previewPlan.Value.Arguments)}";
+        }
+    }
+
+    private async Task ActivateInstallationAsync(LocalLarpInstallation installation)
+    {
+        Result actRes = await _runtimeManager.ActivateTagAsync(installation.Id).ConfigureAwait(false);
+        if (actRes.IsSuccess)
+        {
+            await _state.ApplyInstallationAsync(installation).ConfigureAwait(false);
+        }
+    }
+
+    private void SelectSlideIndex(int index)
+    {
+        if (index < 0 || index >= CarouselSlides.Count)
+        {
+            return;
+        }
+
+        for (int i = 0; i < CarouselSlides.Count; i++)
+        {
+            CarouselSlides[i].IsActive = i == index;
+        }
+
+        ActiveSlideIndex = index;
+        ActiveSlide = CarouselSlides[index];
+
+        if (!string.IsNullOrWhiteSpace(ActiveSlide.LinkedExecutablePath))
+        {
+            GameExecutablePath = ActiveSlide.LinkedExecutablePath;
+        }
+    }
+
+    private void RebuildCarouselSlides()
+    {
+        int previousIndex = ActiveSlideIndex;
+        CarouselSlides.Clear();
+
+        Bitmap? horizon = TryLoadBundledBitmap("avares://LL.App/Assets/Banners/banner-horizon.jpg");
+        Bitmap? console = TryLoadBundledBitmap("avares://LL.App/Assets/Banners/banner-console.jpg");
+        Bitmap? shaders = TryLoadBundledBitmap("avares://LL.App/Assets/Banners/banner-shaders.jpg");
+
+        foreach (GameLibraryEntry entry in _state.GameLibrary)
+        {
+            Bitmap? cover = TryLoadLocalBitmap(entry.CoverImagePath) ?? horizon;
+            CarouselSlides.Add(new CarouselSlideItem(
+                entry.Id,
+                entry.Title,
+                entry.Subtitle,
+                _localization.Translate("carousel.custom_title_badge"),
+                cover,
+                entry.ExecutablePath));
+        }
+
+        CarouselSlides.Add(new CarouselSlideItem(
+            "showcase-horizon",
+            _localization.Translate("carousel.slide1_title"),
+            _localization.Translate("carousel.slide1_sub"),
+            "Xbox Series X|S",
+            horizon));
+
+        CarouselSlides.Add(new CarouselSlideItem(
+            "showcase-console",
+            _localization.Translate("carousel.slide2_title"),
+            _localization.Translate("carousel.slide2_sub"),
+            "Anti-Lag 2 · XeSS 2x",
+            console));
+
+        CarouselSlides.Add(new CarouselSlideItem(
+            "showcase-shaders",
+            _localization.Translate("carousel.slide3_title"),
+            _localization.Translate("carousel.slide3_sub"),
+            "BYOF · data/ Safe",
+            shaders));
+
+        int clampedIndex = CarouselSlides.Count == 0 ? 0 : Math.Clamp(previousIndex, 0, CarouselSlides.Count - 1);
+        SelectSlideIndex(clampedIndex);
+    }
+
+    private static Bitmap? TryLoadBundledBitmap(string uriString)
+    {
+        try
+        {
+            Uri uri = new(uriString);
+            if (!AssetLoader.Exists(uri))
+            {
+                return null;
+            }
+
+            using Stream stream = AssetLoader.Open(uri);
+            return new Bitmap(stream);
+        }
+        catch
+        {
+            // Headless unit tests without Avalonia app assets initialized safely render without bitmap.
+            return null;
+        }
+    }
+
+    private static Bitmap? TryLoadLocalBitmap(string? filePath)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+            {
+                return null;
+            }
+
+            return new Bitmap(filePath);
+        }
+        catch
+        {
+            return null;
         }
     }
 }

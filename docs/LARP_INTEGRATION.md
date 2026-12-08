@@ -38,6 +38,11 @@ Instead of asking users to manually extract zip archives and copy `data/` every 
 4. Ensure `data/` resides outside the versioned folder (pointed via `LARP_DATA_DIR` or junction/symlinked cleanly into the active runtime directory) so **user saves and `.ini` settings are never overwritten or deleted**.
 5. Update `active-runtime.json` pointer to `<tag>`. Rollback simply switches this pointer back to a previously installed `<tag>`.
 
+### Pre-Configured Local Installation Import
+Users who already maintain an unpacked `larp` folder (for example `larp-amd-fix-4.2`) can register its root path directly via `RegisterExternalInstallationAsync`:
+- Detects `bin/larp.exe` (or `larp.exe`), `BUILD.txt`, `game-dir.txt`, `launcher.ini`, and `options.ini` at the installation root.
+- Hydrates LL's `LaunchProfile` from the existing `options.ini` without altering or copying over the installation's `data/` saves or `cache/` compiled shaders (`LARP_DATA_DIR` and `LARP_CACHE_DIR` continue pointing to that installation's native folders when active).
+
 ---
 
 ## 3. CLI Subcommands (`larp.exe`)

@@ -113,8 +113,8 @@ public sealed partial class UpdatesViewModel : ViewModelBase
     [RelayCommand]
     public async Task RefreshLocalStateAsync(CancellationToken cancellationToken = default)
     {
-        Result<IReadOnlyList<string>> installed = await _runtimeManager.GetInstalledTagsAsync(cancellationToken).ConfigureAwait(false);
-        if (installed.IsSuccess)
+        Result<IReadOnlyList<string>>? installed = await _runtimeManager.GetInstalledTagsAsync(cancellationToken).ConfigureAwait(false);
+        if (installed is { IsSuccess: true })
         {
             InstalledTags.Clear();
             foreach (string tag in installed.Value)
@@ -123,11 +123,17 @@ public sealed partial class UpdatesViewModel : ViewModelBase
             }
         }
 
-        Result<string?> active = await _runtimeManager.GetActiveTagAsync(cancellationToken).ConfigureAwait(false);
-        if (active.IsSuccess)
+        Result<string?>? active = await _runtimeManager.GetActiveTagAsync(cancellationToken).ConfigureAwait(false);
+        if (active is { IsSuccess: true })
         {
             _state.UpdateActiveRuntimeTag(active.Value);
             SelectedInstalledTag = active.Value;
+        }
+
+        Result<LocalLarpInstallation?>? activeInst = await _runtimeManager.GetActiveInstallationAsync(cancellationToken).ConfigureAwait(false);
+        if (activeInst is { IsSuccess: true, Value: not null })
+        {
+            await _state.ApplyInstallationAsync(activeInst.Value, cancellationToken).ConfigureAwait(false);
         }
     }
 

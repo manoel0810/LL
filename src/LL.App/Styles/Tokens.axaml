@@ -35,6 +35,16 @@
     <GradientStop Color="#1FFF8A3D" Offset="1.0" />
   </LinearGradientBrush>
 
+  <LinearGradientBrush x:Key="LlHeroScrimBrush" StartPoint="0%,50%" EndPoint="100%,50%">
+    <GradientStop Color="#F00B0C12" Offset="0.0" />
+    <GradientStop Color="#CC0B0C12" Offset="0.52" />
+    <GradientStop Color="#330B0C12" Offset="1.0" />
+  </LinearGradientBrush>
+
+  <SolidColorBrush x:Key="LlHeroInkBrush" Color="#ECEEF3" />
+  <SolidColorBrush x:Key="LlHeroMutedBrush" Color="#C9CCD6" />
+  <SolidColorBrush x:Key="LlHeroControlBgBrush" Color="#9912131C" />
+
   <!-- Theme-Adaptive Color Tokens (Dark & Light) -->
   <ResourceDictionary.ThemeDictionaries>
     <ResourceDictionary x:Key="Dark">

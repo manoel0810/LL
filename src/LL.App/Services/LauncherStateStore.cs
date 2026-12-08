@@ -1,9 +1,12 @@
+using System.Text;
+using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using LL.Core.Abstractions;
 using LL.Core.Common;
 using LL.Core.Configuration;
 using LL.Core.Diagnostics;
 using LL.Core.Hardware;
+using LL.Core.Updates;
 using LL.Infrastructure.System;
 
 namespace LL.App.Services;
@@ -20,6 +23,7 @@ public enum AppThemePreference
 /// </summary>
 public sealed partial class LauncherStateStore : ObservableObject
 {
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
     private readonly IConfigSerializer _configSerializer;
     private readonly WorkspacePaths _paths;
 
@@ -45,6 +49,9 @@ public sealed partial class LauncherStateStore : ObservableObject
     private string? _activeRuntimeTag;
 
     [ObservableProperty]
+    private LocalLarpInstallation? _activeInstallation;
+
+    [ObservableProperty]
     private AppThemePreference _themePreference = AppThemePreference.Dark;
 
     [ObservableProperty]
@@ -52,6 +59,8 @@ public sealed partial class LauncherStateStore : ObservableObject
 
     [ObservableProperty]
     private CrashAdvice? _lastCrashAdvice;
+
+    public IReadOnlyList<GameLibraryEntry> GameLibrary { get; private set; } = [];
 
     public event EventHandler? StateChanged;
 
@@ -87,9 +96,95 @@ public sealed partial class LauncherStateStore : ObservableObject
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    public async Task ApplyInstallationAsync(
+        LocalLarpInstallation? installation,
+        CancellationToken cancellationToken = default)
+    {
+        ActiveInstallation = installation;
+        ActiveRuntimeTag = installation?.Id;
+
+        if (installation is not null)
+        {
+            if (string.IsNullOrWhiteSpace(GameExecutablePath) &&
+                !string.IsNullOrWhiteSpace(installation.DetectedGameDirectory))
+            {
+                GameExecutablePath = installation.DetectedGameDirectory;
+            }
+
+            LaunchProfile hydrated = Profile;
+            if (installation.DetectedConsoleProfile is { } detectedConsole)
+            {
+                hydrated = hydrated with { Console = detectedConsole };
+            }
+
+            if (File.Exists(installation.OptionsIniPath))
+            {
+                Result<IniDocument> iniRes = await _configSerializer
+                    .LoadAsync(installation.OptionsIniPath, cancellationToken)
+                    .ConfigureAwait(false);
+                if (iniRes.IsSuccess)
+                {
+                    hydrated = LarpConfigMapper.ApplyIniOverrides(hydrated, iniRes.Value);
+                }
+            }
+
+            Profile = hydrated;
+        }
+
+        StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public async Task LoadLibraryAsync(CancellationToken cancellationToken = default)
+    {
+        if (!File.Exists(_paths.LibraryFilePath))
+        {
+            GameLibrary = [];
+            return;
+        }
+
+        try
+        {
+            string json = await File.ReadAllTextAsync(_paths.LibraryFilePath, Utf8NoBom, cancellationToken).ConfigureAwait(false);
+            GameLibrary = JsonSerializer.Deserialize<List<GameLibraryEntry>>(json) ?? [];
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            GameLibrary = [];
+        }
+    }
+
+    public async Task AddOrUpdateLibraryEntryAsync(GameLibraryEntry entry, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+
+        List<GameLibraryEntry> updated = [.. GameLibrary];
+        int existingIndex = updated.FindIndex(e => string.Equals(e.Id, entry.Id, StringComparison.OrdinalIgnoreCase));
+        if (existingIndex >= 0)
+        {
+            updated[existingIndex] = entry;
+        }
+        else
+        {
+            updated.Insert(0, entry);
+        }
+
+        GameLibrary = updated;
+        Directory.CreateDirectory(_paths.WorkspaceDirectory);
+        string json = JsonSerializer.Serialize(updated, new JsonSerializerOptions { WriteIndented = true });
+        string tempPath = $"{_paths.LibraryFilePath}.{Guid.NewGuid():N}.tmp";
+        await File.WriteAllTextAsync(tempPath, json, Utf8NoBom, cancellationToken).ConfigureAwait(false);
+        File.Move(tempPath, _paths.LibraryFilePath, overwrite: true);
+
+        StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     public async Task<Result> SaveOptionsIniAsync(CancellationToken cancellationToken = default)
     {
-        string optionsPath = Path.Combine(_paths.DataDirectory, "options.ini");
+        string optionsPath = ActiveInstallation?.OptionsIniPath ?? Path.Combine(_paths.DataDirectory, "options.ini");
         Result<IniDocument> loaded = await _configSerializer.LoadAsync(optionsPath, cancellationToken).ConfigureAwait(false);
         IniDocument doc = loaded.IsSuccess ? loaded.Value : IniDocument.Empty();
 

@@ -24,7 +24,8 @@ public interface IConfigSerializer
 }
 
 /// <summary>
-/// Manages versioned <c>larp</c> installations while preserving user <c>data/</c> saves and settings.
+/// Manages versioned <c>larp</c> installations and user-selected external local installations
+/// while preserving user <c>data/</c> saves and settings.
 /// </summary>
 public interface ILarpRuntimeManager
 {
@@ -33,6 +34,18 @@ public interface ILarpRuntimeManager
     public Task<Result<string?>> GetActiveTagAsync(CancellationToken cancellationToken = default);
 
     public Task<Result> ActivateTagAsync(string tagName, CancellationToken cancellationToken = default);
+
+    public Task<Result<IReadOnlyList<LocalLarpInstallation>>> GetInstallationsAsync(CancellationToken cancellationToken = default);
+
+    public Task<Result<LocalLarpInstallation?>> GetActiveInstallationAsync(CancellationToken cancellationToken = default);
+
+    public Task<Result<LocalLarpInstallation>> RegisterExternalInstallationAsync(
+        string rootDirectoryPath,
+        CancellationToken cancellationToken = default);
+
+    public Task<Result> RemoveExternalInstallationAsync(
+        string installationId,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>

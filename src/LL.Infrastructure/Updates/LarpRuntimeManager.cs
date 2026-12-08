@@ -1,13 +1,17 @@
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using LL.Core.Abstractions;
 using LL.Core.Common;
+using LL.Core.Configuration;
+using LL.Core.Updates;
 using LL.Infrastructure.System;
 
 namespace LL.Infrastructure.Updates;
 
 /// <summary>
-/// Manages versioned <c>runtimes/larp/&lt;tag&gt;/</c> installations while keeping <c>data/</c> isolated for non-destructive updates and 1-click rollback.
+/// Manages versioned <c>runtimes/larp/&lt;tag&gt;/</c> installations and user-selected external local installations
+/// while keeping <c>data/</c> isolated for non-destructive updates and 1-click rollback.
 /// </summary>
 public sealed class LarpRuntimeManager : ILarpRuntimeManager
 {
@@ -54,7 +58,18 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
                 tagEl.ValueKind == JsonValueKind.String)
             {
                 string? tag = tagEl.GetString();
-                if (!string.IsNullOrWhiteSpace(tag) && Directory.Exists(_paths.GetRuntimeDirectory(tag)))
+                if (string.IsNullOrWhiteSpace(tag))
+                {
+                    return Result<string?>.Success(null);
+                }
+
+                if (Directory.Exists(_paths.GetRuntimeDirectory(tag)))
+                {
+                    return Result<string?>.Success(tag);
+                }
+
+                List<ExternalInstallationRecord> external = await LoadExternalRecordsAsync(cancellationToken).ConfigureAwait(false);
+                if (external.Any(e => string.Equals(e.Id, tag, StringComparison.OrdinalIgnoreCase) && File.Exists(ResolveExecutableInRoot(e.RootPath))))
                 {
                     return Result<string?>.Success(tag);
                 }
@@ -79,10 +94,18 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
             return Result.Failure("runtime.invalid_tag", "Runtime tag name cannot be empty.");
         }
 
-        string runtimeDir = _paths.GetRuntimeDirectory(tagName);
-        if (!Directory.Exists(runtimeDir))
+        bool isManaged = Directory.Exists(_paths.GetRuntimeDirectory(tagName));
+        bool isExternal = false;
+
+        if (!isManaged)
         {
-            return Result.Failure("runtime.not_installed", $"Runtime tag '{tagName}' is not installed.");
+            List<ExternalInstallationRecord> external = await LoadExternalRecordsAsync(cancellationToken).ConfigureAwait(false);
+            isExternal = external.Any(e => string.Equals(e.Id, tagName, StringComparison.OrdinalIgnoreCase) && ResolveExecutableInRoot(e.RootPath) is not null);
+        }
+
+        if (!isManaged && !isExternal)
+        {
+            return Result.Failure("runtime.not_installed", $"Runtime '{tagName}' is not installed.");
         }
 
         try
@@ -108,9 +131,130 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
         }
     }
 
-    public string? ResolveExecutablePath(string tagName)
+    public async Task<Result<IReadOnlyList<LocalLarpInstallation>>> GetInstallationsAsync(CancellationToken cancellationToken = default)
     {
-        string runtimeDir = _paths.GetRuntimeDirectory(tagName);
+        List<LocalLarpInstallation> list = [];
+
+        Result<IReadOnlyList<string>> managedResult = await GetInstalledTagsAsync(cancellationToken).ConfigureAwait(false);
+        if (managedResult.IsSuccess)
+        {
+            foreach (string tag in managedResult.Value)
+            {
+                string root = _paths.GetRuntimeDirectory(tag);
+                string exe = ResolveExecutableInRoot(root) ?? Path.Combine(root, "bin", "larp.exe");
+                string buildInfo = TryReadFirstLine(Path.Combine(root, "BUILD.txt")) ?? tag;
+
+                list.Add(new LocalLarpInstallation(
+                    tag,
+                    tag,
+                    root,
+                    exe,
+                    _paths.DataDirectory,
+                    Path.Combine(_paths.DataDirectory, "options.ini"),
+                    IsManaged: true,
+                    DetectedBuildInfo: buildInfo));
+            }
+        }
+
+        List<ExternalInstallationRecord> externals = await LoadExternalRecordsAsync(cancellationToken).ConfigureAwait(false);
+        foreach (ExternalInstallationRecord ext in externals)
+        {
+            string? exe = ResolveExecutableInRoot(ext.RootPath);
+            if (exe is null)
+            {
+                continue;
+            }
+
+            list.Add(BuildExternalModel(ext.Id, ext.RootPath, exe));
+        }
+
+        return Result<IReadOnlyList<LocalLarpInstallation>>.Success(list);
+    }
+
+    public async Task<Result<LocalLarpInstallation?>> GetActiveInstallationAsync(CancellationToken cancellationToken = default)
+    {
+        Result<string?> activeRes = await GetActiveTagAsync(cancellationToken).ConfigureAwait(false);
+        if (activeRes.IsFailure || string.IsNullOrWhiteSpace(activeRes.Value))
+        {
+            return Result<LocalLarpInstallation?>.Success(null);
+        }
+
+        Result<IReadOnlyList<LocalLarpInstallation>> allRes = await GetInstallationsAsync(cancellationToken).ConfigureAwait(false);
+        if (allRes.IsFailure)
+        {
+            return Result<LocalLarpInstallation?>.Failure(allRes.Error!);
+        }
+
+        LocalLarpInstallation? match = allRes.Value.FirstOrDefault(
+            i => string.Equals(i.Id, activeRes.Value, StringComparison.OrdinalIgnoreCase));
+
+        return Result<LocalLarpInstallation?>.Success(match);
+    }
+
+    public async Task<Result<LocalLarpInstallation>> RegisterExternalInstallationAsync(
+        string rootDirectoryPath,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(rootDirectoryPath))
+        {
+            return Result<LocalLarpInstallation>.Failure("runtime.invalid_path", "Installation path cannot be empty.");
+        }
+
+        string fullRoot = Path.GetFullPath(rootDirectoryPath.Trim());
+        if (!Directory.Exists(fullRoot))
+        {
+            return Result<LocalLarpInstallation>.Failure("runtime.dir_not_found", $"Directory '{fullRoot}' does not exist.");
+        }
+
+        string? exe = ResolveExecutableInRoot(fullRoot);
+        if (exe is null)
+        {
+            return Result<LocalLarpInstallation>.Failure(
+                "runtime.executable_not_found",
+                $"Could not find 'larp.exe' or 'bin/larp.exe' inside '{fullRoot}'.");
+        }
+
+        string id = ComputeExternalId(fullRoot);
+        List<ExternalInstallationRecord> records = await LoadExternalRecordsAsync(cancellationToken).ConfigureAwait(false);
+        if (!records.Any(r => string.Equals(r.Id, id, StringComparison.OrdinalIgnoreCase)))
+        {
+            records.Add(new ExternalInstallationRecord(id, fullRoot));
+            await SaveExternalRecordsAsync(records, cancellationToken).ConfigureAwait(false);
+        }
+
+        LocalLarpInstallation model = BuildExternalModel(id, fullRoot, exe);
+        Result activateRes = await ActivateTagAsync(id, cancellationToken).ConfigureAwait(false);
+        if (activateRes.IsFailure)
+        {
+            return Result<LocalLarpInstallation>.Failure(activateRes.Error!);
+        }
+
+        return Result<LocalLarpInstallation>.Success(model);
+    }
+
+    public async Task<Result> RemoveExternalInstallationAsync(string installationId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(installationId))
+        {
+            return Result.Failure("runtime.invalid_tag", "Installation ID cannot be empty.");
+        }
+
+        List<ExternalInstallationRecord> records = await LoadExternalRecordsAsync(cancellationToken).ConfigureAwait(false);
+        int removed = records.RemoveAll(r => string.Equals(r.Id, installationId, StringComparison.OrdinalIgnoreCase));
+        if (removed == 0)
+        {
+            return Result.Failure("runtime.not_installed", $"External installation '{installationId}' was not found.");
+        }
+
+        await SaveExternalRecordsAsync(records, cancellationToken).ConfigureAwait(false);
+        return Result.Success();
+    }
+
+    public string? ResolveExecutablePath(string tagName) =>
+        ResolveExecutableInRoot(_paths.GetRuntimeDirectory(tagName));
+
+    private static string? ResolveExecutableInRoot(string runtimeDir)
+    {
         if (!Directory.Exists(runtimeDir))
         {
             return null;
@@ -130,4 +274,99 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
 
         return Directory.EnumerateFiles(runtimeDir, "larp.exe", SearchOption.AllDirectories).FirstOrDefault();
     }
+
+    private static LocalLarpInstallation BuildExternalModel(string id, string rootPath, string exePath)
+    {
+        string folderName = Path.GetFileName(rootPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        if (string.IsNullOrWhiteSpace(folderName))
+        {
+            folderName = rootPath;
+        }
+
+        string dataDir = Path.Combine(rootPath, "data");
+        string optionsIni = File.Exists(Path.Combine(rootPath, "options.ini"))
+            ? Path.Combine(rootPath, "options.ini")
+            : Path.Combine(dataDir, "options.ini");
+
+        string? buildInfo = TryReadFirstLine(Path.Combine(rootPath, "BUILD.txt"));
+        string? gameDir = TryReadFirstLine(Path.Combine(rootPath, "game-dir.txt"));
+        string? launcherIni = TryReadFirstLine(Path.Combine(rootPath, "launcher.ini"));
+
+        ConsoleProfile? consoleProfile = launcherIni?.Trim().ToLowerInvariant() switch
+        {
+            "x" or "series-x" => ConsoleProfile.SeriesX,
+            "s" or "series-s" => ConsoleProfile.SeriesS,
+            _ => null
+        };
+
+        return new LocalLarpInstallation(
+            id,
+            folderName,
+            rootPath,
+            exePath,
+            dataDir,
+            optionsIni,
+            IsManaged: false,
+            DetectedBuildInfo: buildInfo,
+            DetectedGameDirectory: gameDir,
+            DetectedConsoleProfile: consoleProfile);
+    }
+
+    private static string? TryReadFirstLine(string path)
+    {
+        try
+        {
+            if (!File.Exists(path))
+            {
+                return null;
+            }
+
+            string? line = File.ReadLines(path, Utf8NoBom).FirstOrDefault(static l => !string.IsNullOrWhiteSpace(l));
+            return line?.Trim();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string ComputeExternalId(string fullRootPath)
+    {
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(fullRootPath.ToUpperInvariant()));
+        return $"local-{Convert.ToHexStringLower(hash)[..8]}";
+    }
+
+    private async Task<List<ExternalInstallationRecord>> LoadExternalRecordsAsync(CancellationToken cancellationToken)
+    {
+        if (!File.Exists(_paths.ExternalRuntimesFilePath))
+        {
+            return [];
+        }
+
+        try
+        {
+            string json = await File.ReadAllTextAsync(_paths.ExternalRuntimesFilePath, Utf8NoBom, cancellationToken).ConfigureAwait(false);
+            return JsonSerializer.Deserialize<List<ExternalInstallationRecord>>(json) ?? [];
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    private async Task SaveExternalRecordsAsync(List<ExternalInstallationRecord> records, CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(_paths.WorkspaceDirectory);
+        string json = JsonSerializer.Serialize(records, new JsonSerializerOptions { WriteIndented = true });
+        string tempPath = $"{_paths.ExternalRuntimesFilePath}.{Guid.NewGuid():N}.tmp";
+
+        await File.WriteAllTextAsync(tempPath, json, Utf8NoBom, cancellationToken).ConfigureAwait(false);
+        File.Move(tempPath, _paths.ExternalRuntimesFilePath, overwrite: true);
+    }
+
+    private sealed record ExternalInstallationRecord(string Id, string RootPath);
 }

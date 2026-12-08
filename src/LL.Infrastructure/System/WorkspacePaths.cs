@@ -19,6 +19,10 @@ public sealed record WorkspacePaths(string AppBaseDirectory, string WorkspaceDir
 
     public string ActiveRuntimeFilePath => Path.Combine(WorkspaceDirectory, "active-runtime.json");
 
+    public string ExternalRuntimesFilePath => Path.Combine(WorkspaceDirectory, "external-runtimes.json");
+
+    public string LibraryFilePath => Path.Combine(WorkspaceDirectory, "library.json");
+
     public string SelfUpdateStagingDirectory => Path.Combine(StagingDirectory, "self-update");
 
     public string GetRuntimeDirectory(string tagName)

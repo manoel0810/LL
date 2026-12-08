@@ -1,6 +1,7 @@
 using LL.Core.Abstractions;
 using LL.Core.Common;
 using LL.Core.Configuration;
+using LL.Core.Updates;
 using LL.Infrastructure.System;
 
 namespace LL.Infrastructure.Execution;
@@ -9,18 +10,20 @@ public sealed record LarpRunnerOptions(string? CompatibilityWrapperPath = null);
 
 /// <summary>
 /// Launches <c>larp.exe</c> natively on Windows or via a configured compatibility wrapper (Wine/Proton/CrossOver) on macOS/Linux,
-/// injecting isolated <c>LARP_DATA_DIR</c> and all <c>LARP_*</c> variables.
+/// preserving the active installation's <c>data/</c> and <c>cache/</c> directories.
 /// </summary>
 public sealed class LarpProcessRunner : ILarpProcessRunner
 {
     private readonly IProcessExecutor _processExecutor;
     private readonly WorkspacePaths _paths;
+    private readonly ILarpRuntimeManager? _runtimeManager;
     private readonly LarpRunnerOptions _options;
 
     public LarpProcessRunner(
         IProcessExecutor processExecutor,
         WorkspacePaths paths,
-        LarpRunnerOptions? options = null)
+        LarpRunnerOptions? options = null,
+        ILarpRuntimeManager? runtimeManager = null)
     {
         ArgumentNullException.ThrowIfNull(processExecutor);
         ArgumentNullException.ThrowIfNull(paths);
@@ -28,6 +31,7 @@ public sealed class LarpProcessRunner : ILarpProcessRunner
         _processExecutor = processExecutor;
         _paths = paths;
         _options = options ?? new LarpRunnerOptions();
+        _runtimeManager = runtimeManager;
     }
 
     public async Task<Result<int>> RunAsync(
@@ -43,8 +47,41 @@ public sealed class LarpProcessRunner : ILarpProcessRunner
             return Result<int>.Failure("runner.invalid_tag", "Runtime tag cannot be empty.");
         }
 
-        string runtimeDir = _paths.GetRuntimeDirectory(runtimeTag);
-        string? larpExe = ResolveLarpExecutable(runtimeDir);
+        string? larpExe = null;
+        string dataDir = _paths.DataDirectory;
+        string cacheDir = Path.Combine(_paths.DataDirectory, "cache");
+        string? workingDir = null;
+
+        if (_runtimeManager is not null)
+        {
+            Result<IReadOnlyList<LocalLarpInstallation>> installations = await _runtimeManager
+                .GetInstallationsAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            LocalLarpInstallation? matched = installations.IsSuccess
+                ? installations.Value.FirstOrDefault(i => string.Equals(i.Id, runtimeTag, StringComparison.OrdinalIgnoreCase))
+                : null;
+
+            if (matched is not null)
+            {
+                larpExe = File.Exists(matched.ExecutablePath) ? matched.ExecutablePath : ResolveLarpExecutable(matched.RootPath);
+                if (!matched.IsManaged)
+                {
+                    // Preserve external pre-configured installation's own data/ and cache/ folders.
+                    dataDir = matched.DataDirectoryPath;
+                    cacheDir = Path.Combine(matched.RootPath, "cache");
+                    workingDir = matched.RootPath;
+                }
+            }
+        }
+
+        if (larpExe is null)
+        {
+            string runtimeDir = _paths.GetRuntimeDirectory(runtimeTag);
+            larpExe = ResolveLarpExecutable(runtimeDir);
+            workingDir ??= Path.GetDirectoryName(larpExe);
+        }
+
         if (larpExe is null)
         {
             return Result<int>.Failure(
@@ -52,12 +89,12 @@ public sealed class LarpProcessRunner : ILarpProcessRunner
                 $"Could not locate larp.exe inside runtime '{runtimeTag}'.");
         }
 
-        Directory.CreateDirectory(_paths.DataDirectory);
+        Directory.CreateDirectory(dataDir);
 
         Dictionary<string, string> env = new(invocationPlan.EnvironmentVariables, StringComparer.Ordinal)
         {
-            ["LARP_DATA_DIR"] = _paths.DataDirectory,
-            ["LARP_CACHE_DIR"] = Path.Combine(_paths.DataDirectory, "cache")
+            ["LARP_DATA_DIR"] = dataDir,
+            ["LARP_CACHE_DIR"] = cacheDir
         };
 
         string targetExecutable;
@@ -84,7 +121,7 @@ public sealed class LarpProcessRunner : ILarpProcessRunner
         ProcessStartSpec spec = new(
             targetExecutable,
             finalArgs,
-            Path.GetDirectoryName(larpExe),
+            workingDir ?? Path.GetDirectoryName(larpExe),
             env);
 
         Result<ProcessExecutionResult> execResult = await _processExecutor

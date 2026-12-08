@@ -5,46 +5,68 @@
         x:Class="LL.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="{loc:Tr app.title}"
-        Width="1160"
-        Height="760"
+        Icon="avares://LL.App/Assets/ll-icon.png"
+        Width="1240"
+        Height="800"
         MinWidth="1040"
         MinHeight="680"
         Background="{DynamicResource LlBgBrush}"
         WindowStartupLocation="CenterScreen">
 
-  <DockPanel>
-    <!-- Top Glassmorphic Navigation Bar -->
-    <Border DockPanel.Dock="Top"
-            Height="64"
-            Background="{DynamicResource LlNavBgBrush}"
+  <Grid ColumnDefinitions="244,*">
+    <!-- Left SPA Navigation Rail -->
+    <Border Grid.Column="0"
+            Background="{DynamicResource LlSurfaceBrush}"
             BorderBrush="{DynamicResource LlBorderBrush}"
-            BorderThickness="0,0,0,1"
-            Padding="24,0">
-      <Grid ColumnDefinitions="Auto,*,Auto">
-        <!-- Brand Ring Mark + Title -->
-        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-          <Grid Width="28" Height="28">
-            <Ellipse Stroke="{DynamicResource LlTrackBrush}" StrokeThickness="4.5" />
-            <Arc StartAngle="-90"
-                 SweepAngle="245"
-                 Stretch="None"
-                 Stroke="{DynamicResource LlGradientAccentBrush}"
-                 StrokeThickness="4.5"
-                 StrokeLineCap="Round" />
-          </Grid>
-          <TextBlock Text="{loc:Tr app.brand_short}"
-                     FontFamily="{DynamicResource LlFontDisplay}"
-                     FontWeight="Black"
-                     FontSize="18"
-                     VerticalAlignment="Center" />
+            BorderThickness="0,0,1,0"
+            Padding="18,22">
+      <DockPanel>
+        <!-- Original LL Brand Emblem -->
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="12" Margin="4,0,0,26">
+          <Border Width="38"
+                  Height="38"
+                  CornerRadius="10"
+                  Background="{DynamicResource LlBgBrush}"
+                  BorderBrush="{DynamicResource LlBorderStrongBrush}"
+                  BorderThickness="1.2">
+            <Canvas Width="36" Height="36">
+              <Path Canvas.Left="7"
+                    Canvas.Top="7"
+                    Fill="{DynamicResource LlGradientAccentBrush}"
+                    Data="M 0,1 L 5,1 L 5,18 L 13,18 L 11,22 L 0,22 Z" />
+              <Path Canvas.Left="15"
+                    Canvas.Top="4"
+                    Fill="{DynamicResource LlGradientAccentBrush}"
+                    Data="M 0,0 L 5,0 L 5,15 L 13,15 L 11,19 L 0,19 Z" />
+            </Canvas>
+          </Border>
+          <StackPanel VerticalAlignment="Center" Spacing="1">
+            <TextBlock Text="{loc:Tr app.brand_short}"
+                       FontFamily="{DynamicResource LlFontDisplay}"
+                       FontWeight="Black"
+                       FontSize="19" />
+            <TextBlock Text="LARP LAUNCHER"
+                       FontFamily="{DynamicResource LlFontMono}"
+                       FontSize="9.5"
+                       Foreground="{DynamicResource LlMutedBrush}" />
+          </StackPanel>
         </StackPanel>
 
-        <!-- Section Navigation Pills -->
-        <StackPanel Grid.Column="1"
-                    Orientation="Horizontal"
-                    Spacing="6"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Center">
+        <!-- Bottom Runtime Status & Quick Theme Toggle -->
+        <StackPanel DockPanel.Dock="Bottom" Spacing="10" Margin="0,16,0,0">
+          <Border Classes="ll-card-soft" Padding="12,10">
+            <TextBlock Classes="ll-mono"
+                       Text="{Binding ActiveRuntimeSummary}"
+                       TextWrapping="Wrap" />
+          </Border>
+          <Button Classes="ll-secondary"
+                  HorizontalAlignment="Stretch"
+                  Command="{Binding ToggleThemeCommand}"
+                  Content="{loc:Tr header.theme_toggle}" />
+        </StackPanel>
+
+        <!-- SPA Navigation Pills -->
+        <StackPanel Spacing="6" VerticalAlignment="Top">
           <Button Classes="ll-nav-pill"
                   Classes.active="{Binding IsPlayActive}"
                   Command="{Binding NavigateToCommand}"
@@ -76,39 +98,31 @@
                   CommandParameter="{x:Static vm:LauncherSection.Settings}"
                   Content="{loc:Tr nav.settings}" />
         </StackPanel>
-
-        <!-- Active Runtime Badge + Quick Theme Toggle -->
-        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-          <Border Classes="ll-card-soft" Padding="12,6" CornerRadius="{DynamicResource LlRadiusPill}">
-            <TextBlock Classes="ll-mono"
-                       Text="{Binding ActiveRuntimeSummary}"
-                       VerticalAlignment="Center" />
-          </Border>
-          <Button Classes="ll-secondary"
-                  Padding="12,7"
-                  Command="{Binding ToggleThemeCommand}"
-                  Content="{loc:Tr header.theme_toggle}" />
-        </StackPanel>
-      </Grid>
+      </DockPanel>
     </Border>
 
-    <!-- Bottom BYOF Legal Notice Strip -->
-    <Border DockPanel.Dock="Bottom"
-            Background="{DynamicResource LlSurfaceSoftBrush}"
-            BorderBrush="{DynamicResource LlBorderBrush}"
-            BorderThickness="0,1,0,0"
-            Padding="24,8">
-      <TextBlock Classes="ll-muted"
-                 FontSize="11"
-                 HorizontalAlignment="Center"
-                 Text="{loc:Tr app.byof_notice}" />
-    </Border>
+    <!-- SPA Content Viewport + Footer -->
+    <DockPanel Grid.Column="1">
+      <Border DockPanel.Dock="Bottom"
+              Background="{DynamicResource LlSurfaceSoftBrush}"
+              BorderBrush="{DynamicResource LlBorderBrush}"
+              BorderThickness="0,1,0,0"
+              Padding="24,8">
+        <TextBlock Classes="ll-muted"
+                   FontSize="11"
+                   HorizontalAlignment="Center"
+                   Text="{loc:Tr app.byof_notice}" />
+      </Border>
 
-    <!-- Main Scrollable Content Area -->
-    <ScrollViewer Padding="28,24">
-      <ContentControl MaxWidth="1120"
-                      HorizontalAlignment="Stretch"
-                      Content="{Binding CurrentContent}" />
-    </ScrollViewer>
-  </DockPanel>
+      <ScrollViewer Padding="28,24">
+        <TransitioningContentControl MaxWidth="1120"
+                                     HorizontalAlignment="Stretch"
+                                     Content="{Binding CurrentContent}">
+          <TransitioningContentControl.PageTransition>
+            <CrossFade Duration="0:0:0.22" />
+          </TransitioningContentControl.PageTransition>
+        </TransitioningContentControl>
+      </ScrollViewer>
+    </DockPanel>
+  </Grid>
 </Window>

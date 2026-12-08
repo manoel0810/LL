@@ -173,6 +173,39 @@ public sealed class LarpRuntimeAndUpdaterTests : IDisposable
         Assert.False(File.Exists(Path.Combine(paths.WorkspaceDirectory, "evil.txt")));
     }
 
+    [Fact]
+    public async Task RegisterExternalInstallationAsync_PreConfiguredFolder_DetectsMetadataAndActivates()
+    {
+        Directory.CreateDirectory(_tempDir);
+        WorkspacePaths paths = new(Path.Combine(_tempDir, "app"), Path.Combine(_tempDir, "ws"));
+        string extRoot = Path.Combine(_tempDir, "larp-amd-fix-4.2");
+        Directory.CreateDirectory(Path.Combine(extRoot, "bin"));
+        Directory.CreateDirectory(Path.Combine(extRoot, "data"));
+        await File.WriteAllTextAsync(Path.Combine(extRoot, "bin", "larp.exe"), "stub");
+        await File.WriteAllTextAsync(Path.Combine(extRoot, "BUILD.txt"), "larp.exe tag amd-4.6");
+        await File.WriteAllTextAsync(Path.Combine(extRoot, "game-dir.txt"), @"D:\LocalGames\Title");
+        await File.WriteAllTextAsync(Path.Combine(extRoot, "launcher.ini"), "s");
+        await File.WriteAllTextAsync(Path.Combine(extRoot, "options.ini"), "wave_lanes = 32\n");
+
+        LarpRuntimeManager manager = new(paths);
+        Result<LocalLarpInstallation> register = await manager.RegisterExternalInstallationAsync(extRoot);
+
+        Assert.True(register.IsSuccess);
+        Assert.False(register.Value.IsManaged);
+        Assert.Equal("larp-amd-fix-4.2", register.Value.DisplayName);
+        Assert.Equal("larp.exe tag amd-4.6", register.Value.DetectedBuildInfo);
+        Assert.Equal(@"D:\LocalGames\Title", register.Value.DetectedGameDirectory);
+        Assert.Equal(LL.Core.Configuration.ConsoleProfile.SeriesS, register.Value.DetectedConsoleProfile);
+        Assert.Equal(Path.Combine(extRoot, "options.ini"), register.Value.OptionsIniPath);
+
+        Result<LocalLarpInstallation?> active = await manager.GetActiveInstallationAsync();
+        Assert.True(active.IsSuccess);
+        Assert.Equal(register.Value.Id, active.Value?.Id);
+
+        Result removed = await manager.RemoveExternalInstallationAsync(register.Value.Id);
+        Assert.True(removed.IsSuccess);
+    }
+
     private async Task<string> CreateSampleRuntimeZipAsync(string fileName, string version)
     {
         Directory.CreateDirectory(_tempDir);

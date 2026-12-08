@@ -125,7 +125,14 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
                 })
         ]);
 
-        PlayViewModel playVm = new(hwDetector, new SmartPresetEngine(), runner, new CrashAdvisor(), localization, state);
+        PlayViewModel playVm = new(
+            hwDetector,
+            new SmartPresetEngine(),
+            runner,
+            Substitute.For<ILarpRuntimeManager>(),
+            new CrashAdvisor(),
+            localization,
+            state);
         DiagnosticsViewModel diagVm = new(state, Substitute.For<ILogBundler>(), localization, paths);
 
         await playVm.RefreshHardwareAsync();
@@ -182,6 +189,43 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         Assert.True(vm.RequiresShaderRecompile);
         Assert.True(vm.SuggestsWaveLanesReset);
         Assert.Equal(2, vm.InstalledTags.Count);
+    }
+
+    [Fact]
+    public async Task PlayViewModel_CarouselAndImportLocalLarp_NavigatesSlidesAndHydratesOptions()
+    {
+        string extRoot = Path.Combine(_tempDir, "larp-amd-fix-4.2");
+        Directory.CreateDirectory(Path.Combine(extRoot, "bin"));
+        Directory.CreateDirectory(Path.Combine(extRoot, "data"));
+        await File.WriteAllTextAsync(Path.Combine(extRoot, "bin", "larp.exe"), "stub");
+        await File.WriteAllTextAsync(Path.Combine(extRoot, "BUILD.txt"), "amd-4.6");
+        await File.WriteAllTextAsync(Path.Combine(extRoot, "game-dir.txt"), @"D:\Local\Game");
+        await File.WriteAllTextAsync(Path.Combine(extRoot, "launcher.ini"), "s");
+        await File.WriteAllTextAsync(Path.Combine(extRoot, "options.ini"), "stream_budget = 3072\n");
+
+        WorkspacePaths paths = new(Path.Combine(_tempDir, "app"), Path.Combine(_tempDir, "ws"));
+        using ServiceProvider provider = global::LL.App.App.BuildServiceProvider(paths);
+        PlayViewModel playVm = provider.GetRequiredService<PlayViewModel>();
+        LauncherStateStore state = provider.GetRequiredService<LauncherStateStore>();
+
+        Assert.Equal(3, playVm.CarouselSlides.Count);
+        Assert.Equal(0, playVm.ActiveSlideIndex);
+        playVm.NextSlide();
+        Assert.Equal(1, playVm.ActiveSlideIndex);
+        playVm.PreviousSlide();
+        Assert.Equal(0, playVm.ActiveSlideIndex);
+
+        await playVm.AddCustomTitleSlideAsync("My Title", @"D:\Local\Game\game.exe");
+        Assert.Equal(4, playVm.CarouselSlides.Count);
+        Assert.Equal("My Title", playVm.ActiveSlide?.Title);
+
+        playVm.LocalInstallationPathInput = extRoot;
+        await playVm.ImportLocalInstallationAsync();
+
+        Assert.NotNull(state.ActiveInstallation);
+        Assert.Equal("larp-amd-fix-4.2", state.ActiveInstallation.DisplayName);
+        Assert.Equal(ConsoleProfile.SeriesS, state.Profile.Console);
+        Assert.Equal(3072, state.Profile.StreamBudgetMb);
     }
 
     [Fact]

@@ -6,53 +6,176 @@
              x:DataType="vm:PlayViewModel">
 
   <StackPanel Spacing="18">
-    <!-- Hero Launch Card -->
-    <Border Classes="ll-card">
-      <StackPanel Spacing="16">
-        <StackPanel Spacing="6">
-          <TextBlock Classes="ll-hero-title" Text="{loc:Tr play.hero_title}" />
-          <TextBlock Classes="ll-muted" Text="{loc:Tr play.hero_subtitle}" />
-        </StackPanel>
+    <!-- Minecraft-Launcher-Inspired Hero Game Carousel -->
+    <Border CornerRadius="{DynamicResource LlRadiusCard}"
+            ClipToBounds="True"
+            BorderBrush="{DynamicResource LlBorderBrush}"
+            BorderThickness="1"
+            Height="310"
+            PointerEntered="OnCarouselPointerEntered"
+            PointerExited="OnCarouselPointerExited">
+      <Grid>
+        <TransitioningContentControl Content="{Binding ActiveSlide}">
+          <TransitioningContentControl.PageTransition>
+            <PageSlide Duration="0:0:0.32" Orientation="Horizontal" />
+          </TransitioningContentControl.PageTransition>
+          <TransitioningContentControl.ContentTemplate>
+            <DataTemplate DataType="vm:CarouselSlideItem">
+              <Grid>
+                <Image Source="{Binding BannerImage}" Stretch="UniformToFill" />
+                <Border Background="{DynamicResource LlHeroScrimBrush}" />
+                <StackPanel VerticalAlignment="Center"
+                            HorizontalAlignment="Left"
+                            MaxWidth="620"
+                            Margin="64,24,64,44"
+                            Spacing="10">
+                  <Border Background="{DynamicResource LlHeroControlBgBrush}"
+                          BorderBrush="{DynamicResource LlAccentVioletBrush}"
+                          BorderThickness="1"
+                          CornerRadius="{DynamicResource LlRadiusPill}"
+                          Padding="12,5"
+                          HorizontalAlignment="Left">
+                    <TextBlock Classes="ll-mono"
+                               Foreground="{DynamicResource LlHeroInkBrush}"
+                               Text="{Binding Badge}" />
+                  </Border>
+                  <TextBlock Classes="ll-hero-title"
+                             Foreground="{DynamicResource LlHeroInkBrush}"
+                             Text="{Binding Title}"
+                             TextWrapping="Wrap" />
+                  <TextBlock FontSize="14"
+                             Foreground="{DynamicResource LlHeroMutedBrush}"
+                             Text="{Binding Subtitle}"
+                             TextWrapping="Wrap" />
+                </StackPanel>
+              </Grid>
+            </DataTemplate>
+          </TransitioningContentControl.ContentTemplate>
+        </TransitioningContentControl>
 
-        <Border Classes="ll-banner-info"
-                IsVisible="{Binding RecommendedBadgeText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-          <TextBlock Classes="ll-tabular"
-                     FontWeight="SemiBold"
-                     Foreground="{DynamicResource LlInfoFgBrush}"
-                     Text="{Binding RecommendedBadgeText}" />
-        </Border>
-
-        <StackPanel Spacing="6">
-          <TextBlock Classes="ll-subhead" Text="{loc:Tr play.game_exe_label}" />
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-            <TextBox Grid.Column="0"
-                     Classes="ll-input"
-                     Text="{Binding GameExecutablePath}"
-                     Watermark="{loc:Tr play.game_exe_watermark}" />
-            <Button Grid.Column="1"
-                    Classes="ll-secondary"
-                    Click="OnBrowseExecutableClick"
-                    Content="{loc:Tr play.browse_button}" />
-          </Grid>
-        </StackPanel>
-
-        <WrapPanel Orientation="Horizontal">
+        <!-- Carousel Overlay Actions + Navigation Controls -->
+        <StackPanel Orientation="Horizontal"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Bottom"
+                    Spacing="10"
+                    Margin="64,0,0,22">
           <Button Classes="ll-primary"
-                  Margin="0,0,12,8"
                   IsEnabled="{Binding CanLaunch}"
                   Command="{Binding LaunchCommand}"
                   Content="{loc:Tr play.launch_cta}" />
           <Button Classes="ll-secondary"
-                  Margin="0,0,12,8"
                   Command="{Binding ApplyRecommendedSettingsCommand}"
                   Content="{loc:Tr play.apply_recommended}" />
           <Button Classes="ll-secondary"
-                  Margin="0,0,0,8"
-                  Command="{Binding RefreshHardwareCommand}"
-                  Content="{loc:Tr play.hardware_refresh}" />
-        </WrapPanel>
+                  Click="OnAddTitleCoverClick"
+                  Content="{loc:Tr carousel.add_title}" />
+        </StackPanel>
 
-        <TextBlock Classes="ll-muted" Text="{Binding StatusMessage}" />
+        <Button Classes="ll-carousel-arrow"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Center"
+                Margin="14,0,0,0"
+                Command="{Binding PreviousSlideCommand}"
+                Content="{loc:Tr carousel.prev}" />
+
+        <Button Classes="ll-carousel-arrow"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Center"
+                Margin="0,0,14,0"
+                Command="{Binding NextSlideCommand}"
+                Content="{loc:Tr carousel.next}" />
+
+        <!-- Slide Indicator Dots -->
+        <ItemsControl ItemsSource="{Binding CarouselSlides}"
+                      HorizontalAlignment="Right"
+                      VerticalAlignment="Bottom"
+                      Margin="0,0,24,26">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Orientation="Horizontal" Spacing="8" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:CarouselSlideItem">
+              <Button Classes="ll-carousel-dot"
+                      Classes.active="{Binding IsActive}"
+                      Command="{Binding $parent[UserControl].((vm:PlayViewModel)DataContext).SelectSlideCommand}"
+                      CommandParameter="{Binding}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Grid>
+    </Border>
+
+    <!-- Local / Pre-Configured Larp Installation & BYOF Game Path -->
+    <Border Classes="ll-card">
+      <StackPanel Spacing="16">
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="20">
+          <!-- Existing or Managed Larp Installation -->
+          <StackPanel Grid.Column="0" Spacing="8">
+            <TextBlock Classes="ll-subhead" Text="{loc:Tr runtime.local_title}" />
+            <TextBlock Classes="ll-muted" Text="{loc:Tr runtime.local_subtitle}" />
+
+            <ComboBox Classes="ll-combo"
+                      HorizontalAlignment="Stretch"
+                      ItemsSource="{Binding Installations}"
+                      SelectedItem="{Binding SelectedInstallation}"
+                      DisplayMemberBinding="{Binding DisplayName}" />
+
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+              <TextBox Grid.Column="0"
+                       Classes="ll-input"
+                       Text="{Binding LocalInstallationPathInput}"
+                       Watermark="{loc:Tr runtime.folder_watermark}" />
+              <Button Grid.Column="1"
+                      Classes="ll-secondary"
+                      Click="OnBrowseLarpFolderClick"
+                      Content="{loc:Tr runtime.select_folder}" />
+              <Button Grid.Column="2"
+                      Classes="ll-secondary"
+                      Command="{Binding ImportLocalInstallationCommand}"
+                      Content="{loc:Tr runtime.import_button}" />
+            </Grid>
+
+            <TextBlock Classes="ll-mono"
+                       Text="{Binding ActiveInstallationBuildSummary}"
+                       TextWrapping="Wrap" />
+          </StackPanel>
+
+          <!-- BYOF Game Executable Path -->
+          <StackPanel Grid.Column="1" Spacing="8">
+            <TextBlock Classes="ll-subhead" Text="{loc:Tr play.game_exe_label}" />
+            <TextBlock Classes="ll-muted" Text="{loc:Tr play.hero_subtitle}" />
+
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <TextBox Grid.Column="0"
+                       Classes="ll-input"
+                       Text="{Binding GameExecutablePath}"
+                       Watermark="{loc:Tr play.game_exe_watermark}" />
+              <Button Grid.Column="1"
+                      Classes="ll-secondary"
+                      Click="OnBrowseExecutableClick"
+                      Content="{loc:Tr play.browse_button}" />
+            </Grid>
+
+            <Border Classes="ll-banner-info"
+                    IsVisible="{Binding RecommendedBadgeText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+              <TextBlock Classes="ll-tabular"
+                         FontWeight="SemiBold"
+                         Foreground="{DynamicResource LlInfoFgBrush}"
+                         Text="{Binding RecommendedBadgeText}" />
+            </Border>
+
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button Classes="ll-secondary"
+                      Command="{Binding RefreshHardwareCommand}"
+                      Content="{loc:Tr play.hardware_refresh}" />
+              <TextBlock Classes="ll-muted"
+                         VerticalAlignment="Center"
+                         Text="{Binding StatusMessage}" />
+            </StackPanel>
+          </StackPanel>
+        </Grid>
       </StackPanel>
     </Border>
 

@@ -123,18 +123,20 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
         await Settings.ReloadLocalesAsync(cancellationToken).ConfigureAwait(false);
+        await _state.LoadLibraryAsync(cancellationToken).ConfigureAwait(false);
         await Updates.RefreshLocalStateAsync(cancellationToken).ConfigureAwait(false);
+        await Play.RefreshInstallationsAsync(cancellationToken).ConfigureAwait(false);
         await Play.RefreshHardwareAsync(cancellationToken).ConfigureAwait(false);
         Play.RefreshDerivedState();
     }
 
     private void RefreshRuntimeBadge()
     {
-        string? tag = _state.ActiveRuntimeTag;
-        ActiveRuntimeSummary = string.IsNullOrWhiteSpace(tag)
+        string? label = _state.ActiveInstallation?.DisplayName ?? _state.ActiveRuntimeTag;
+        ActiveRuntimeSummary = string.IsNullOrWhiteSpace(label)
             ? _localization.Translate("header.runtime_none")
             : _localization.Translate(
                 "header.runtime_active",
-                new Dictionary<string, string> { ["tag"] = tag });
+                new Dictionary<string, string> { ["tag"] = label });
     }
 }

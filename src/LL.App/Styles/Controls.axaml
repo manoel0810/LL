@@ -50,6 +50,16 @@
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusCard}" />
     <Setter Property="Padding" Value="22" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="BorderBrush" Duration="0:0:0.18" Easing="CubicEaseOut" />
+        <BrushTransition Property="Background" Duration="0:0:0.18" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <Style Selector="Border.ll-card:pointerover">
+    <Setter Property="BorderBrush" Value="{DynamicResource LlBorderStrongBrush}" />
   </Style>
 
   <Style Selector="Border.ll-card-soft">
@@ -98,10 +108,26 @@
     <Setter Property="FontFamily" Value="{DynamicResource LlFontDisplay}" />
     <Setter Property="FontWeight" Value="Bold" />
     <Setter Property="FontSize" Value="14" />
-    <Setter Property="Padding" Value="20,12" />
+    <Setter Property="Padding" Value="22,12" />
     <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusControl}" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="RenderTransform" Value="scale(1)" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.16" Easing="CubicEaseOut" />
+        <DoubleTransition Property="Opacity" Duration="0:0:0.16" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <Style Selector="Button.ll-primary:pointerover">
+    <Setter Property="RenderTransform" Value="scale(1.02)" />
+    <Setter Property="Opacity" Value="0.94" />
+  </Style>
+
+  <Style Selector="Button.ll-primary:pressed">
+    <Setter Property="RenderTransform" Value="scale(0.97)" />
   </Style>
 
   <Style Selector="Button.ll-secondary">
@@ -114,6 +140,23 @@
     <Setter Property="Padding" Value="16,10" />
     <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusControl}" />
     <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="RenderTransform" Value="scale(1)" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.15" Easing="CubicEaseOut" />
+        <BrushTransition Property="Background" Duration="0:0:0.15" Easing="CubicEaseOut" />
+        <BrushTransition Property="BorderBrush" Duration="0:0:0.15" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <Style Selector="Button.ll-secondary:pointerover">
+    <Setter Property="BorderBrush" Value="{DynamicResource LlAccentVioletBrush}" />
+    <Setter Property="RenderTransform" Value="scale(1.01)" />
+  </Style>
+
+  <Style Selector="Button.ll-secondary:pressed">
+    <Setter Property="RenderTransform" Value="scale(0.98)" />
   </Style>
 
   <Style Selector="Button.ll-nav-pill">
@@ -123,35 +166,130 @@
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="FontFamily" Value="{DynamicResource LlFontDisplay}" />
     <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="FontSize" Value="13" />
-    <Setter Property="Padding" Value="14,8" />
+    <Setter Property="FontSize" Value="13.5" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="Padding" Value="14,11" />
     <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusControl}" />
     <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="RenderTransform" Value="translateX(0px)" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18" Easing="CubicEaseOut" />
+        <BrushTransition Property="Background" Duration="0:0:0.18" Easing="CubicEaseOut" />
+        <BrushTransition Property="BorderBrush" Duration="0:0:0.18" Easing="CubicEaseOut" />
+        <BrushTransition Property="Foreground" Duration="0:0:0.18" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <Style Selector="Button.ll-nav-pill:pointerover">
+    <Setter Property="Background" Value="{DynamicResource LlSurfaceSoftBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource LlInkBrush}" />
+    <Setter Property="RenderTransform" Value="translateX(3px)" />
   </Style>
 
   <Style Selector="Button.ll-nav-pill.active">
     <Setter Property="Background" Value="{DynamicResource LlSurfaceElevatedBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource LlInkBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource LlAccentVioletBrush}" />
+    <Setter Property="RenderTransform" Value="translateX(4px)" />
+  </Style>
+
+  <Style Selector="Button.ll-carousel-arrow">
+    <Setter Property="Width" Value="38" />
+    <Setter Property="Height" Value="38" />
+    <Setter Property="CornerRadius" Value="999" />
+    <Setter Property="Background" Value="{DynamicResource LlHeroControlBgBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource LlHeroInkBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LlBorderStrongBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="FontSize" Value="16" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="RenderTransform" Value="scale(1)" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.15" Easing="CubicEaseOut" />
+        <BrushTransition Property="BorderBrush" Duration="0:0:0.15" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <Style Selector="Button.ll-carousel-arrow:pointerover">
+    <Setter Property="BorderBrush" Value="{DynamicResource LlAccentVioletBrush}" />
+    <Setter Property="RenderTransform" Value="scale(1.08)" />
+  </Style>
+
+  <Style Selector="Button.ll-carousel-dot">
+    <Setter Property="Width" Value="10" />
+    <Setter Property="Height" Value="10" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="CornerRadius" Value="999" />
+    <Setter Property="Background" Value="{DynamicResource LlTrackBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Width" Duration="0:0:0.20" Easing="CubicEaseOut" />
+        <BrushTransition Property="Background" Duration="0:0:0.20" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <Style Selector="Button.ll-carousel-dot.active">
+    <Setter Property="Width" Value="26" />
+    <Setter Property="Background" Value="{DynamicResource LlGradientAccentBrush}" />
   </Style>
 
   <Style Selector="TextBox.ll-input">
     <Setter Property="Background" Value="{DynamicResource LlSurfaceSoftBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource LlInkBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource LlBorderStrongBrush}" />
-    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderThickness" Value="1.5" />
     <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusControl}" />
     <Setter Property="Padding" Value="12,9" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="BorderBrush" Duration="0:0:0.18" Easing="CubicEaseOut" />
+        <BrushTransition Property="Background" Duration="0:0:0.18" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <Style Selector="TextBox.ll-input:pointerover /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{DynamicResource LlAccentVioletBrush}" />
+  </Style>
+
+  <Style Selector="TextBox.ll-input:focus /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{DynamicResource LlAccentPinkBrush}" />
+    <Setter Property="Background" Value="{DynamicResource LlSurfaceElevatedBrush}" />
   </Style>
 
   <Style Selector="ComboBox.ll-combo">
     <Setter Property="Background" Value="{DynamicResource LlSurfaceSoftBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource LlInkBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource LlBorderStrongBrush}" />
-    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderThickness" Value="1.5" />
     <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusControl}" />
     <Setter Property="Padding" Value="12,8" />
     <Setter Property="MinWidth" Value="180" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="BorderBrush" Duration="0:0:0.18" Easing="CubicEaseOut" />
+        <BrushTransition Property="Background" Duration="0:0:0.18" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <Style Selector="ComboBox.ll-combo:pointerover">
+    <Setter Property="BorderBrush" Value="{DynamicResource LlAccentVioletBrush}" />
+  </Style>
+
+  <Style Selector="ComboBox.ll-combo:focus">
+    <Setter Property="BorderBrush" Value="{DynamicResource LlAccentPinkBrush}" />
   </Style>
 
   <Style Selector="ProgressBar.ll-progress">

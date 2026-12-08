@@ -1,0 +1,19 @@
+using LL.Core.Configuration;
+
+namespace LL.Core.Updates;
+
+/// <summary>
+/// Represents either a launcher-managed runtime under <c>runtimes/larp/&lt;tag&gt;/</c>
+/// or an existing local installation selected by the user (e.g., <c>larp-amd-fix-4.2</c>).
+/// </summary>
+public sealed record LocalLarpInstallation(
+    string Id,
+    string DisplayName,
+    string RootPath,
+    string ExecutablePath,
+    string DataDirectoryPath,
+    string OptionsIniPath,
+    bool IsManaged,
+    string? DetectedBuildInfo = null,
+    string? DetectedGameDirectory = null,
+    ConsoleProfile? DetectedConsoleProfile = null);

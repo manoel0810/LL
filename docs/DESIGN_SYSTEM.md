@@ -89,8 +89,9 @@ Bundled font assets in `LL.App/Assets/Fonts/` ensure identical rendering across 
   - Buttons, TextBoxes, ComboBoxes, Navigation Pills: `14px` (`LlRadiusControl`)
   - Status Badges & Chips: `999px` (pill) or `8px` (`LlRadiusChip`)
 - **Card Framing**: `1px` solid `LlBorderBrush`, `20px–24px` inner padding, `16px` gap between sibling cards.
-- **Navigation Shell**:
-  - Top glassmorphic header bar (`64px` height) with the **LL circular gradient ring mark**, section navigation pills, active `larp` version indicator, and quick theme toggle.
+- **SPA Navigation Shell**:
+  - Left vertical SPA rail (`244px` width) featuring the **original interlocking geometric `LL` prism emblem** (`Assets/ll-icon.png`), animated navigation pills (`translateX` + border highlight), active `larp` installation status card, and quick theme toggle.
+  - Content stage uses `TransitioningContentControl` (`CrossFade` `220ms`) for smooth SPA view switching, plus `CubicEaseOut` hover/focus/press transitions on cards, buttons, and inputs.
   - Responsive layout supporting minimum `1040×680` desktop windows cleanly with fluid grid wrapping.
 
 ---
@@ -98,8 +99,9 @@ Bundled font assets in `LL.App/Assets/Fonts/` ensure identical rendering across 
 ## 5. Core Screen Anatomy
 
 1. **Play (Start)**
-   - **Hero Launch Card**: Title path picker, detected GPU/VRAM pill, recommended console profile (`Series X` vs. `Series S`), **"Apply Recommended Settings"** smart button, and gradient **Launch** CTA.
-   - **Preflight Health Strip**: Compact status pills checking Game Folder validity, RAM + Page File (`>= 11 GB`), GPU Mesh Shader support (`RX 6000+` / `RTX 2000+`), and installed `larp` version.
+   - **Hero Game Carousel (Minecraft-Launcher-Inspired)**: Full-bleed `22px` hero showcase using horizontal `PageSlide` transitions, original Vice/Sunset banners (plus optional user-supplied BYOF custom covers), prev/next arrows, animated indicator dots, recommended profile badge, and gradient **Launch** CTA.
+   - **Local Installation & BYOF Selector**: Switcher for managed runtimes or pre-configured external local `larp` folders (hydrating `options.ini`, `BUILD.txt`, `game-dir.txt`, `launcher.ini` non-destructively) + executable picker.
+   - **Preflight Health Strip & Hardware Card**: Compact status pills checking Game Folder validity, RAM + Page File (`>= 11 GB`), GPU Mesh Shader support (`RX 6000+` / `RTX 2000+`), and installed `larp` version.
 2. **Graphics & Smart Presets**
    - Display mode (`Windowed`, `Borderless`, `Fullscreen`), target refresh, HDR10 (`LARP_HDR`, paper white / max nits), FPS cap, Upscaler, Frame Generation (`XeSS 2x`, `FSR 2x`, `DLSS-G`), Low Latency (`Anti-Lag 2`, `Reflex`), Stream Budget.
    - Unsupported options for the detected GPU vendor are hidden or cleanly gated with an explanation tooltip.

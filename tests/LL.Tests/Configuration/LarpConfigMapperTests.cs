@@ -67,7 +67,7 @@ public sealed class LarpConfigMapperTests
         Assert.Equal("fewer", plan.OptionsIniValues["compile_threads"]);
         Assert.Equal("off", plan.OptionsIniValues["antilag2"]);
         Assert.Equal("off", plan.OptionsIniValues["xess_fg"]);
-        Assert.Equal("larp", plan.OptionsIniValues["fg_proxy"]);
+        Assert.Equal("off", plan.OptionsIniValues["fg_proxy"]);
     }
 
     [Fact]
@@ -105,12 +105,46 @@ public sealed class LarpConfigMapperTests
         Assert.Equal("default", plan.OptionsIniValues["stream_budget"]);
         Assert.Equal("off", plan.OptionsIniValues["fg_hudless"]);
         Assert.Equal("on", plan.OptionsIniValues["antilag2"]);
-        Assert.Equal("on", plan.OptionsIniValues["no_live_quads"]);
-        Assert.Equal("on", plan.OptionsIniValues["pipeline_hold"]);
-        Assert.Equal("auto", plan.OptionsIniValues["fg_proxy"]);
+        Assert.Equal("all", plan.OptionsIniValues["no_live_quads"]);
+        Assert.Equal("drawn", plan.OptionsIniValues["pipeline_hold"]);
+        Assert.Equal("2", plan.OptionsIniValues["xess_fg"]);
+        Assert.Equal("on", plan.OptionsIniValues["fg_proxy"]);
 
         LaunchProfile keysProfile = LaunchProfile.Default with { Prompts = ButtonPromptStyle.Keys };
         LarpInvocationPlan keysPlan = LarpConfigMapper.BuildInvocationPlan(keysProfile, @"D:\Game\game.exe").Value;
         Assert.Equal("keys", keysPlan.EnvironmentVariables["LARP_PROMPTS"]);
+    }
+
+    [Fact]
+    public void ApplyIniOverrides_RealOptionsIni_HydratesProfileSettings()
+    {
+        const string iniText = """
+            stream_budget = 4096
+            wave_lanes = 32
+            compile_threads = max
+            fg_hudless = off
+            antilag2 = on
+            fg_proxy = off
+            xess_fg = off
+            amd_leave_out = default,4cc64e0e379e2541
+            leave_out = 3e28ebd6128bd351
+            no_live_quads = all
+            pipeline_hold = drawn
+            """;
+
+        IniDocument doc = IniParser.Parse(iniText).Value;
+        LaunchProfile hydrated = LarpConfigMapper.ApplyIniOverrides(LaunchProfile.Default, doc);
+
+        Assert.Equal(4096, hydrated.StreamBudgetMb);
+        Assert.Equal(ShaderWaveWidth.Lanes32, hydrated.WaveWidth);
+        Assert.Equal(ShaderCompileThreads.Max, hydrated.CompileThreads);
+        Assert.False(hydrated.FgHudless);
+        Assert.Equal(LowLatencyMode.On, hydrated.LowLatency);
+        Assert.Equal(FrameGenPacingMode.Larp, hydrated.FrameGenPacing);
+        Assert.Equal(FrameGenerationMode.Fsr2x, hydrated.FrameGeneration);
+        Assert.Equal("default,4cc64e0e379e2541", hydrated.AmdLeaveOut);
+        Assert.Equal(["3e28ebd6128bd351"], hydrated.LeaveOutHashes);
+        Assert.True(hydrated.NoLiveQuads);
+        Assert.True(hydrated.PipelineHold);
     }
 }

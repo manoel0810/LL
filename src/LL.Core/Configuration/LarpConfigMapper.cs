@@ -107,13 +107,111 @@ public static class LarpConfigMapper
                 _ => "menu"
             },
             ["amd_leave_out"] = env["LARP_AMD_LEAVE_OUT"],
-            ["no_live_quads"] = profile.NoLiveQuads ? "on" : "off",
-            ["pipeline_hold"] = profile.PipelineHold ? "on" : "off",
-            ["xess_fg"] = profile.FrameGeneration == FrameGenerationMode.Xess2x ? "on" : "off",
-            ["fg_proxy"] = profile.FrameGenPacing == FrameGenPacingMode.Larp ? "larp" : "auto"
+            ["no_live_quads"] = profile.NoLiveQuads ? "all" : "default",
+            ["pipeline_hold"] = profile.PipelineHold ? "drawn" : "all",
+            ["xess_fg"] = profile.FrameGeneration == FrameGenerationMode.Xess2x ? "2" : "off",
+            ["fg_proxy"] = profile.FrameGenPacing == FrameGenPacingMode.Larp ? "off" : "on"
         };
 
         return Result<LarpInvocationPlan>.Success(new LarpInvocationPlan(args, env, ini));
+    }
+
+    /// <summary>
+    /// Hydrates a <see cref="LaunchProfile"/> from an existing <c>options.ini</c> file
+    /// (such as a pre-configured local <c>larp-amd</c> installation).
+    /// </summary>
+    public static LaunchProfile ApplyIniOverrides(LaunchProfile baseline, IniDocument ini)
+    {
+        ArgumentNullException.ThrowIfNull(baseline);
+        ArgumentNullException.ThrowIfNull(ini);
+
+        int? streamBudget = baseline.StreamBudgetMb;
+        if (ini.GetValue("stream_budget") is { } budgetRaw)
+        {
+            streamBudget = string.Equals(budgetRaw, "default", StringComparison.OrdinalIgnoreCase)
+                ? null
+                : int.TryParse(budgetRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedMb) && parsedMb > 0
+                    ? parsedMb
+                    : baseline.StreamBudgetMb;
+        }
+
+        ShaderWaveWidth waveWidth = ini.GetValue("wave_lanes") switch
+        {
+            { } w when string.Equals(w, "32", StringComparison.OrdinalIgnoreCase) => ShaderWaveWidth.Lanes32,
+            { } w when string.Equals(w, "default", StringComparison.OrdinalIgnoreCase) => ShaderWaveWidth.Default,
+            _ => baseline.WaveWidth
+        };
+
+        ShaderCompileThreads compileThreads = ini.GetValue("compile_threads") switch
+        {
+            { } c when string.Equals(c, "max", StringComparison.OrdinalIgnoreCase) => ShaderCompileThreads.Max,
+            { } c when !string.IsNullOrWhiteSpace(c) => ShaderCompileThreads.Fewer,
+            _ => baseline.CompileThreads
+        };
+
+        bool fgHudless = ini.GetValue("fg_hudless") switch
+        {
+            { } f when string.Equals(f, "off", StringComparison.OrdinalIgnoreCase) => false,
+            { } f when string.Equals(f, "on", StringComparison.OrdinalIgnoreCase) => true,
+            _ => baseline.FgHudless
+        };
+
+        LowLatencyMode lowLatency = ini.GetValue("antilag2") switch
+        {
+            { } a when string.Equals(a, "off", StringComparison.OrdinalIgnoreCase) => LowLatencyMode.Off,
+            { } a when string.Equals(a, "on", StringComparison.OrdinalIgnoreCase) => LowLatencyMode.On,
+            { } a when string.Equals(a, "menu", StringComparison.OrdinalIgnoreCase) => LowLatencyMode.Menu,
+            _ => baseline.LowLatency
+        };
+
+        FrameGenPacingMode pacing = ini.GetValue("fg_proxy") switch
+        {
+            { } p when string.Equals(p, "off", StringComparison.OrdinalIgnoreCase) => FrameGenPacingMode.Larp,
+            { } p when string.Equals(p, "on", StringComparison.OrdinalIgnoreCase) => FrameGenPacingMode.SwapChain,
+            _ => baseline.FrameGenPacing
+        };
+
+        FrameGenerationMode frameGen = ini.GetValue("xess_fg") switch
+        {
+            { } x when x is "2" or "3" or "4" || string.Equals(x, "on", StringComparison.OrdinalIgnoreCase)
+                => FrameGenerationMode.Xess2x,
+            { } x when string.Equals(x, "off", StringComparison.OrdinalIgnoreCase) && baseline.FrameGeneration == FrameGenerationMode.Xess2x
+                => FrameGenerationMode.Fsr2x,
+            _ => baseline.FrameGeneration
+        };
+
+        string amdLeaveOut = ini.GetValue("amd_leave_out") is { } alo && !string.IsNullOrWhiteSpace(alo)
+            ? alo.Trim()
+            : baseline.AmdLeaveOut;
+
+        IReadOnlyList<string> leaveOutHashes = ini.GetValue("leave_out") is { } lo &&
+            !string.Equals(lo, "none", StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(lo)
+            ? lo.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            : baseline.LeaveOutHashes;
+
+        bool noLiveQuads = ini.GetValue("no_live_quads") is { } nlq
+            ? string.Equals(nlq, "all", StringComparison.OrdinalIgnoreCase) || string.Equals(nlq, "on", StringComparison.OrdinalIgnoreCase)
+            : baseline.NoLiveQuads;
+
+        bool pipelineHold = ini.GetValue("pipeline_hold") is { } ph
+            ? string.Equals(ph, "drawn", StringComparison.OrdinalIgnoreCase) || string.Equals(ph, "on", StringComparison.OrdinalIgnoreCase)
+            : baseline.PipelineHold;
+
+        return baseline with
+        {
+            StreamBudgetMb = streamBudget,
+            WaveWidth = waveWidth,
+            CompileThreads = compileThreads,
+            FgHudless = fgHudless,
+            LowLatency = lowLatency,
+            FrameGenPacing = pacing,
+            FrameGeneration = frameGen,
+            AmdLeaveOut = amdLeaveOut,
+            LeaveOutHashes = leaveOutHashes,
+            NoLiveQuads = noLiveQuads,
+            PipelineHold = pipelineHold
+        };
     }
 
     private static string ToFlag(bool value) => value ? "1" : "0";
