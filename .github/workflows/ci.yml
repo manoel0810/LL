@@ -1,0 +1,128 @@
+name: CI — Cross-Platform Build & Governance
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  governance-and-lint:
+    name: governance-and-lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify canonical docs, AI rules, i18n JSON, and XAML token rules
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $requiredFiles = @(
+            'AGENTS.md',
+            'CLAUDE.md',
+            '.antigravity/rules/ll-standards.md',
+            '.cursor/rules/ll-standards.mdc',
+            '.github/copilot-instructions.md',
+            'README.md',
+            'LICENSE',
+            'docs/ARCHITECTURE.md',
+            'docs/DESIGN_SYSTEM.md',
+            'docs/CODING_STANDARDS.md',
+            'docs/LARP_INTEGRATION.md',
+            'docs/LOCALIZATION.md',
+            'docs/FEATURES_AND_ROADMAP.md',
+            'docs/CI_CD.md'
+          )
+
+          foreach ($file in $requiredFiles) {
+            if (-not (Test-Path -LiteralPath $file)) {
+              Write-Error "Missing required governance/documentation file: $file"
+            }
+          }
+          Write-Host "All $($requiredFiles.Count) governance and documentation files present."
+
+          if (Test-Path -LiteralPath 'locales') {
+            $localeFiles = Get-ChildItem -Path 'locales' -Filter '*.json' -File
+            foreach ($locale in $localeFiles) {
+              $json = Get-Content -LiteralPath $locale.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+              if (-not $json._meta -or [string]::IsNullOrWhiteSpace($json._meta.code) -or [string]::IsNullOrWhiteSpace($json._meta.nativeName)) {
+                Write-Error "Locale file '$($locale.Name)' is missing required _meta.code or _meta.nativeName."
+              }
+            }
+            Write-Host "Validated $($localeFiles.Count) locale JSON file(s)."
+          }
+
+          $viewsPath = 'src/LL.App/Views'
+          if (Test-Path -LiteralPath $viewsPath) {
+            $axamlFiles = Get-ChildItem -Path $viewsPath -Filter '*.axaml' -Recurse -File
+            $violations = @()
+            foreach ($view in $axamlFiles) {
+              $matches = Select-String -Path $view.FullName -Pattern '#[0-9A-Fa-f]{6,8}\b' -AllMatches
+              foreach ($m in $matches) {
+                $violations += "$($view.FullName):$($m.LineNumber): $($m.Line.Trim())"
+              }
+            }
+            if ($violations.Count -gt 0) {
+              Write-Host "Hardcoded hex colors found in Views (violates docs/DESIGN_SYSTEM.md):"
+              $violations | ForEach-Object { Write-Host "  $_" }
+              Write-Error "Use {DynamicResource Ll...} tokens from Tokens.axaml instead of hardcoded hex colors."
+            }
+            Write-Host "Verified $($axamlFiles.Count) AXAML view(s) have zero hardcoded hex colors."
+          }
+
+  build-and-test:
+    name: build-and-test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+
+      - name: Locate solution and run build + tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $solution = Get-ChildItem -Path . -Include '*.slnx', '*.sln' -Depth 1 -File | Select-Object -First 1
+
+          if ($null -eq $solution) {
+            Write-Output "::notice::No .slnx/.sln file found yet (Phase 0 documentation baseline). Skipping dotnet build/test until Phase 1 scaffold."
+            exit 0
+          }
+
+          Write-Host "Found solution: $($solution.Name)"
+          dotnet restore $solution.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          dotnet build $solution.FullName -c Release --no-restore -warnaserror
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          dotnet test $solution.FullName -c Release --no-build --logger "trx;LogFileName=test-results.trx" --results-directory TestResults
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload test results on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.os }}
+          path: TestResults
+          if-no-files-found: ignore

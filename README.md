@@ -3,6 +3,7 @@
 **Modern, cross-platform `.NET` launcher, smart configurator, and dual updater for the `larp` Xbox Series X|S compatibility layer ([iceboerg00/larp-amd](https://github.com/iceboerg00/larp-amd)).**
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+[![CI](https://github.com/manoel0810/LL/actions/workflows/ci.yml/badge.svg)](https://github.com/manoel0810/LL/actions/workflows/ci.yml)
 [![Platform](https://img.shields.io/badge/.NET-10%20LTS%20%7C%20Win%20%E2%80%A2%20macOS%20%E2%80%A2%20Linux-7a5cff)](#architecture--tech-stack)
 [![UI Framework](https://img.shields.io/badge/UI-Avalonia%2011-ff2e7e)](#visual-design-system)
 [![Target Runtime](https://img.shields.io/badge/Target-iceboerg00%2Flarp--amd-ff8a3d)](https://github.com/iceboerg00/larp-amd)
@@ -64,6 +65,7 @@ LL.App (Avalonia UI 11 + CommunityToolkit.Mvvm + DI)
 | [`docs/LARP_INTEGRATION.md`](docs/LARP_INTEGRATION.md) | `iceboerg00/larp-amd` CLI, `LARP_*` env vars, INI schema, `data/` preservation |
 | [`docs/LOCALIZATION.md`](docs/LOCALIZATION.md) | Zero-code-change JSON i18n schema, fallback chain, and translator workflow |
 | [`docs/CODING_STANDARDS.md`](docs/CODING_STANDARDS.md) | C#/.NET conventions, MVVM rules, `Result<T>`, testing & Git rules |
+| [`docs/CI_CD.md`](docs/CI_CD.md) | Cross-platform GitHub Actions PR build/lint pipeline and release packaging |
 
 ---
 

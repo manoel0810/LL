@@ -108,3 +108,16 @@ Non-Windows hosts **must never** throw `PlatformNotSupportedException` during UI
 | **ADR-004** | **Versioned Runtimes + Isolated `data/`** | Mirrors `larp-amd`'s update recommendation ("unpack into a new folder and copy `data/` over") automatically, eliminating manual user error and enabling instant rollback. |
 | **ADR-005** | **GPL-3.0-or-later License** | Aligns cleanly with `iceboerg00/larp-amd` (`GPL-3.0-or-later`) and preserves open community contributions. |
 | **ADR-006** | **Data-Driven External JSON Localization** | External `locales/<bcp47>.json` catalogs allow gradual, partial community translations and zero-code-change language additions with instant live switching and `en-US` fallback. |
+
+### UI Framework Evaluation (Why Avalonia UI 11 Beats WPF, .NET MAUI & Electron)
+
+Choosing the right UI framework directly governs LL's performance, cross-platform reach, and visual fidelity to the PortWatch VI aesthetic:
+
+| Criterion | **Avalonia UI 11.x (Selected)** | **WPF (.NET 10)** | **.NET MAUI** | **Electron** |
+|---|---|---|---|---|
+| **Cross-Platform Desktop** | **Windows, macOS, Linux** (1st-class native support) | Windows only (`net10.0-windows`) | Windows & macOS only (**no official Linux desktop**) | Windows, macOS, Linux |
+| **Runtime Memory & Startup** | ~40–70 MB RAM, instant native startup, Native AOT / single-file ready | ~40–60 MB RAM (Windows-only) | Moderate overhead + platform bridge layers | **180–350+ MB idle RAM** (bundled Chromium + Node) |
+| **Rendering & Layout Fluidity** | **GPU-accelerated Skia engine**: pixel-identical gradients, `22px` radii, 60/120fps animations on all OSes | DirectX (Windows-only; legacy styling boilerplate for modern rounded cards/blur) | Wraps disparate native widgets (WinUI 3 / Mac Catalyst), causing cross-OS styling drift | Chromium DOM (heavy GPU/memory tax alongside running a D3D12 game) |
+| **Maintenance & XAML Ergonomics** | Modern WPF-inspired AXAML + `ThemeDictionaries` + `CommunityToolkit.Mvvm` | Mature XAML, but locked to Windows and legacy `ControlTemplate` verbosity | Dual handler abstraction (WinUI/AppKit) + mobile-first lifecycle complexity | Separate JS/TS + IPC stack disconnected from `.NET` core |
+
+**Verdict**: **Electron** is explicitly rejected for excessive RAM/CPU overhead. **WPF** cannot compile or run on macOS or Linux. **.NET MAUI** lacks official Linux support and introduces inconsistent cross-desktop styling through native wrapper handlers. **Avalonia UI 11.x** gives LL modern WPF-grade XAML/MVVM maintainability, native `.NET 10` performance, and exact PortWatch VI design parity across Windows, macOS, and Linux.

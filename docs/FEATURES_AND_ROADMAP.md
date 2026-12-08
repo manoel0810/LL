@@ -50,6 +50,7 @@
 - [x] Define PortWatch VI-inspired Design System & exact color tokens (`docs/DESIGN_SYSTEM.md`)
 - [x] Document `iceboerg00/larp-amd` CLI, INI, and `LARP_*` integration (`docs/LARP_INTEGRATION.md`)
 - [x] Establish coding standards (`docs/CODING_STANDARDS.md`) and explicit AI rules (`AGENTS.md`, `CLAUDE.md`, `.antigravity/`, `.cursor/`, `.github/`)
+- [x] Configure automated cross-platform PR CI workflow (`.github/workflows/ci.yml`, `docs/CI_CD.md`)
 - [x] Initialize public GitHub repository `manoel0810/LL` under `GPL-3.0-or-later`
 
 ### Phase 1 — Solution Scaffold & Core Domain (`LL.Core` + `LL.Tests`)
@@ -71,5 +72,5 @@
 - [ ] Wire `CommunityToolkit.Mvvm` ViewModels with reactive preflight checks and live process telemetry
 
 ### Phase 4 — Cross-Platform CI/CD & Packaging
-- [ ] Add GitHub Actions workflows verifying `dotnet test` and `dotnet publish` on `win-x64`, `osx-arm64`, and `linux-x64`
-- [ ] Publish tagged releases (`win-x64.zip`, `osx-arm64.tar.gz`, `linux-x64.tar.gz`) with `.sha256` manifests for LL self-updates
+- [x] Add automated PR build & governance workflow across `windows-latest`, `macos-latest`, and `ubuntu-latest` (`.github/workflows/ci.yml`, [`docs/CI_CD.md`](CI_CD.md))
+- [ ] Add tagged release workflow (`release.yml`) publishing self-contained builds (`win-x64`, `osx-arm64`, `linux-x64`) with `.sha256` manifests for LL self-updates
