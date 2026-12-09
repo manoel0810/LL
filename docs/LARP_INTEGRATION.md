@@ -99,9 +99,20 @@ LL knows exactly one authentic title executable: SHA-256 `e95020b2fa4a721db3df59
 `LarpProcessRunner` reproduces what the upstream `series-x.cmd` / `series-s.cmd` → `launch.ps1` scripts do, because `larp.exe` itself never reads `options.ini`:
 - `<game_exe>` is always the title executable: a game folder (as stored in `game-dir.txt`) resolves to `<folder>\game_scarlett_master.exe` (`LarpConfigMapper.ResolveTitleExecutable`). Passing the folder itself made `larp` fail with exit code `1` ("Access denied (os error 5)"). On Windows LL refuses to start when that file is missing (`runner.title_not_found`).
 - Inherited `LARP_*` variables are cleared; `options.ini` is translated into `LARP_*` (`LarpOptionsEnvironmentMapper`, same defaults and mappings as the script, including `LARP_DLSS_PATH` / `LARP_FSR_PATH`, XeSS only when its SDK DLLs exist, and an empty `bin/shader-replace-none` when `shader_replace = off`); `LARP_DATA_DIR` / `LARP_CACHE_DIR` are set last.
+- Runtimes that declare `supportsUserEnvFile` (LarpCity) also read the installation's `user.env` (`KEY=VALUE`, `#` comments; only `LARP_*` names, never `LARP_DATA_DIR` / `LARP_CACHE_DIR`; up to 64 KB). Precedence: LL profile → `options.ini` → `user.env` → the folders LL manages. Ignored lines are reported in the Play output.
+- The title executable is the argument after `run`, so global options such as `--lang` may come first.
 - Working directory is the package root; stdout/stderr are written to `logs/play.log`. A non-zero exit returns a `LarpRunOutcome` whose last error line and log path are shown in the Play status.
 - The CLI preview on Play shows the exact command line and has a **Copy** button.
 - While larp runs, Play shows a green *Em execução* tag with its **PID** and streams stdout/stderr (ANSI colours stripped via `ConsoleText.StripAnsi`) into a collapsible output box holding the last 2000 lines; the complete output is always in `logs/play.log`.
+
+### Launching per Runtime
+The invocation comes from the active installation's runtime adapter (`IRuntimeAdapter.BuildInvocationPlan`):
+- **`larp-amd`** and catalog forks of it: exactly the plan above (`LarpConfigMapper`), plus any flag the manifest's capabilities declare.
+- **LarpCity**: same command line as its `series-x.cmd` / `series-s.cmd`. LarpCity reads every `LARP_*` as an override of the in-game **F10** menu (`settings.ini`), so LL sets only `LARP_DISPLAY_MODE` (as every LarpCity launcher does) and what the user changed from the default: input, HDR, exposure, light-bar colour, mods, Anti-Lag 2, MFG Unlocker, plus the LarpCity-only `LARP_UPSCALER` (DLSS / FSR / DittoSR / off; XeSS and *Auto* leave it unset), `LARP_UPSCALER_SCALE`, `LARP_FRAME_GENERATION` (`2x`–`6x`) with `LARP_FRAME_GENERATOR`, `LARP_REFLEX`, `LARP_RESOLUTION`, `LARP_DS_TOUCHPAD` / `LARP_DS_HAPTICS` / `LARP_DS_TRIGGER_STRENGTH`. Into `options.ini` it writes only `stream_budget`, the one key LarpCity documents there. Values it would not read (`config.invalid_resolution`, `config.invalid_upscaler_scale`, ...) stop the launch with the reason.
+- **Capabilities**: `--card-budget <MB>` (before the `--` that starts the title's arguments), `--lang <tag>` (global, before `run`; a fixed tag or LL's own language mapped to LarpCity's 11 languages) and the manifest's `extraOptions` (only declared `LARP_*` keys, typed values, filtered by the host's OS and GPU vendor).
+- **Presets** (`RecommendProfile`): LarpCity follows its own VRAM table (Series X from 16 GB, DLSS on RTX else FSR, Reflex on for NVIDIA); `larp-amd` keeps `SmartPresetEngine`.
+- **Crash advice** (`AnalyzeCrash`): LarpCity's troubleshooting guide — device removed/hung → `larp.exe nv-profile --mb 2048` as administrator; `no host copy` / abort → High performance GPU, Series S, `stream_budget = 2000`; `amdxc64.dll` → newest AMD package and a clean cache; breakpoint → `crashes.log` (missing `ttdb_graphics.ttpf` or a custom `resolution`); exit `78` → GPU without ray tracing.
+- LarpCity honours `LARP_DATA_DIR` / `LARP_CACHE_DIR` (its own launchers set them), so managed LarpCity installs keep saves in the workspace `data/` like `larp-amd`.
 
 ---
 

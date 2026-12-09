@@ -59,7 +59,12 @@ public static class ServiceCollectionExtensions
             sp.GetRequiredService<IRuntimeCatalogService>()));
         services.AddSingleton<ILarpUpdateService, LarpUpdateService>();
         services.AddSingleton<ISelfUpdateService, SelfUpdateService>();
-        services.AddSingleton<ILarpProcessRunner, LarpProcessRunner>();
+        services.AddSingleton<ILarpProcessRunner>(sp => new LarpProcessRunner(
+            sp.GetRequiredService<IProcessExecutor>(),
+            sp.GetRequiredService<WorkspacePaths>(),
+            sp.GetRequiredService<LarpRunnerOptions>(),
+            sp.GetRequiredService<ILarpRuntimeManager>(),
+            sp.GetRequiredService<IRuntimeCatalogService>()));
         services.AddSingleton<IFileHasher, Sha256FileHasher>();
         services.AddSingleton<ISaveBackupService>(sp => new ZipSaveBackupService(sp.GetRequiredService<WorkspacePaths>()));
         services.AddSingleton<ILogBundler, LogBundler>();

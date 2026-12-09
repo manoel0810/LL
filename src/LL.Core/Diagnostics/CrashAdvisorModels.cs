@@ -7,7 +7,11 @@ public enum RecommendedFixAction
     UpdateLarpOrSetWaveLanes32 = 2,
     EnableSystemManagedPageFile = 3,
     SwitchToSeriesSOrDefaultBudget = 4,
-    BundleSanitizedLogs = 5
+    BundleSanitizedLogs = 5,
+    RaiseNvidiaShaderHeap = 6,
+    ForceHighPerformanceGpu = 7,
+    CheckGameFiles = 8,
+    UpdateRuntime = 9
 }
 
 /// <summary>

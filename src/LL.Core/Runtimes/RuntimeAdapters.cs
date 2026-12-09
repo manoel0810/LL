@@ -1,11 +1,15 @@
 using LL.Core.Common;
+using LL.Core.Configuration;
+using LL.Core.Diagnostics;
+using LL.Core.Hardware;
+using LL.Core.Presets;
 using LL.Core.Updates;
 
 namespace LL.Core.Runtimes;
 
 /// <summary>
-/// Behaviour that differs between runtime families (ADR-007, level 2). Manifest data covers everything else;
-/// launch planning (CLI, environment, <c>user.env</c>) joins this contract in milestone M3.
+/// Behaviour that differs between runtime families (ADR-007, level 2): asset selection, changelog reading,
+/// the <c>larp.exe</c> invocation, hardware presets and crash advice. Manifest data covers everything else.
 /// </summary>
 public interface IRuntimeAdapter
 {
@@ -18,6 +22,19 @@ public interface IRuntimeAdapter
         RuntimeInstallMode mode);
 
     public ChangelogAnalysis AnalyzeChangelog(RuntimeManifest manifest, string? markdown);
+
+    /// <summary>CLI arguments, <c>LARP_*</c> variables and <c>options.ini</c> values for one launch.</summary>
+    public Result<LarpInvocationPlan> BuildInvocationPlan(
+        RuntimeManifest manifest,
+        LaunchProfile profile,
+        string gameExecutablePath,
+        RuntimeLaunchContext context);
+
+    /// <summary>Hardware-aware defaults for this runtime, keeping the baseline's personal choices (input, display).</summary>
+    public LaunchProfile RecommendProfile(RuntimeManifest manifest, HardwareProfile hardware, LaunchProfile? baseline = null);
+
+    /// <summary>Advice for a failed run, grounded in the runtime's own troubleshooting guide.</summary>
+    public CrashAdvice AnalyzeCrash(RuntimeManifest manifest, int exitCode, string? logExcerpt = null);
 }
 
 /// <summary>
@@ -51,6 +68,19 @@ public sealed class LarpAmdRuntimeAdapter : IRuntimeAdapter
 
     public ChangelogAnalysis AnalyzeChangelog(RuntimeManifest manifest, string? markdown) =>
         RuntimeChangelogAnalyzer.Analyze(manifest.ChangelogRules, markdown);
+
+    public Result<LarpInvocationPlan> BuildInvocationPlan(
+        RuntimeManifest manifest,
+        LaunchProfile profile,
+        string gameExecutablePath,
+        RuntimeLaunchContext context) =>
+        RuntimeLaunchPlanner.BuildLarpAmdLineage(manifest, profile, gameExecutablePath, context);
+
+    public LaunchProfile RecommendProfile(RuntimeManifest manifest, HardwareProfile hardware, LaunchProfile? baseline = null) =>
+        new SmartPresetEngine().RecommendProfile(hardware, baseline);
+
+    public CrashAdvice AnalyzeCrash(RuntimeManifest manifest, int exitCode, string? logExcerpt = null) =>
+        new CrashAdvisor().Analyze(exitCode, logExcerpt);
 }
 
 /// <summary><c>larpcity/larp</c>: several channels per release, strict <c>FULL</c>/<c>UPDATE</c> asset names.</summary>
@@ -69,6 +99,19 @@ public sealed class LarpCityRuntimeAdapter : IRuntimeAdapter
 
     public ChangelogAnalysis AnalyzeChangelog(RuntimeManifest manifest, string? markdown) =>
         RuntimeChangelogAnalyzer.Analyze(manifest.ChangelogRules, markdown);
+
+    public Result<LarpInvocationPlan> BuildInvocationPlan(
+        RuntimeManifest manifest,
+        LaunchProfile profile,
+        string gameExecutablePath,
+        RuntimeLaunchContext context) =>
+        RuntimeLaunchPlanner.BuildLarpCity(manifest, profile, gameExecutablePath, context);
+
+    public LaunchProfile RecommendProfile(RuntimeManifest manifest, HardwareProfile hardware, LaunchProfile? baseline = null) =>
+        LarpCityGuidance.RecommendProfile(hardware, baseline);
+
+    public CrashAdvice AnalyzeCrash(RuntimeManifest manifest, int exitCode, string? logExcerpt = null) =>
+        LarpCityGuidance.AnalyzeCrash(exitCode, logExcerpt);
 }
 
 /// <summary>Community forks described only by a catalog file: everything comes from the manifest.</summary>
@@ -87,6 +130,19 @@ public sealed class GenericLarpRuntimeAdapter : IRuntimeAdapter
 
     public ChangelogAnalysis AnalyzeChangelog(RuntimeManifest manifest, string? markdown) =>
         RuntimeChangelogAnalyzer.Analyze(manifest.ChangelogRules, markdown);
+
+    public Result<LarpInvocationPlan> BuildInvocationPlan(
+        RuntimeManifest manifest,
+        LaunchProfile profile,
+        string gameExecutablePath,
+        RuntimeLaunchContext context) =>
+        RuntimeLaunchPlanner.BuildLarpAmdLineage(manifest, profile, gameExecutablePath, context);
+
+    public LaunchProfile RecommendProfile(RuntimeManifest manifest, HardwareProfile hardware, LaunchProfile? baseline = null) =>
+        new SmartPresetEngine().RecommendProfile(hardware, baseline);
+
+    public CrashAdvice AnalyzeCrash(RuntimeManifest manifest, int exitCode, string? logExcerpt = null) =>
+        new CrashAdvisor().Analyze(exitCode, logExcerpt);
 }
 
 /// <summary>Explicit family → adapter map (no reflection); unknown families use the generic adapter.</summary>

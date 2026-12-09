@@ -434,7 +434,54 @@ public sealed class MultiRuntimeInstallTests : IDisposable
         Assert.Equal(Path.Combine(_paths.CacheRootDirectory, "larpcity"), await CacheDirFor(city.Id));
     }
 
-    private async Task<string> CacheDirFor(string installationId)
+    [Fact]
+    public async Task Runner_AppliesUserEnvOfRuntimesThatDeclareItAboveOptionsButBelowManagedFolders()
+    {
+        LocalLarpInstallation city = await InstallCityNvidiaBaseAsync();
+        await File.WriteAllTextAsync(Path.Combine(city.RootPath, UserEnvFile.FileName),
+            "LARP_HDR=1\nLARP_DISPLAY_MODE=windowed\nLARP_DATA_DIR=C:\\elsewhere\nPATH=C:\\evil\n");
+        string legacyRoot = _paths.GetRuntimeDirectory("amd-4.6");
+        Directory.CreateDirectory(Path.Combine(legacyRoot, "bin"));
+        await File.WriteAllTextAsync(Path.Combine(legacyRoot, "bin", "larp.exe"), "legacy");
+        await File.WriteAllTextAsync(Path.Combine(legacyRoot, UserEnvFile.FileName), "LARP_HDR=1\n");
+        List<string> output = [];
+
+        ProcessStartSpec citySpec = await RunAndCaptureAsync(city.Id, output: output);
+        ProcessStartSpec amdSpec = await RunAndCaptureAsync("amd-4.6");
+        ProcessStartSpec withoutCatalog = await RunAndCaptureAsync(city.Id, withCatalog: false);
+
+        Assert.Equal("1", citySpec.EnvironmentVariables!["LARP_HDR"]);
+        Assert.Equal("windowed", citySpec.EnvironmentVariables["LARP_DISPLAY_MODE"]); // user.env wins over the profile
+        Assert.Equal(_paths.DataDirectory, citySpec.EnvironmentVariables["LARP_DATA_DIR"]); // LL's folders win over user.env
+        Assert.False(citySpec.EnvironmentVariables.ContainsKey("PATH"));
+        Assert.Contains(output, static l => l.Contains("user.env", StringComparison.Ordinal) && l.Contains("3, 4", StringComparison.Ordinal));
+        Assert.Equal("0", amdSpec.EnvironmentVariables!["LARP_HDR"]); // larp-amd does not declare user.env
+        Assert.Equal("0", withoutCatalog.EnvironmentVariables!["LARP_HDR"]);
+    }
+
+    [Fact]
+    public async Task Runner_FindsTheTitleAfterGlobalOptionsAndPassesThemThrough()
+    {
+        LocalLarpInstallation city = await InstallCityNvidiaBaseAsync();
+        string title = Path.Combine(_tempDir, "game", LarpConfigMapper.TitleExecutableName);
+        LarpInvocationPlan plan = new(["--lang", "pt-BR", "run", title, "--execute", "--", "-skipToIIS"], new Dictionary<string, string>(), new Dictionary<string, string>());
+
+        ProcessStartSpec spec = await RunAndCaptureAsync(city.Id, plan);
+
+        string[] args = [.. spec.Arguments];
+        Assert.Equal(["--lang", "pt-BR", "run", title], args[^7..^3]);
+        Assert.Equal(title, LarpConfigMapper.FindTitleExecutable(plan.Arguments));
+        Assert.Null(LarpConfigMapper.FindTitleExecutable(["--lang", "pt-BR", "run"]));
+    }
+
+    private async Task<string> CacheDirFor(string installationId) =>
+        (await RunAndCaptureAsync(installationId)).EnvironmentVariables!["LARP_CACHE_DIR"];
+
+    private async Task<ProcessStartSpec> RunAndCaptureAsync(
+        string installationId,
+        LarpInvocationPlan? plan = null,
+        bool withCatalog = true,
+        List<string>? output = null)
     {
         string gameDir = Path.Combine(_tempDir, "game");
         Directory.CreateDirectory(gameDir);
@@ -445,12 +492,20 @@ public sealed class MultiRuntimeInstallTests : IDisposable
         executor.RunAsync(Arg.Do<ProcessStartSpec>(s => spec = s), Arg.Any<IProgress<string>?>(), Arg.Any<CancellationToken>())
             .Returns(Result<ProcessExecutionResult>.Success(new ProcessExecutionResult(0, string.Empty, string.Empty)));
         LarpRunnerOptions options = OperatingSystem.IsWindows() ? new LarpRunnerOptions() : new LarpRunnerOptions("/usr/bin/wine");
-        LarpProcessRunner runner = new(executor, _paths, options, _manager);
+        LarpProcessRunner runner = new(executor, _paths, options, _manager, withCatalog ? new JsonRuntimeCatalogService(_paths) : null);
 
-        Result<LarpRunOutcome> run = await runner.RunAsync(installationId, LarpConfigMapper.BuildInvocationPlan(LaunchProfile.Default, gameDir).Value);
+        Result<LarpRunOutcome> run = await runner.RunAsync(
+            installationId,
+            plan ?? LarpConfigMapper.BuildInvocationPlan(LaunchProfile.Default, gameDir).Value,
+            output is null ? null : new SyncProgress(output.Add));
 
         Assert.True(run.IsSuccess, run.Error?.Message);
-        return spec!.EnvironmentVariables!["LARP_CACHE_DIR"];
+        return spec!;
+    }
+
+    private sealed class SyncProgress(Action<string> report) : IProgress<string>
+    {
+        public void Report(string value) => report(value);
     }
 
     private async Task<LocalLarpInstallation> InstallCityNvidiaBaseAsync(string exeContent = "nvidia-1.3.0")

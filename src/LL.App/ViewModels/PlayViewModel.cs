@@ -851,8 +851,7 @@ public sealed partial class PlayViewModel : ViewModelBase
             return;
         }
 
-        LaunchProfile recommended = _smartPresetEngine.RecommendProfile(_state.Hardware, _state.Profile);
-        _state.UpdateProfile(recommended);
+        _state.UpdateProfile(RecommendForActiveRuntime(_state.Hardware));
     }
 
     [RelayCommand]
@@ -870,10 +869,21 @@ public sealed partial class PlayViewModel : ViewModelBase
             return;
         }
 
-        Result<LarpInvocationPlan> planResult = LarpConfigMapper.BuildInvocationPlan(_state.Profile, GameExecutablePath);
+        Result<LarpInvocationPlan> planResult = await _state.BuildInvocationPlanAsync(GameExecutablePath, cancellationToken).ConfigureAwait(true);
         if (planResult.IsFailure)
         {
-            SetStatus("preflight.game_dir_missing");
+            if (planResult.Error?.Code == "config.missing_executable")
+            {
+                SetStatus("preflight.game_dir_missing");
+            }
+            else
+            {
+                // A runtime option the runtime cannot take (e.g. a malformed resolution): say which one.
+                SetStatus(
+                    "play.status_launch_failed",
+                    new Dictionary<string, string> { ["message"] = planResult.Error?.Message ?? string.Empty });
+            }
+
             return;
         }
 
@@ -956,7 +966,8 @@ public sealed partial class PlayViewModel : ViewModelBase
             }
             else
             {
-                CrashAdvice advice = _crashAdvisor.Analyze(outcome.ExitCode);
+                CrashAdvice advice = await _state.AnalyzeCrashAsync(outcome.ExitCode, outcome.LastErrorLine, launchCts.Token).ConfigureAwait(true)
+                    ?? _crashAdvisor.Analyze(outcome.ExitCode, outcome.LastErrorLine);
                 _state.UpdateLastCrashAdvice(advice);
                 SetStatus(
                     "play.status_exited_error_detail",
@@ -1097,7 +1108,7 @@ public sealed partial class PlayViewModel : ViewModelBase
             MemorySummary = $"{hw.TotalCommitHeadroomGb:0.#} GB";
             DriverSummary = hw.DriverVersion ?? hw.PciDeviceId ?? "-";
 
-            LaunchProfile rec = _smartPresetEngine.RecommendProfile(hw, _state.Profile);
+            LaunchProfile rec = RecommendForActiveRuntime(hw);
             RecommendedBadgeText = _localization.Translate(
                 "play.recommended_badge",
                 new Dictionary<string, string>
@@ -1132,13 +1143,19 @@ public sealed partial class PlayViewModel : ViewModelBase
         string exeForPreview = string.IsNullOrWhiteSpace(_state.GameExecutablePath)
             ? $"<{LarpConfigMapper.TitleExecutableName}>"
             : _state.GameExecutablePath;
-        Result<LarpInvocationPlan> previewPlan = LarpConfigMapper.BuildInvocationPlan(_state.Profile, exeForPreview);
+        Result<LarpInvocationPlan> previewPlan = _state.BuildInvocationPlan(exeForPreview);
         if (previewPlan.IsSuccess)
         {
             string larpExe = _state.ActiveInstallation?.ExecutablePath ?? "larp.exe";
             CliPreview = LarpConfigMapper.FormatCommandLine(larpExe, previewPlan.Value.Arguments);
         }
     }
+
+    /// <summary>The active runtime's own preset (LarpCity's VRAM table differs from larp-amd's).</summary>
+    private LaunchProfile RecommendForActiveRuntime(HardwareProfile hardware) =>
+        _state.ResolveActiveRuntime() is { } runtime
+            ? runtime.Adapter.RecommendProfile(runtime.Manifest, hardware, _state.Profile)
+            : _smartPresetEngine.RecommendProfile(hardware, _state.Profile);
 
     private void RefreshReleaseAndNotificationsFeed()
     {

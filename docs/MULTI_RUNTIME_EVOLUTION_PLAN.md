@@ -491,8 +491,27 @@ Hoje só `locales/pt-BR.json` é embarcado; `docs/LOCALIZATION.md` já prevê `e
 - Uma pasta local chamada só `Larp` (nome do zip do LarpCity) não revela o canal (`ChannelId` nulo); a M4 deve deixar o usuário escolher.
 - O cabeçalho mostra o id da instalação ativa; com ids novos (`larpcity/windows-amd/v1.3.0`), a M4 deve exibir nome do runtime + tag.
 
+### M3 — Adaptadores de Execução & Config (`Core` + `Infra`) · **Concluída**
+Baseada na documentação oficial do LarpCity (`docs/environment-variables.md`, `docs/launchers/*.bat`, `docs/troubleshooting-and-crashes.md`, `docs/setup-and-quickstart.md`).
+- [x] `IRuntimeAdapter` ganhou `BuildInvocationPlan`, `RecommendProfile` e `AnalyzeCrash`. `larp-amd` (e forks genéricos) usam o `LarpConfigMapper` sem mudança, com teste de paridade exata; LarpCity usa `RuntimeLaunchPlanner.BuildLarpCity`.
+- [x] **Achado central**: no LarpCity toda `LARP_*` sobrepõe o menu F10 (`settings.ini`). O plano do LarpCity define só `LARP_DISPLAY_MODE` (como os launchers dele) e o que o usuário mudou em relação ao padrão; os padrões do `larp-amd` (`LARP_DS_TRIGGERS=1`, `LARP_DS_LIGHTBAR=off`, `LARP_MFG_UNLOCKER=0`, `LARP_EXPOSURE=0`...) não são repassados. No `options.ini` grava apenas `stream_budget`.
+- [x] `LaunchProfile`: `UpscalerMode.DittoSr` e `UpscalerMode.Auto` (novo padrão; o `larp-amd` não usa o upscaler), `ReflexMode`, `CardBudgetMb`, `Resolution`, `UpscalerScale`, `FrameGenMultiplier`, `Reflex`, `DualSenseTouchpad`, `DualSenseHaptics`, `DualSenseTriggerStrength`, `RuntimeLanguage` (`"launcher"` segue o idioma do LL) e `ExtraEnvironmentOptions`. Os campos novos são anuláveis/opcionais: nulo = o runtime decide.
+- [x] Capacidades: `--card-budget` antes do `--`, `--lang` antes de `run` (mapeando `pt-BR`/`en-US` para as 11 línguas do LarpCity), `extraOptions` do manifesto (só chaves declaradas, valores tipados, filtradas por SO e GPU). Valores inválidos param o lançamento com código `config.invalid_*`.
+- [x] `user.env` (`supportsUserEnvFile`): lido pelo runner, só `LARP_*`, nunca `LARP_DATA_DIR`/`LARP_CACHE_DIR`, até 64 KB. Precedência: perfil → `options.ini` → `user.env` → pastas do LL. Linhas ignoradas aparecem na saída do Jogar.
+- [x] Runner: localiza o título pelo argumento depois de `run` (`LarpConfigMapper.FindTitleExecutable`), já que `--lang` vem antes.
+- [x] `LarpCityGuidance`: preset pela tabela de VRAM do LarpCity (Series X só a partir de 16 GB, DLSS em RTX senão FSR, Reflex em NVIDIA, light bar seguindo o jogo) e diagnóstico pelos códigos de saída do guia dele (`nv-profile`, `no host copy`, `amdxc64.dll`, `crashes.log`, código 78 sem ray tracing). Chaves `crash.larpcity_*` em pt-BR e en-US.
+- [x] App: Jogar monta o plano, a prévia da linha de comando, o preset recomendado e o diagnóstico pelo adaptador do runtime da instalação ativa (`LauncherStateStore.ResolveActiveRuntime`). O diagnóstico agora também recebe a última linha de erro do log.
+- [x] Testes: 44 novos (301 no total), com snapshots de `LarpInvocationPlan` para `larp-amd` e LarpCity (Windows NVIDIA/AMD/Arc e Linux/Proton) e de `ProcessStartSpec` (`user.env`, `--lang`). Uma mutação proposital no planner derruba os snapshots. `dotnet build -c Release -warnaserror` limpo.
+
+**Ajustes em relação ao plano original**
+- Respondido o achado da M2: o LarpCity respeita `LARP_DATA_DIR`/`LARP_CACHE_DIR` (os próprios `.bat` dele definem as duas).
+- `FrameGenMultiplier` é `int?` (nulo = o runtime decide) em vez de `int = 2`, pelo mesmo motivo do F10. `ReflexMode` também é anulável.
+- O `user.env` é lido pelo LL: o LarpCity real não tem esse arquivo (as notas da v1.3.0 pedem para refazer as linhas `$env:` do `launch.ps1` após cada UPDATE). O `user.env` resolve isso, porque o UPDATE nunca o substitui.
+- **Fora da M3**: o wrapper Linux `linux/run.sh` (o código dele só existe dentro do pacote, e não baixei pacotes sem autorização; os argumentos dele precisam ser confirmados) e a checagem `nv-profile` (`supportsNvProfilePathCheck`), que precisa de elevação e cabe na tela de diagnóstico da M4. No Linux o LL continua usando o wrapper Wine/Proton configurado.
+- O LL ainda tem **um** perfil compartilhado na interface: o LarpCity usa o mesmo perfil que o `larp-amd`. Perfis por runtime (`ProfilesByRuntime`) e telas guiadas por capacidade (DittoSR ficou oculto no combo até lá) são da M4.
+- O `options.ini` continua sendo traduzido pelo `LarpOptionsEnvironmentMapper` (que espelha o `launch.ps1` do `larp-amd`) também no LarpCity, porque o `launch.ps1` do LarpCity não está no repositório. Variáveis que só o `larp-amd` documenta (ex.: `LARP_FSR_FG_PROXY`, `LARP_KEEP_GAME_TAA`) continuam sendo passadas ao LarpCity; **não foi verificado** se ele as ignora. Confirmar com o `launch.ps1` do pacote LarpCity é pendência da M4/M5.
+
 ### Próximas fases
-- [ ] **M3** — adaptadores de execução e configuração.
 - [ ] **M4** — frontend multi-runtime.
 - [ ] **M5** — validação visual, CI e doc-sync final.
 

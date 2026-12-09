@@ -34,7 +34,8 @@ public sealed partial class GraphicsViewModel : ViewModelBase
 
     public IReadOnlyList<DisplayMode> DisplayModeOptions { get; } = Enum.GetValues<DisplayMode>();
 
-    public IReadOnlyList<UpscalerMode> UpscalerOptions { get; } = Enum.GetValues<UpscalerMode>();
+    // DittoSR exists only in LarpCity: it joins the list when the screens follow the active runtime's capabilities (M4).
+    public IReadOnlyList<UpscalerMode> UpscalerOptions { get; } = [.. Enum.GetValues<UpscalerMode>().Where(static m => m != UpscalerMode.DittoSr)];
 
     public IReadOnlyList<FrameGenerationMode> FrameGenerationOptions { get; } = Enum.GetValues<FrameGenerationMode>();
 

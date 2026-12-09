@@ -6,6 +6,7 @@ using LL.Core.Common;
 using LL.Core.Configuration;
 using LL.Core.Diagnostics;
 using LL.Core.Hardware;
+using LL.Core.Runtimes;
 using LL.Core.Updates;
 using LL.Infrastructure.System;
 
@@ -21,6 +22,9 @@ public sealed partial class LauncherStateStore : ObservableObject
     private readonly IConfigSerializer _configSerializer;
     private readonly IUserSettingsStore _userSettingsStore;
     private readonly WorkspacePaths _paths;
+    private readonly IRuntimeCatalogService? _runtimeCatalog;
+    private readonly RuntimeAdapterRegistry _runtimeAdapters;
+    private RuntimeCatalog? _catalogSnapshot;
     private bool _suppressAutoSave;
 
     // Last settings read from disk: saving starts from it so fields this store does not edit (runtime
@@ -30,7 +34,9 @@ public sealed partial class LauncherStateStore : ObservableObject
     public LauncherStateStore(
         IConfigSerializer configSerializer,
         IUserSettingsStore userSettingsStore,
-        WorkspacePaths paths)
+        WorkspacePaths paths,
+        IRuntimeCatalogService? runtimeCatalog = null,
+        RuntimeAdapterRegistry? runtimeAdapters = null)
     {
         ArgumentNullException.ThrowIfNull(configSerializer);
         ArgumentNullException.ThrowIfNull(userSettingsStore);
@@ -39,6 +45,8 @@ public sealed partial class LauncherStateStore : ObservableObject
         _configSerializer = configSerializer;
         _userSettingsStore = userSettingsStore;
         _paths = paths;
+        _runtimeCatalog = runtimeCatalog;
+        _runtimeAdapters = runtimeAdapters ?? RuntimeAdapterRegistry.CreateDefault();
     }
 
     [ObservableProperty]
@@ -102,6 +110,8 @@ public sealed partial class LauncherStateStore : ObservableObject
                 TrustedTitleSha256 = s.TrustedTitleSha256 ?? [];
                 Profile = s.Profile ?? LaunchProfile.Default;
             }
+
+            await EnsureRuntimeCatalogAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -329,7 +339,9 @@ public sealed partial class LauncherStateStore : ObservableObject
         Result<IniDocument> loaded = await _configSerializer.LoadAsync(optionsPath, cancellationToken).ConfigureAwait(false);
         IniDocument doc = loaded.IsSuccess ? loaded.Value : IniDocument.Empty();
 
-        Result<LarpInvocationPlan> planResult = LarpConfigMapper.BuildInvocationPlan(Profile, string.IsNullOrWhiteSpace(GameExecutablePath) ? "game.exe" : GameExecutablePath);
+        Result<LarpInvocationPlan> planResult = await BuildInvocationPlanAsync(
+            string.IsNullOrWhiteSpace(GameExecutablePath) ? "game.exe" : GameExecutablePath,
+            cancellationToken).ConfigureAwait(false);
         if (planResult.IsFailure)
         {
             return Result.Failure(planResult.Error!);
@@ -342,6 +354,52 @@ public sealed partial class LauncherStateStore : ObservableObject
 
         return await _configSerializer.SaveAsync(optionsPath, doc, cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>Loads the runtime catalog once so launch plans can be built synchronously (CLI preview).</summary>
+    public async Task EnsureRuntimeCatalogAsync(CancellationToken cancellationToken = default)
+    {
+        if (_runtimeCatalog is not null && _catalogSnapshot is null)
+        {
+            _catalogSnapshot = (await _runtimeCatalog.GetCatalogAsync(cancellationToken).ConfigureAwait(false)).Catalog;
+        }
+    }
+
+    /// <summary>
+    /// The catalog runtime of the active installation (<c>larp-amd</c> when nothing is active) and its adapter;
+    /// null until the catalog is loaded or when there is none, in which case callers keep the <c>larp-amd</c> behaviour.
+    /// </summary>
+    public ActiveRuntime? ResolveActiveRuntime()
+    {
+        RuntimeManifest? manifest = _catalogSnapshot?.Find(ActiveInstallation?.RuntimeId ?? RuntimeIds.LarpAmd) ?? _catalogSnapshot?.DefaultRuntime;
+        return manifest is null ? null : new ActiveRuntime(manifest, _runtimeAdapters.Resolve(manifest));
+    }
+
+    /// <summary>The <c>larp.exe</c> invocation for the active installation's runtime, built by its adapter.</summary>
+    public Result<LarpInvocationPlan> BuildInvocationPlan(string gameExecutablePath)
+    {
+        ActiveRuntime? runtime = ResolveActiveRuntime();
+        return runtime is null
+            ? LarpConfigMapper.BuildInvocationPlan(Profile, gameExecutablePath)
+            : runtime.Adapter.BuildInvocationPlan(runtime.Manifest, Profile, gameExecutablePath, CreateLaunchContext());
+    }
+
+    /// <inheritdoc cref="BuildInvocationPlan"/>
+    public async Task<Result<LarpInvocationPlan>> BuildInvocationPlanAsync(string gameExecutablePath, CancellationToken cancellationToken = default)
+    {
+        await EnsureRuntimeCatalogAsync(cancellationToken).ConfigureAwait(false);
+        return BuildInvocationPlan(gameExecutablePath);
+    }
+
+    /// <summary>Crash advice from the active runtime's own troubleshooting guide; null without a catalog.</summary>
+    public async Task<CrashAdvice?> AnalyzeCrashAsync(int exitCode, string? logExcerpt = null, CancellationToken cancellationToken = default)
+    {
+        await EnsureRuntimeCatalogAsync(cancellationToken).ConfigureAwait(false);
+        ActiveRuntime? runtime = ResolveActiveRuntime();
+        return runtime?.Adapter.AnalyzeCrash(runtime.Manifest, exitCode, logExcerpt);
+    }
+
+    private RuntimeLaunchContext CreateLaunchContext() =>
+        new(LocaleCode, Hardware?.Os ?? HostOs.Unknown, Hardware?.GpuVendor ?? GpuVendor.Unknown);
 
     private void TriggerAutoSave()
     {
@@ -365,3 +423,6 @@ public sealed partial class LauncherStateStore : ObservableObject
         }
     }
 }
+
+/// <summary>A catalog runtime together with the adapter that knows how to launch it.</summary>
+public sealed record ActiveRuntime(RuntimeManifest Manifest, IRuntimeAdapter Adapter);
