@@ -385,6 +385,7 @@ public static partial class RuntimeManifestParser
             string normalized = path.Replace('\\', '/');
             if (string.IsNullOrWhiteSpace(path)
                 || Path.IsPathRooted(path)
+                || (path.Length >= 2 && char.IsAsciiLetter(path[0]) && path[1] == ':')
                 || normalized.StartsWith('/')
                 || normalized.Split('/').Any(static segment => segment == ".."))
             {

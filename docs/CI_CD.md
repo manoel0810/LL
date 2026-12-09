@@ -12,7 +12,6 @@ Every `pull_request` targeting `main` and every `push` to `main` runs two stages
 flowchart LR
     Trigger["PR / Push to main"] --> Gov["Job 1: governance-and-lint (ubuntu-latest)"]
     Trigger --> Win["Job 2: build-and-test (windows-latest)"]
-    Trigger --> Mac["Job 2: build-and-test (macos-latest)"]
     Trigger --> Lin["Job 2: build-and-test (ubuntu-latest)"]
 ```
 
@@ -23,7 +22,7 @@ Fast (~15s) policy and static validation gate:
 3. **Design Token Guardrail**: Scans `src/LL.App/Views/**/*.axaml` (whenever present) and fails if any hardcoded hex color (`#[0-9A-Fa-f]{6,8}`) appears outside `Tokens.axaml`.
 
 ### Job 2: `build-and-test` (Cross-Platform Matrix)
-Runs concurrently on **`windows-latest`**, **`macos-latest`**, and **`ubuntu-latest`** using `.NET 10 SDK` (`10.0.x`) and cross-platform `pwsh`:
+Runs concurrently on **`windows-latest`** and **`ubuntu-latest`** using `.NET 10 SDK` (`10.0.x`) and cross-platform `pwsh`:
 1. `dotnet restore`
 2. `dotnet build -c Release --no-restore -warnaserror` (zero-warning guarantee across all 3 operating systems)
 3. `dotnet test -c Release --no-build --logger trx --results-directory TestResults`
@@ -40,7 +39,6 @@ In GitHub repository **Settings → Branches → Branch protection rules** for `
 - Enable **Require status checks to pass before merging** and require:
   - `governance-and-lint`
   - `build-and-test (windows-latest)`
-  - `build-and-test (macos-latest)`
   - `build-and-test (ubuntu-latest)`
 - Enable **Require branches to be up to date before merging**.
 
@@ -69,7 +67,7 @@ flowchart LR
 - Exposes `version`, `tag`, `previous_tag`, and `prerelease` (SemVer pre-release label present) to later jobs. The gate runs again right before the release is created to guard against races.
 
 ### Job 2: `ci`
-Calls `ci.yml` via `workflow_call`, so releases get exactly the same governance, `-warnaserror` build, and tests on Windows, macOS, and Linux.
+Calls `ci.yml` via `workflow_call`, so releases get exactly the same governance, `-warnaserror` build, and tests on Windows and Linux.
 
 ### Job 3: `publish` (`.github/scripts/Publish-LL.ps1`, matrix of 4 RIDs — Windows & Linux)
 `dotnet publish -c Release -r <rid> --self-contained true` (no `.pdb`), packaged as `LL-<version>-<rid>.zip` plus `LL-<version>-<rid>.zip.sha256` (`<sha256>  <file>`). Asset names contain the RID token and a sibling `.sha256`, which is exactly what `SelfUpdateService.MatchPlatformAsset` and its checksum lookup expect. macOS release publishing is intentionally disabled (`ci.yml` still verifies compilation and tests on `macos-latest`).

@@ -31,9 +31,23 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
 
     public void Dispose()
     {
-        if (Directory.Exists(_tempDir))
+        if (!Directory.Exists(_tempDir))
         {
-            Directory.Delete(_tempDir, recursive: true);
+            return;
+        }
+
+        // Fire-and-forget auto-saves from LauncherStateStore may still be flushing their .tmp file on Windows.
+        for (int attempt = 0; attempt < 15; attempt++)
+        {
+            try
+            {
+                Directory.Delete(_tempDir, recursive: true);
+                return;
+            }
+            catch (IOException) when (attempt < 14)
+            {
+                Thread.Sleep(40);
+            }
         }
     }
 
