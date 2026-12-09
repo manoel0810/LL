@@ -76,6 +76,15 @@
 - [x] Wire `CommunityToolkit.Mvvm` ViewModels with reactive preflight checks and live command preview
 - [x] Optional first-run setup wizard (`FirstRunWizardViewModel` + `FirstRunWizardPolicy`): game folder → `larp` release (latest stable suggested, installed ones just activated) → hardware-based recommended settings; dismissible at any step and reopenable from Settings
 
-### Phase 4 — Cross-Platform CI/CD & Packaging *(Next)*
+### Phase 4 — Cross-Platform CI/CD & Packaging *(Completed)*
 - [x] Add automated PR build & governance workflow across `windows-latest`, `macos-latest`, and `ubuntu-latest` (`.github/workflows/ci.yml`, [`docs/CI_CD.md`](CI_CD.md))
 - [x] Add `release` branch workflow (`release.yml`) with a version gate (blocks unchanged `<Version>`), self-contained builds for `win-x64`/`win-arm64`/`osx-arm64`/`osx-x64`/`linux-x64`/`linux-arm64` with `.sha256` manifests for LL self-updates, and an auto-generated Conventional-Commit changelog on the GitHub Release
+
+### Phase 5 — Multi-Runtime Support (`larpcity/larp` & Extensible Runtime Catalog) *(Planned)*
+See [`docs/MULTI_RUNTIME_EVOLUTION_PLAN.md`](MULTI_RUNTIME_EVOLUTION_PLAN.md) for the full backend and frontend design specification:
+- [x] **M1** — Introduce declarative `runtimes-catalog/<id>.json` manifests (bundled `larp-amd` + `larpcity`), `RuntimeCatalog` (user override merge, hardware-based channel recommendation, local folder detection), family-based `IRuntimeAdapter` abstractions, tri-state changelog analysis and backward-compatible model evolution in `LL.Core`
+- [ ] **M2** — Load the catalog from disk (bundled + `<Workspace>/runtimes-catalog/`) and wire it into the updater and runtime manager
+- [ ] Add first-class support for [`larpcity/larp`](https://github.com/larpcity/larp) channels (`windows-nvidia`, `windows-amd`, `windows-arc`, `linux-proton`), `FULL` vs incremental `UPDATE` packages, `SHA256SUMS.txt` verification, and tri-state (`NONE`/`PARTIAL`/`FULL`) shader cache notices
+- [ ] Isolate `cache/<runtimeId>/` per runtime while preserving shared `data/` saves and migrating legacy `runtimes/larp/<tag>/` installs seamlessly
+- [ ] Add multi-runtime selectors, channel/RC filters, capability-gated graphics/controls, and declarative `extraOptions[]` rendering in `LL.App` without hardcoding fork logic into views
+- [ ] Ship English as the second official language (`locales/en-US.json` with 100% key parity to `pt-BR`, enforced by a governance test)

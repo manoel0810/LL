@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "id": "larpcity",
+  "displayName": "LarpCity",
+  "badgeShort": "LarpCity",
+  "accentToken": "LlRuntimeLarpCity",
+  "adapterFamily": "larpcity",
+  "source": {
+    "kind": "github",
+    "owner": "larpcity",
+    "repository": "larp",
+    "homepageUrl": "https://github.com/larpcity/larp"
+  },
+  "channels": [
+    {
+      "id": "windows-nvidia",
+      "labelKey": "runtime_channel.windows_nvidia",
+      "os": ["Windows"],
+      "gpuVendors": ["Nvidia"],
+      "fullAssetPattern": "^larp-v.*-windows(?:-nvidia)?-FULL\\.zip$",
+      "updateAssetPattern": "^larp-v.*-windows(?:-nvidia)?-UPDATE\\.zip$",
+      "checksumAssetNames": ["SHA256SUMS.txt"],
+      "tagExcludeRegex": "-(amd|arc|linux)"
+    },
+    {
+      "id": "windows-amd",
+      "labelKey": "runtime_channel.windows_amd",
+      "os": ["Windows"],
+      "gpuVendors": ["Amd"],
+      "fullAssetPattern": "^larp-v.*-windows-amd-FULL\\.zip$",
+      "updateAssetPattern": "^larp-v.*-windows-amd-UPDATE\\.zip$",
+      "checksumAssetNames": ["SHA256SUMS.txt"],
+      "tagIncludeRegex": "(^v\\d+\\.\\d+\\.\\d+$|-amd)"
+    },
+    {
+      "id": "windows-arc",
+      "labelKey": "runtime_channel.windows_arc",
+      "os": ["Windows"],
+      "gpuVendors": ["Intel"],
+      "fullAssetPattern": "^larp-v.*-windows-arc-FULL\\.zip$",
+      "updateAssetPattern": "^larp-v.*-windows-arc-UPDATE\\.zip$",
+      "checksumAssetNames": ["SHA256SUMS.txt"],
+      "tagIncludeRegex": "-arc"
+    },
+    {
+      "id": "linux-proton",
+      "labelKey": "runtime_channel.linux_proton",
+      "os": ["Linux"],
+      "gpuVendors": ["Amd", "Nvidia", "Intel"],
+      "fullAssetPattern": "^larp-v.*-linux.*-FULL\\.zip$",
+      "updateAssetPattern": "^larp-v.*-linux.*-UPDATE\\.zip$",
+      "checksumAssetNames": ["SHA256SUMS.txt"],
+      "tagIncludeRegex": "(^v\\d+\\.\\d+\\.\\d+$|-linux)"
+    }
+  ],
+  "packageLayout": {
+    "executableRelativePaths": ["bin/larp.exe", "larp.exe"],
+    "requiredDirectories": ["bin/shader-replace"],
+    "metadataFilesAny": ["BUILD.txt", "options.ini", "settings.ini"],
+    "userOverrideFile": "user.env",
+    "isolatesCachePerRuntime": true
+  },
+  "detectionSignatures": {
+    "priority": 100,
+    "markerFilesAny": ["FRAME-GENERATION.md", "user.example.ps1", "bin/streamline", "linux/run.sh"],
+    "buildTextRegex": "LarpCity",
+    "tagRegexFromFolder": "v\\d+\\.\\d+\\.\\d+(?:-(?:amd|arc|linux))?(?:-rc\\.\\d+)?"
+  },
+  "changelogRules": {
+    "impactScopeRegex": "shader\\s+cache\\s+impact\\s*:",
+    "impactSectionHeadingRegex": "^#{2,4}\\s*shader\\s+cache\\s+impact",
+    "fullRegex": "\\bFULL\\b",
+    "partialRegex": "\\bPARTIAL\\b|re-?translat|\\d[\\d,]*\\s+of\\s+\\d[\\d,]*\\s+programs|pipelines?\\s+(?:are\\s+)?rebuilt",
+    "noneRegex": "\\bNONE\\b|touch(?:es)?\\s+no\\s+shader"
+  },
+  "capabilities": {
+    "supportsCardBudgetFlag": true,
+    "supportsLangFlag": true,
+    "supportsIncrementalUpdate": true,
+    "supportsNvProfilePathCheck": true,
+    "supportsUserEnvFile": true,
+    "supportsLinuxNativeWrapper": true,
+    "supportsDittoSrUpscaler": true,
+    "supportsReflexModes": true,
+    "supportsFrameGenMultiplier": true,
+    "supportsDualSenseTouchpad": true,
+    "supportsDualSenseHaptics": true
+  },
+  "extraOptions": [
+    { "key": "LARP_NO_TEARING", "type": "bool", "section": "graphics", "default": "0", "labelKey": "opt.no_tearing" },
+    { "key": "LARP_CVV", "type": "bool", "section": "graphics", "default": "0", "gpuVendors": ["Nvidia"], "labelKey": "opt.nv_cvv" },
+    { "key": "LARP_PACK_COPIES", "type": "bool", "section": "graphics", "default": "1", "gpuVendors": ["Amd"], "labelKey": "opt.pack_copies" },
+    { "key": "LARP_WIN11", "type": "bool", "section": "advanced", "default": "1", "os": ["Linux"], "labelKey": "opt.proton_win11" }
+  ]
+}

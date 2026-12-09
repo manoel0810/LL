@@ -27,6 +27,7 @@ LL/
 ├── tests/
 │   └── LL.Tests/                    # xUnit + NSubstitute unit and integration tests
 ├── locales/                         # External UTF-8 JSON language catalogs (pt-BR.json initial baseline, en-US.json, ...)
+├── runtimes-catalog/                # Bundled runtime manifests (larp-amd.json, larpcity.json); users add forks in <Workspace>/runtimes-catalog/
 ├── docs/                            # Canonical documentation (this directory)
 ├── AGENTS.md                        # Canonical AI agent handbook
 ├── CLAUDE.md                        # Claude / Claude Code rules
@@ -55,7 +56,7 @@ flowchart TD
 
 | Layer | Allowed Dependencies | Responsibilities | Forbidden |
 |---|---|---|---|
-| `LL.Core` | .NET BCL only (no NuGet UI/HTTP/OS packages) | Domain entities, `Result<T>`, `HardwareProfile`, `SmartPresetEngine`, `FirstRunWizardPolicy`, `LarpConfigMapper`, `IniParser`, `ChangelogParser`, `CrashAdvisor`, `LocalizationResolver`, service interfaces | `Avalonia`, `HttpClient`, `System.Diagnostics.Process`, `Microsoft.Win32`, `File.*` direct I/O |
+| `LL.Core` | .NET BCL only (no NuGet UI/HTTP/OS packages) | Domain entities, `Result<T>`, `HardwareProfile`, `SmartPresetEngine`, `FirstRunWizardPolicy`, runtime catalog (`RuntimeManifestParser`, `RuntimeCatalog`, `RuntimeChangelogAnalyzer`, `IRuntimeAdapter` family adapters — see [`MULTI_RUNTIME_EVOLUTION_PLAN.md`](MULTI_RUNTIME_EVOLUTION_PLAN.md)), `LarpConfigMapper`, `IniParser`, `ChangelogParser`, `CrashAdvisor`, `LocalizationResolver`, service interfaces | `Avalonia`, `HttpClient`, `System.Diagnostics.Process`, `Microsoft.Win32`, `File.*` direct I/O |
 | `LL.Infrastructure` | `LL.Core`, `System.Net.Http`, OS-specific APIs behind `#if` or runtime OS guards | GitHub Releases client, streaming download + SHA-256 verifier, atomic file swaps, hardware detection (`DXGI`/`WMI` on Win, `system_profiler` on macOS, `lspci`/`vulkaninfo`/`/proc/meminfo` on Linux), process runner, zip bundler | Direct references to Avalonia controls or ViewModels |
 | `LL.App` | `LL.Core`, `LL.Infrastructure`, `Avalonia`, `CommunityToolkit.Mvvm`, `Microsoft.Extensions.DependencyInjection` | Views (`.axaml`), ViewModels, navigation shell, theme switcher, localized strings, DI registration | Business rules in code-behind, hardcoded hex colors, direct `HttpClient` or raw OS calls in ViewModels |
 

@@ -1,0 +1,137 @@
+using LL.Core.Common;
+using LL.Core.Hardware;
+using LL.Core.Runtimes;
+using LL.Core.Updates;
+using Xunit;
+
+namespace LL.Tests.Runtimes;
+
+public sealed class RuntimeManifestParserTests
+{
+    private const string MinimalValid = """
+        {
+          "schemaVersion": 1,
+          "id": "vida-larp",
+          "displayName": "VIda-LARP",
+          "source": { "kind": "github", "owner": "someone", "repository": "vida-larp" },
+          "channels": [
+            { "id": "windows", "labelKey": "runtime_channel.windows", "os": ["Windows"], "gpuVendors": ["Amd", "Nvidia"],
+              "fullAssetPattern": "^vida-.*\\.zip$" }
+          ],
+          "packageLayout": { "executableRelativePaths": ["bin/larp.exe"] }
+        }
+        """;
+
+    [Theory]
+    [InlineData(RuntimeIds.LarpAmd, RuntimeAdapterFamily.LarpAmd, 1)]
+    [InlineData(RuntimeIds.LarpCity, RuntimeAdapterFamily.LarpCity, 4)]
+    public void BundledCatalogFiles_AreValid(string id, RuntimeAdapterFamily family, int channelCount)
+    {
+        RuntimeManifest manifest = RuntimeTestData.LoadBundled(id);
+
+        Assert.Equal(id, manifest.Id);
+        Assert.Equal(family, manifest.AdapterFamily);
+        Assert.Equal(channelCount, manifest.Channels.Count);
+        Assert.True(manifest.IsBuiltIn);
+        Assert.Contains("bin/larp.exe", manifest.PackageLayout.ExecutableRelativePaths);
+    }
+
+    [Fact]
+    public void BundledLarpCity_ExposesCapabilitiesAndExtraOptions()
+    {
+        RuntimeManifest city = RuntimeTestData.LoadBundled(RuntimeIds.LarpCity);
+
+        Assert.True(city.Capabilities.SupportsIncrementalUpdate);
+        Assert.True(city.Capabilities.SupportsCardBudgetFlag);
+        Assert.Equal("user.env", city.PackageLayout.UserOverrideFile);
+        RuntimeExtraOption cvv = Assert.Single(city.ExtraOptions, static o => o.Key == "LARP_CVV");
+        Assert.Equal(RuntimeOptionType.Bool, cvv.Type);
+        Assert.Equal([GpuVendor.Nvidia], cvv.GpuVendors);
+        Assert.Equal([HostOs.Linux], Assert.Single(city.ExtraOptions, static o => o.Key == "LARP_WIN11").OperatingSystems);
+    }
+
+    [Fact]
+    public void BundledLarpAmd_ChangelogRulesMatchLegacyParser()
+    {
+        RuntimeManifest amd = RuntimeTestData.LoadBundled(RuntimeIds.LarpAmd);
+        Assert.Equal(ChangelogParser.LarpAmdRules, amd.ChangelogRules);
+        Assert.False(amd.Capabilities.SupportsIncrementalUpdate);
+    }
+
+    [Fact]
+    public void Parse_MinimalForkFile_DefaultsToGenericAdapterAndBadgeFromName()
+    {
+        Result<RuntimeManifest> parsed = RuntimeManifestParser.Parse(MinimalValid);
+
+        Assert.True(parsed.IsSuccess, parsed.Error?.Message);
+        RuntimeManifest m = parsed.Value;
+        Assert.Equal(RuntimeAdapterFamily.GenericLarp, m.AdapterFamily);
+        Assert.Equal("VIda-LARP", m.BadgeShort);
+        Assert.False(m.IsBuiltIn);
+        Assert.Same(RuntimeCapabilities.None, m.Capabilities);
+        Assert.Empty(m.ExtraOptions);
+        Assert.Empty(m.Channels[0].ChecksumAssetNames);
+        Assert.Equal([HostOs.Windows], m.Channels[0].OperatingSystems);
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("")]
+    [InlineData("null")]
+    public void Parse_UnreadableText_Fails(string json)
+    {
+        Result<RuntimeManifest> parsed = RuntimeManifestParser.Parse(json);
+        Assert.True(parsed.IsFailure);
+        Assert.Equal("runtime_catalog.invalid_manifest", parsed.Error!.Code);
+    }
+
+    [Fact]
+    public void Parse_ReportsEveryProblemAtOnce()
+    {
+        const string json = """
+            {
+              "schemaVersion": 2,
+              "id": "Bad Id",
+              "adapterFamily": "mystery",
+              "accentToken": "#FF0000",
+              "source": { "kind": "gitlab", "owner": "a b", "repository": "", "homepageUrl": "http://insecure.example" },
+              "channels": [
+                { "id": "dup", "labelKey": "x", "os": ["Windows", "Amiga"], "gpuVendors": [], "fullAssetPattern": "([" },
+                { "id": "dup", "labelKey": "", "os": ["Linux"], "gpuVendors": ["Amd"], "fullAssetPattern": "^a$",
+                  "checksumAssetNames": ["../SHA256SUMS"] }
+              ],
+              "packageLayout": { "executableRelativePaths": ["../../evil.exe"], "requiredDirectories": ["C:\\Windows"] },
+              "extraOptions": [
+                { "key": "PATH", "type": "string", "section": "graphics", "default": "x", "labelKey": "opt.path" },
+                { "key": "LARP_MODE", "type": "enum", "section": "nowhere", "default": "c", "values": ["a", "b"], "labelKey": "opt.mode" },
+                { "key": "LARP_FLAG", "type": "bool", "section": "graphics", "default": "yes", "labelKey": "opt.flag" }
+              ]
+            }
+            """;
+
+        Result<RuntimeManifest> parsed = RuntimeManifestParser.Parse(json);
+
+        Assert.True(parsed.IsFailure);
+        string message = parsed.Error!.Message;
+        foreach (string expected in new[]
+        {
+            "schemaVersion must be 1", "id must be", "displayName is required", "adapterFamily 'mystery'",
+            "accentToken", "source.kind 'gitlab'", "valid GitHub names", "https URL", "unknown value 'Amiga'",
+            "gpuVendors must list", "fullAssetPattern is not a valid regex", "declared twice", "labelKey is required",
+            "plain file names", "'../../evil.exe'", "C:\\Windows", "LARP_* variable", "section must be",
+            "default must be one of its values", "default must be \"0\" or \"1\""
+        })
+        {
+            Assert.Contains(expected, message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Parse_AcceptsCommentsAndTrailingCommas()
+    {
+        string json = MinimalValid.Replace("\"displayName\": \"VIda-LARP\",", "// fork\n  \"displayName\": \"VIda-LARP\",", StringComparison.Ordinal)
+            .Replace("\"bin/larp.exe\"]", "\"bin/larp.exe\",]", StringComparison.Ordinal);
+
+        Assert.True(RuntimeManifestParser.Parse(json).IsSuccess);
+    }
+}

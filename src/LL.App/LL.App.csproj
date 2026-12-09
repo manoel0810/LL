@@ -28,5 +28,6 @@
     <Content Include="Assets\ll-icon-512.png;Assets\ll-icon.icns" Link="Assets\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Packaging\**" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\locales\*.json" Link="locales\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\runtimes-catalog\*.json" Link="runtimes-catalog\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

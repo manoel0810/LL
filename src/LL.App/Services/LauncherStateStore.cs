@@ -23,6 +23,10 @@ public sealed partial class LauncherStateStore : ObservableObject
     private readonly WorkspacePaths _paths;
     private bool _suppressAutoSave;
 
+    // Last settings read from disk: saving starts from it so fields this store does not edit (runtime
+    // preferences, per-runtime profiles, newer fields) are written back unchanged.
+    private UserSettings _loadedSettings = UserSettings.Default;
+
     public LauncherStateStore(
         IConfigSerializer configSerializer,
         IUserSettingsStore userSettingsStore,
@@ -88,6 +92,7 @@ public sealed partial class LauncherStateStore : ObservableObject
             if (result.IsSuccess)
             {
                 UserSettings s = result.Value;
+                _loadedSettings = s;
                 ThemePreference = s.Theme;
                 LocaleCode = string.IsNullOrWhiteSpace(s.LocaleCode) ? "pt-BR" : s.LocaleCode;
                 GameExecutablePath = s.GameExecutablePath ?? string.Empty;
@@ -108,7 +113,7 @@ public sealed partial class LauncherStateStore : ObservableObject
 
     public async Task<Result> SaveUserSettingsAsync(CancellationToken cancellationToken = default)
     {
-        UserSettings snapshot = new()
+        UserSettings snapshot = _loadedSettings with
         {
             Theme = ThemePreference,
             LocaleCode = LocaleCode,
