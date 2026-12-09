@@ -841,7 +841,7 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
 
         // 6 default carousel slides
         Assert.Equal(6, mainVm.Play.CarouselSlides.Count);
-        Assert.Contains("0.2.2", mainVm.AppVersionTag, StringComparison.Ordinal);
+        Assert.Contains(UpdatesViewModel.CurrentAppVersion.ToString(3), mainVm.AppVersionTag, StringComparison.Ordinal);
 
         // Collapsible sidebar toggles & persists
         Assert.False(mainVm.IsSidebarCollapsed);
