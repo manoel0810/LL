@@ -78,9 +78,9 @@
 
 ### Phase 4 — Cross-Platform CI/CD & Packaging *(Completed)*
 - [x] Add automated PR build & governance workflow across `windows-latest`, `macos-latest`, and `ubuntu-latest` (`.github/workflows/ci.yml`, [`docs/CI_CD.md`](CI_CD.md))
-- [x] Add `release` branch workflow (`release.yml`) with a version gate (blocks unchanged `<Version>`), self-contained builds for `win-x64`/`win-arm64`/`osx-arm64`/`osx-x64`/`linux-x64`/`linux-arm64` with `.sha256` manifests for LL self-updates, and an auto-generated Conventional-Commit changelog on the GitHub Release
+- [x] Add `release` branch workflow (`release.yml`) with a version gate (blocks unchanged `<Version>`), self-contained builds for `win-x64`/`win-arm64`/`linux-x64`/`linux-arm64` (macOS publishing disabled) with `.sha256` manifests for LL self-updates, and an auto-generated Conventional-Commit changelog on the GitHub Release
 
-### Phase 5 — Multi-Runtime Support (`larpcity/larp` & Extensible Runtime Catalog) *(In progress — M5 left)*
+### Phase 5 — Multi-Runtime Support (`larpcity/larp` & Extensible Runtime Catalog) *(Completed)*
 See [`docs/MULTI_RUNTIME_EVOLUTION_PLAN.md`](MULTI_RUNTIME_EVOLUTION_PLAN.md) for the full backend and frontend design specification:
 - [x] **M1** — Introduce declarative `runtimes-catalog/<id>.json` manifests (bundled `larp-amd` + `larpcity`), `RuntimeCatalog` (user override merge, hardware-based channel recommendation, local folder detection), family-based `IRuntimeAdapter` abstractions, tri-state changelog analysis and backward-compatible model evolution in `LL.Core`
 - [x] **M2** — Load the catalog from disk (bundled + `<Workspace>/runtimes-catalog/`), per-runtime install folders and shader caches, mandatory cross-checked SHA-256 (GitHub digest, `SHA256SUMS.txt`, release-notes tables), FULL and UPDATE installs that keep user files, runtime detection when importing local folders
@@ -90,3 +90,4 @@ See [`docs/MULTI_RUNTIME_EVOLUTION_PLAN.md`](MULTI_RUNTIME_EVOLUTION_PLAN.md) fo
 - [x] Isolate `cache/<runtimeId>/` per runtime while preserving shared `data/` saves and migrating legacy `runtimes/larp/<tag>/` installs seamlessly
 - [x] Add multi-runtime selectors, channel/RC filters, capability-gated graphics/controls, and declarative `extraOptions[]` rendering in `LL.App` without hardcoding fork logic into views
 - [x] **M1.5** — Ship English as the second official language (`locales/en-US.json` with 100% key parity to `pt-BR`, enforced by a governance test)
+- [x] **M5** — Visual validation across Dark/Light themes and multi-runtime screens (`Play`, `Updates`, `Graphics`, `Controls` with DualSense trigger strength, `Settings` catalog), fix startup-order option cache invalidation in ViewModels, disable macOS release publishing, and final doc-sync

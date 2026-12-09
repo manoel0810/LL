@@ -452,6 +452,31 @@ public sealed class HeadlessUiRenderTests
                 graphicsFrame.Save(Path.Combine(scratchDir, "v11_graphics.png"));
             }
 
+            // M5: Controls for LarpCity in pt-BR (verifies DualSense touchpad, haptics & trigger strength labels)
+            string larpCityExeDir = Path.Combine(tempWs, "runtimes", LL.Core.Runtimes.RuntimeIds.LarpCity, "windows-amd", "v1.3.0", "bin");
+            Directory.CreateDirectory(Path.Combine(larpCityExeDir, "shader-replace"));
+            await File.WriteAllTextAsync(Path.Combine(larpCityExeDir, "larp.exe"), "stub");
+            await File.WriteAllTextAsync(Path.Combine(Path.GetDirectoryName(larpCityExeDir)!, "FRAME-GENERATION.md"), "# LarpCity");
+            await state.ApplyInstallationAsync(new LocalLarpInstallation(
+                "larpcity/windows-amd/v1.3.0",
+                "v1.3.0",
+                Path.GetDirectoryName(larpCityExeDir)!,
+                Path.Combine(larpCityExeDir, "larp.exe"),
+                paths.DataDirectory,
+                Path.Combine(paths.DataDirectory, "options.ini"),
+                IsManaged: true,
+                RuntimeId: LL.Core.Runtimes.RuntimeIds.LarpCity,
+                ChannelId: "windows-amd"));
+            mainVm.NavigateTo(LauncherSection.Controls);
+            PumpFrames();
+            Assert.True(mainVm.Controls.ShowDualSenseHaptics);
+            Assert.DoesNotContain(mainVm.Controls.TriggerStrengthOptions, static o => o.Label.StartsWith("[missing:", StringComparison.Ordinal));
+            using (Bitmap? controlsFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(controlsFrame);
+                controlsFrame.Save(Path.Combine(scratchDir, "v11_controls_larpcity.png"));
+            }
+
             // English (en-US): every section renders from the second official catalog (M1.5)
             Assert.True(loc.SetLocale("en-US"));
             Assert.Equal("Play", loc.Translate("nav.play"));

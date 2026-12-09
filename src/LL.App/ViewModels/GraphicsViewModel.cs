@@ -36,7 +36,11 @@ public sealed partial class GraphicsViewModel : ViewModelBase
         _localization = localization;
 
         _state.StateChanged += (_, _) => SyncFromState();
-        _localization.CurrentLocaleChanged += (_, _) => SyncFromState();
+        _localization.CurrentLocaleChanged += (_, _) =>
+        {
+            _optionsSignature = null;
+            SyncFromState();
+        };
         SyncFromState();
     }
 

@@ -145,7 +145,7 @@
               <TextBlock Classes="ll-muted" Text="{loc:Tr runtime.local_subtitle}" />
             </StackPanel>
 
-            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
               <ComboBox Grid.Column="0"
                         Classes="ll-combo"
                         HorizontalAlignment="Stretch"
@@ -196,10 +196,6 @@
                 </ComboBox.ItemTemplate>
               </ComboBox>
               <Button Grid.Column="1"
-                      Classes="ll-secondary"
-                      Click="OnBrowseLarpFolderClick"
-                      Content="{loc:Tr runtime.select_folder}" />
-              <Button Grid.Column="2"
                       Classes="ll-danger"
                       Padding="12,0"
                       MinWidth="44"
@@ -224,13 +220,17 @@
               <TextBlock Foreground="{DynamicResource LlWarningFgBrush}" TextWrapping="Wrap" Text="{Binding RuntimeCompatibilityWarning}" />
             </Border>
 
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
               <TextBox Grid.Column="0"
                        MinWidth="0"
                        Classes="ll-input"
                        Text="{Binding LocalInstallationPathInput}"
                        Watermark="{loc:Tr runtime.folder_watermark}" />
               <Button Grid.Column="1"
+                      Classes="ll-secondary"
+                      Click="OnBrowseLarpFolderClick"
+                      Content="{loc:Tr runtime.select_folder}" />
+              <Button Grid.Column="2"
                       Classes="ll-secondary"
                       IsVisible="{Binding HasTypedLocalPath}"
                       Command="{Binding ImportLocalInstallationCommand}"

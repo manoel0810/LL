@@ -39,7 +39,11 @@ public sealed partial class DiagnosticsViewModel : ViewModelBase
         _paths = paths;
 
         _state.StateChanged += (_, _) => SyncFromState();
-        _localization.CurrentLocaleChanged += (_, _) => SyncFromState();
+        _localization.CurrentLocaleChanged += (_, _) =>
+        {
+            _optionsLocale = null;
+            SyncFromState();
+        };
         SyncFromState();
     }
 

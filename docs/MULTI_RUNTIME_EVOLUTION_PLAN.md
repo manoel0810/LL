@@ -529,8 +529,10 @@ Baseada na documentação oficial do LarpCity (`docs/environment-variables.md`, 
 - Pasta local sem canal detectado (ex.: zip `Larp` do LarpCity): aparece sem pill de canal e não serve de base para UPDATE; falta deixar o usuário escolher o canal.
 - Continuam pendentes da M3: `linux/run.sh` e a verificação do mapeamento do `options.ini` contra o `launch.ps1` do LarpCity.
 
-### Próximas fases
-- [ ] **M5** — validação visual, CI e doc-sync final.
+### M5 — Validação Visual, CI & Doc-Sync Final · **Concluída**
+- [x] **Correção de inicialização em combos traduzidos (`Controls`, `Graphics`, `Diagnostics`)**: `ControlsViewModel`, `GraphicsViewModel` e `DiagnosticsViewModel` agora invalidam `_optionsLocale` / `_optionsSignature` em `CurrentLocaleChanged`. Na inicialização real (`App.axaml.cs`), os ViewModels são instanciados antes do `LoadCatalogs()`, então o cache mantinha `[missing:enum.trigger_strength.*]` (e equivalentes) porque `CurrentLocaleCode` permanecia `pt-BR`. Coberto por teste dedicado em `AppViewModelsAndGovernanceTests`.
+- [x] **Validação visual headless (M4 + M5)**: inspeção visual das capturas `v11_updates_larpcity.png`, `v11_graphics.png`, `v11_controls_larpcity.png`, `v11_settings_catalog.png`, `fixed_dark.png`, `fixed_light.png` e telas em inglês (`v10_en_*`).
+- [x] **Publicação restrita a Windows e Linux**: removidos `osx-arm64` e `osx-x64` da matriz de publicação em `.github/workflows/release.yml`, de `.github/scripts/New-ReleaseNotes.ps1` e de `docs/CI_CD.md` (mantendo compilação e testes em `macos-latest` no `ci.yml`).
 
 ---
 

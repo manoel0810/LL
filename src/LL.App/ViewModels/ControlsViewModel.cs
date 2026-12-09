@@ -29,7 +29,11 @@ public sealed partial class ControlsViewModel : ViewModelBase
         _localization = localization;
 
         _state.StateChanged += (_, _) => SyncFromState();
-        _localization.CurrentLocaleChanged += (_, _) => SyncFromState();
+        _localization.CurrentLocaleChanged += (_, _) =>
+        {
+            _optionsLocale = null;
+            SyncFromState();
+        };
         SyncFromState();
     }
 

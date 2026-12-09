@@ -602,6 +602,35 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
     }
 
     [Fact]
+    public async Task OptionChoiceViewModels_RebuildTranslatedLabelsWhenCatalogsLoadAfterConstruction()
+    {
+        // App.axaml.cs resolves MainWindowViewModel (and its child VMs) before InitializeStartupAsync calls LoadCatalogs.
+        LauncherStateStore state = StateWithBundledCatalog();
+        await state.EnsureRuntimeCatalogAsync();
+        await state.ApplyInstallationAsync(ManagedInstallation("larpcity/windows-nvidia/v1.3.0", RuntimeIds.LarpCity, "windows-nvidia"));
+
+        LocalizationResolver localization = new();
+        ControlsViewModel controls = new(state, localization);
+        GraphicsViewModel graphics = new(state, localization);
+        DiagnosticsViewModel diagnostics = new(state, Substitute.For<ILogBundler>(), localization, new WorkspacePaths(_tempDir, _tempDir));
+
+        Assert.Contains(controls.TriggerStrengthOptions, static o => o.Label.StartsWith("[missing:", StringComparison.Ordinal));
+
+        string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        Result<IReadOnlyList<LocaleCatalog>> loaded = await new LL.Infrastructure.Localization.JsonLocaleLoader(
+            new WorkspacePaths(repoRoot, _tempDir)).LoadAllAsync();
+        Assert.True(loaded.IsSuccess);
+        localization.LoadCatalogs(loaded.Value);
+
+        Assert.DoesNotContain(controls.TriggerStrengthOptions, static o => o.Label.StartsWith("[missing:", StringComparison.Ordinal));
+        Assert.DoesNotContain(controls.InputModeOptions, static o => o.Label.StartsWith("[missing:", StringComparison.Ordinal));
+        Assert.DoesNotContain(controls.PromptStyleOptions, static o => o.Label.StartsWith("[missing:", StringComparison.Ordinal));
+        Assert.DoesNotContain(graphics.UpscalerOptions, static o => o.Label.StartsWith("[missing:", StringComparison.Ordinal));
+        Assert.DoesNotContain(diagnostics.WaveWidthOptions, static o => o.Label.StartsWith("[missing:", StringComparison.Ordinal));
+        Assert.Contains(controls.TriggerStrengthOptions, static o => o.Value == "strong" && !o.Label.Contains("missing", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public async Task SettingsViewModel_ListsCatalogRuntimesAndReloads()
     {
         LauncherStateStore state = StateWithBundledCatalog();
