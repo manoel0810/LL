@@ -136,4 +136,39 @@ public sealed class RuntimeCatalogTests
         Assert.Null(catalog.Find(null));
         Assert.Null(amd.FindChannel(null));
     }
+
+    [Theory]
+    [InlineData(HostOs.Windows, GpuVendor.Nvidia, "larpcity:windows-nvidia", "larpcity")]
+    [InlineData(HostOs.Windows, GpuVendor.Amd, "larpcity:windows-amd,larp-amd:windows-amd", "larpcity,larp-amd")]
+    [InlineData(HostOs.Windows, GpuVendor.Intel, "larpcity:windows-arc", "larpcity")]
+    [InlineData(HostOs.Linux, GpuVendor.Amd, "larpcity:linux-proton", "larpcity")]
+    [InlineData(HostOs.Linux, GpuVendor.Nvidia, "larpcity:linux-proton", "larpcity")]
+    public void RecommendRuntimes_FollowsThePlansHardwareRules(HostOs os, GpuVendor vendor, string expectedFirst, string highlighted)
+    {
+        IReadOnlyList<RuntimeRecommendation> recommendations = RuntimeTestData.BundledCatalog().RecommendRuntimes(RuntimeTestData.Hardware(os, vendor));
+
+        string[] expected = expectedFirst.Split(',');
+        Assert.Equal(expected, recommendations.Take(expected.Length).Select(static r => $"{r.Runtime.Id}:{r.Channel.Id}"));
+        Assert.Equal(highlighted.Split(','), recommendations.Where(static r => r.IsHighlighted).Select(static r => r.Runtime.Id));
+    }
+
+    [Fact]
+    public void RecommendRuntimes_WithoutHardwareHighlightsOnlyTheDefaultRuntime()
+    {
+        IReadOnlyList<RuntimeRecommendation> recommendations = RuntimeTestData.BundledCatalog().RecommendRuntimes(null);
+
+        Assert.Equal(2, recommendations.Count);
+        RuntimeRecommendation first = recommendations[0];
+        Assert.Equal(RuntimeIds.LarpAmd, first.Runtime.Id);
+        Assert.True(first.IsHighlighted);
+        Assert.False(recommendations[1].IsHighlighted);
+    }
+
+    [Fact]
+    public void RecommendRuntimes_LeavesOutRuntimesWithNoChannelForTheMachine()
+    {
+        RuntimeCatalog catalog = RuntimeCatalog.Create([RuntimeTestData.LoadBundled(RuntimeIds.LarpAmd)]);
+
+        Assert.Empty(catalog.RecommendRuntimes(RuntimeTestData.Hardware(HostOs.MacOs, GpuVendor.Apple)));
+    }
 }

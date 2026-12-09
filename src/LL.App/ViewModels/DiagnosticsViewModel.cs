@@ -18,6 +18,7 @@ public sealed partial class DiagnosticsViewModel : ViewModelBase
     private readonly LauncherStateStore _state;
     private readonly ILogBundler _logBundler;
     private readonly ILocalizationService _localization;
+    private string? _optionsLocale;
     private readonly WorkspacePaths _paths;
     private bool _isSyncing;
 
@@ -42,9 +43,23 @@ public sealed partial class DiagnosticsViewModel : ViewModelBase
         SyncFromState();
     }
 
-    public IReadOnlyList<ShaderWaveWidth> WaveWidthOptions { get; } = Enum.GetValues<ShaderWaveWidth>();
+    [ObservableProperty]
+    private IReadOnlyList<OptionChoice<ShaderWaveWidth>> _waveWidthOptions = [];
 
-    public IReadOnlyList<ShaderCompileThreads> CompileThreadOptions { get; } = Enum.GetValues<ShaderCompileThreads>();
+    [ObservableProperty]
+    private IReadOnlyList<OptionChoice<ShaderCompileThreads>> _compileThreadOptions = [];
+
+    public OptionChoice<ShaderWaveWidth>? SelectedWaveWidthChoice
+    {
+        get => WaveWidthOptions.FirstOrDefault(c => c.Value == SelectedWaveWidth);
+        set => SelectedWaveWidth = value?.Value ?? SelectedWaveWidth;
+    }
+
+    public OptionChoice<ShaderCompileThreads>? SelectedCompileThreadsChoice
+    {
+        get => CompileThreadOptions.FirstOrDefault(c => c.Value == SelectedCompileThreads);
+        set => SelectedCompileThreads = value?.Value ?? SelectedCompileThreads;
+    }
 
     [ObservableProperty]
     private ShaderWaveWidth _selectedWaveWidth;
@@ -70,8 +85,17 @@ public sealed partial class DiagnosticsViewModel : ViewModelBase
     [ObservableProperty]
     private string _statusMessage = string.Empty;
 
-    partial void OnSelectedWaveWidthChanged(ShaderWaveWidth value) => PushToState();
-    partial void OnSelectedCompileThreadsChanged(ShaderCompileThreads value) => PushToState();
+    partial void OnSelectedWaveWidthChanged(ShaderWaveWidth value)
+    {
+        OnPropertyChanged(nameof(SelectedWaveWidthChoice));
+        PushToState();
+    }
+
+    partial void OnSelectedCompileThreadsChanged(ShaderCompileThreads value)
+    {
+        OnPropertyChanged(nameof(SelectedCompileThreadsChoice));
+        PushToState();
+    }
     partial void OnAmdLeaveOutChanged(string value) => PushToState();
     partial void OnLeaveOutHashesTextChanged(string value) => PushToState();
     partial void OnNoModsChanged(bool value) => PushToState();
@@ -111,9 +135,18 @@ public sealed partial class DiagnosticsViewModel : ViewModelBase
         _isSyncing = true;
         try
         {
+            if (_optionsLocale != _localization.CurrentLocaleCode)
+            {
+                _optionsLocale = _localization.CurrentLocaleCode;
+                WaveWidthOptions = OptionChoices.ForEnum(_localization, "wave_width", Enum.GetValues<ShaderWaveWidth>());
+                CompileThreadOptions = OptionChoices.ForEnum(_localization, "compile_threads", Enum.GetValues<ShaderCompileThreads>());
+            }
+
             LaunchProfile p = _state.Profile;
             SelectedWaveWidth = p.WaveWidth;
             SelectedCompileThreads = p.CompileThreads;
+            OnPropertyChanged(nameof(SelectedWaveWidthChoice));
+            OnPropertyChanged(nameof(SelectedCompileThreadsChoice));
             AmdLeaveOut = p.AmdLeaveOut;
             LeaveOutHashesText = string.Join(", ", p.LeaveOutHashes);
             NoMods = p.NoMods;

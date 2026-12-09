@@ -86,6 +86,16 @@
       <SolidColorBrush x:Key="LlVendorNvidiaBrush" Color="#A3D94A" />
       <SolidColorBrush x:Key="LlVendorIntelBrush" Color="#6CB6FF" />
       <SolidColorBrush x:Key="LlVendorAppleBrush" Color="#C9CED8" />
+      <!-- Runtime badges (M4): one accent per catalog runtime, custom forks share the neutral one -->
+      <SolidColorBrush x:Key="LlRuntimeLarpAmdBgBrush" Color="#2A1418" />
+      <SolidColorBrush x:Key="LlRuntimeLarpAmdBorderBrush" Color="#6A2A33" />
+      <SolidColorBrush x:Key="LlRuntimeLarpAmdFgBrush" Color="#FF8A8A" />
+      <SolidColorBrush x:Key="LlRuntimeLarpCityBgBrush" Color="#1B1433" />
+      <SolidColorBrush x:Key="LlRuntimeLarpCityBorderBrush" Color="#43327A" />
+      <SolidColorBrush x:Key="LlRuntimeLarpCityFgBrush" Color="#B3A1FF" />
+      <SolidColorBrush x:Key="LlRuntimeCustomBgBrush" Color="#1A1C26" />
+      <SolidColorBrush x:Key="LlRuntimeCustomBorderBrush" Color="#363A4C" />
+      <SolidColorBrush x:Key="LlRuntimeCustomFgBrush" Color="#C9CED8" />
     </ResourceDictionary>
 
     <ResourceDictionary x:Key="Light">
@@ -123,6 +133,16 @@
       <SolidColorBrush x:Key="LlVendorNvidiaBrush" Color="#4A7A00" />
       <SolidColorBrush x:Key="LlVendorIntelBrush" Color="#0A5FB4" />
       <SolidColorBrush x:Key="LlVendorAppleBrush" Color="#4B5160" />
+      <!-- Runtime badges (M4) -->
+      <SolidColorBrush x:Key="LlRuntimeLarpAmdBgBrush" Color="#FDECEE" />
+      <SolidColorBrush x:Key="LlRuntimeLarpAmdBorderBrush" Color="#F3B8C0" />
+      <SolidColorBrush x:Key="LlRuntimeLarpAmdFgBrush" Color="#A3132B" />
+      <SolidColorBrush x:Key="LlRuntimeLarpCityBgBrush" Color="#F0ECFF" />
+      <SolidColorBrush x:Key="LlRuntimeLarpCityBorderBrush" Color="#CFC3FF" />
+      <SolidColorBrush x:Key="LlRuntimeLarpCityFgBrush" Color="#4B2FC2" />
+      <SolidColorBrush x:Key="LlRuntimeCustomBgBrush" Color="#F1F2F6" />
+      <SolidColorBrush x:Key="LlRuntimeCustomBorderBrush" Color="#D5D8E2" />
+      <SolidColorBrush x:Key="LlRuntimeCustomFgBrush" Color="#3D4252" />
     </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
 </ResourceDictionary>

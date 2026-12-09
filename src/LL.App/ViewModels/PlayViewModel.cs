@@ -15,6 +15,7 @@ using LL.Core.Hardware;
 using LL.Core.Localization;
 using LL.Core.Presets;
 using LL.Core.Security;
+using LL.Core.Runtimes;
 using LL.Core.Updates;
 
 namespace LL.App.ViewModels;
@@ -152,6 +153,28 @@ public sealed partial class PlayViewModel : ViewModelBase
     public ObservableCollection<CarouselSlideItem> CarouselSlides { get; } = [];
 
     public ObservableCollection<LocalLarpInstallation> Installations { get; } = [];
+
+    /// <summary>Set when the active installation's channel does not match this machine's OS or GPU.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasRuntimeCompatibilityWarning))]
+    private string _runtimeCompatibilityWarning = string.Empty;
+
+    public bool HasRuntimeCompatibilityWarning => !string.IsNullOrEmpty(RuntimeCompatibilityWarning);
+
+    /// <summary><see cref="Installations"/> with the runtime and channel labels their pills show.</summary>
+    public ObservableCollection<InstallationChoice> InstallationChoices { get; } = [];
+
+    public InstallationChoice? SelectedInstallationChoice
+    {
+        get => InstallationChoices.FirstOrDefault(c => Equals(c.Installation, SelectedInstallation));
+        set
+        {
+            if (value is not null)
+            {
+                SelectedInstallation = value.Installation;
+            }
+        }
+    }
 
     public event EventHandler<LauncherSection>? NavigateRequested;
 
@@ -369,6 +392,7 @@ public sealed partial class PlayViewModel : ViewModelBase
 
     partial void OnSelectedInstallationChanged(LocalLarpInstallation? value)
     {
+        OnPropertyChanged(nameof(SelectedInstallationChoice));
         if (_isSyncingInstallation || value is null)
         {
             return;
@@ -487,6 +511,7 @@ public sealed partial class PlayViewModel : ViewModelBase
     [RelayCommand]
     public async Task RefreshInstallationsAsync(CancellationToken cancellationToken = default)
     {
+        await _state.EnsureRuntimeCatalogAsync(cancellationToken).ConfigureAwait(false);
         Result<IReadOnlyList<LocalLarpInstallation>>? allRes = await _runtimeManager
             .GetInstallationsAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -501,11 +526,13 @@ public sealed partial class PlayViewModel : ViewModelBase
             try
             {
                 Installations.Clear();
+                InstallationChoices.Clear();
                 if (allRes is { IsSuccess: true })
                 {
                     foreach (LocalLarpInstallation inst in allRes.Value)
                     {
                         Installations.Add(inst);
+                        InstallationChoices.Add(RuntimeText.Describe(_localization, _state.RuntimeCatalog, inst));
                     }
                 }
 
@@ -804,9 +831,57 @@ public sealed partial class PlayViewModel : ViewModelBase
 
         LocalInstallationPathInput = string.Empty;
         await RefreshInstallationsAsync(cancellationToken).ConfigureAwait(false);
-        SetStatus(
-            "runtime.imported_ok",
-            new Dictionary<string, string> { ["name"] = registerRes.Value.DisplayName });
+
+        // Say what detection decided, so a folder taken for the wrong runtime is noticed before launching it.
+        InstallationChoice detected = RuntimeText.Describe(_localization, _state.RuntimeCatalog, registerRes.Value);
+        string runtimeName = _state.RuntimeCatalog?.Find(registerRes.Value.RuntimeId)?.DisplayName ?? detected.RuntimeLabel;
+        if (detected.HasChannel)
+        {
+            SetStatus(
+                "runtime.imported_detected_channel",
+                new Dictionary<string, string>
+                {
+                    ["name"] = registerRes.Value.DisplayName,
+                    ["runtime"] = runtimeName,
+                    ["channel"] = detected.ChannelLabel!
+                });
+        }
+        else
+        {
+            SetStatus(
+                "runtime.imported_detected",
+                new Dictionary<string, string> { ["name"] = registerRes.Value.DisplayName, ["runtime"] = runtimeName });
+        }
+    }
+
+    /// <summary>
+    /// Warns when the active installation's channel is not built for this machine (e.g. a LarpCity NVIDIA build on an
+    /// AMD card). Launching stays allowed: detection can be wrong and the user may know better.
+    /// </summary>
+    private void RefreshRuntimeCompatibility()
+    {
+        string? warning = null;
+        if (_state.Hardware is { } hardware &&
+            _state.ActiveInstallation is { } installation &&
+            _state.RuntimeCatalog?.Find(installation.RuntimeId) is { } runtime)
+        {
+            RuntimeChannelSpec? channel = runtime.FindChannel(installation.ChannelId) ?? (runtime.Channels.Count == 1 ? runtime.Channels[0] : null);
+            if (channel is not null && !RuntimeCatalog.IsCompatible(channel, hardware))
+            {
+                RuntimeChannelSpec? better = RuntimeCatalog.RecommendChannel(runtime, hardware);
+                warning = _localization.Translate(
+                    better is null ? "runtime.compat_warning" : "runtime.compat_warning_suggest",
+                    new Dictionary<string, string>
+                    {
+                        ["runtime"] = runtime.DisplayName,
+                        ["channel"] = RuntimeText.Channel(_localization, channel),
+                        ["gpu"] = hardware.GpuName,
+                        ["suggested"] = better is null ? string.Empty : RuntimeText.Channel(_localization, better)
+                    });
+            }
+        }
+
+        RuntimeCompatibilityWarning = warning ?? string.Empty;
     }
 
     [RelayCommand]
@@ -1082,6 +1157,7 @@ public sealed partial class PlayViewModel : ViewModelBase
 
     private void RefreshDerivedStateCore()
     {
+        RefreshRuntimeCompatibility();
         if (!string.Equals(GameExecutablePath, _state.GameExecutablePath, StringComparison.Ordinal))
         {
             GameExecutablePath = _state.GameExecutablePath;

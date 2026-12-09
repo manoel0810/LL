@@ -108,7 +108,7 @@ public sealed partial class LauncherStateStore : ObservableObject
                 SidebarCollapsed = s.SidebarCollapsed;
                 FirstRunWizardCompleted = s.FirstRunWizardCompleted;
                 TrustedTitleSha256 = s.TrustedTitleSha256 ?? [];
-                Profile = s.Profile ?? LaunchProfile.Default;
+                Profile = s.ResolveProfile(ActiveRuntimeId) ?? LaunchProfile.Default;
             }
 
             await EnsureRuntimeCatalogAsync(cancellationToken).ConfigureAwait(false);
@@ -123,7 +123,7 @@ public sealed partial class LauncherStateStore : ObservableObject
 
     public async Task<Result> SaveUserSettingsAsync(CancellationToken cancellationToken = default)
     {
-        UserSettings snapshot = _loadedSettings with
+        UserSettings snapshot = (_loadedSettings with
         {
             Theme = ThemePreference,
             LocaleCode = LocaleCode,
@@ -131,9 +131,8 @@ public sealed partial class LauncherStateStore : ObservableObject
             CompatibilityWrapperPath = CompatibilityWrapperPath,
             SidebarCollapsed = SidebarCollapsed,
             FirstRunWizardCompleted = FirstRunWizardCompleted,
-            TrustedTitleSha256 = TrustedTitleSha256,
-            Profile = Profile
-        };
+            TrustedTitleSha256 = TrustedTitleSha256
+        }).WithProfile(ActiveRuntimeId, Profile);
 
         return await _userSettingsStore.SaveAsync(snapshot, cancellationToken).ConfigureAwait(false);
     }
@@ -151,10 +150,75 @@ public sealed partial class LauncherStateStore : ObservableObject
         TriggerAutoSave();
     }
 
+    /// <summary>Runtime of the active installation (<c>larp-amd</c> when none is active): the profile being edited belongs to it.</summary>
+    public string ActiveRuntimeId => ActiveInstallation?.RuntimeId ?? RuntimeIds.LarpAmd;
+
+    /// <summary>The loaded runtime catalog (bundled + user folder); null until loaded or without a catalog service.</summary>
+    public RuntimeCatalog? RuntimeCatalog => _catalogSnapshot;
+
+    /// <summary>Catalog files that were skipped on the last load (broken JSON, wrong name, too large).</summary>
+    public IReadOnlyList<RuntimeCatalogIssue> RuntimeCatalogIssues { get; private set; } = [];
+
+    /// <summary>Runtime last chosen in Updates or the wizard.</summary>
+    public string PreferredRuntimeId => _loadedSettings.PreferredRuntimeId;
+
+    /// <summary>Channel chosen for a runtime; null means "recommended for this hardware".</summary>
+    public string? PreferredChannelFor(string runtimeId) =>
+        _loadedSettings.PreferredChannelByRuntime.TryGetValue(runtimeId, out string? channel) ? channel : null;
+
+    public bool IncludePrereleasesFor(string runtimeId) =>
+        _loadedSettings.IncludePrereleasesByRuntime.TryGetValue(runtimeId, out bool include) && include;
+
+    /// <summary>Remembers the runtime, channel (null = automatic) and release-candidate choice made in Updates.</summary>
+    public void UpdateRuntimePreferences(string runtimeId, string? channelId, bool includePrereleases)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(runtimeId);
+
+        Dictionary<string, string> channels = new(_loadedSettings.PreferredChannelByRuntime, StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(channelId))
+        {
+            channels.Remove(runtimeId);
+        }
+        else
+        {
+            channels[runtimeId] = channelId;
+        }
+
+        Dictionary<string, bool> prereleases = new(_loadedSettings.IncludePrereleasesByRuntime, StringComparer.OrdinalIgnoreCase)
+        {
+            [runtimeId] = includePrereleases
+        };
+
+        _loadedSettings = _loadedSettings with
+        {
+            PreferredRuntimeId = runtimeId,
+            PreferredChannelByRuntime = channels,
+            IncludePrereleasesByRuntime = prereleases
+        };
+        TriggerAutoSave();
+    }
+
+    /// <summary>Reads the catalog folders again (after the user added or edited a runtime file).</summary>
+    public async Task<RuntimeCatalogLoadReport?> ReloadRuntimeCatalogAsync(CancellationToken cancellationToken = default)
+    {
+        if (_runtimeCatalog is null)
+        {
+            return null;
+        }
+
+        RuntimeCatalogLoadReport report = await _runtimeCatalog.ReloadAsync(cancellationToken).ConfigureAwait(false);
+        _catalogSnapshot = report.Catalog;
+        RuntimeCatalogIssues = report.Issues;
+        StateChanged?.Invoke(this, EventArgs.Empty);
+        return report;
+    }
+
+    /// <summary>Stores the edited profile for the active installation's runtime (each runtime keeps its own).</summary>
     public void UpdateProfile(LaunchProfile updated)
     {
         ArgumentNullException.ThrowIfNull(updated);
         Profile = updated;
+        _loadedSettings = _loadedSettings.WithProfile(ActiveRuntimeId, updated);
         StateChanged?.Invoke(this, EventArgs.Empty);
         TriggerAutoSave();
     }
@@ -243,8 +307,15 @@ public sealed partial class LauncherStateStore : ObservableObject
         LocalLarpInstallation? installation,
         CancellationToken cancellationToken = default)
     {
+        // Keep the profile being edited with its runtime, then switch to the new runtime's own profile.
+        string previousRuntime = ActiveRuntimeId;
+        _loadedSettings = _loadedSettings.WithProfile(previousRuntime, Profile);
         ActiveInstallation = installation;
         ActiveRuntimeTag = installation?.Id;
+        if (!string.Equals(previousRuntime, ActiveRuntimeId, StringComparison.OrdinalIgnoreCase))
+        {
+            Profile = _loadedSettings.ResolveProfile(ActiveRuntimeId);
+        }
 
         if (installation is not null)
         {
@@ -360,7 +431,9 @@ public sealed partial class LauncherStateStore : ObservableObject
     {
         if (_runtimeCatalog is not null && _catalogSnapshot is null)
         {
-            _catalogSnapshot = (await _runtimeCatalog.GetCatalogAsync(cancellationToken).ConfigureAwait(false)).Catalog;
+            RuntimeCatalogLoadReport report = await _runtimeCatalog.GetCatalogAsync(cancellationToken).ConfigureAwait(false);
+            _catalogSnapshot = report.Catalog;
+            RuntimeCatalogIssues = report.Issues;
         }
     }
 

@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -6,17 +7,25 @@ using LL.Core.Common;
 using LL.Core.Configuration;
 using LL.Core.Hardware;
 using LL.Core.Localization;
+using LL.Core.Runtimes;
 
 namespace LL.App.ViewModels;
 
 /// <summary>
-/// ViewModel for Graphics & Smart Console Profile settings.
+/// Graphics and console profile settings of the active runtime. Runtime-only settings (DittoSR, frame generation
+/// multiplier, Reflex modes, card budget, resolution and scale, language) appear only when the runtime's manifest
+/// declares them, and the manifest's own <c>extraOptions</c> are listed below.
 /// </summary>
 public sealed partial class GraphicsViewModel : ViewModelBase
 {
+    private static readonly string[] UpscalerScales = ["native", "ultra quality", "quality", "balanced", "performance", "ultra performance"];
+
     private readonly LauncherStateStore _state;
     private readonly ILocalizationService _localization;
     private bool _isSyncing;
+    private string? _optionsSignature;
+    private string? _extraGraphicsSignature;
+    private string? _extraAdvancedSignature;
 
     public GraphicsViewModel(LauncherStateStore state, ILocalizationService localization)
     {
@@ -27,21 +36,46 @@ public sealed partial class GraphicsViewModel : ViewModelBase
         _localization = localization;
 
         _state.StateChanged += (_, _) => SyncFromState();
+        _localization.CurrentLocaleChanged += (_, _) => SyncFromState();
         SyncFromState();
     }
 
-    public IReadOnlyList<ConsoleProfile> ConsoleOptions { get; } = Enum.GetValues<ConsoleProfile>();
+    public ObservableCollection<ExtraOptionItem> ExtraGraphicsOptions { get; } = [];
 
-    public IReadOnlyList<DisplayMode> DisplayModeOptions { get; } = Enum.GetValues<DisplayMode>();
+    public ObservableCollection<ExtraOptionItem> ExtraAdvancedOptions { get; } = [];
 
-    // DittoSR exists only in LarpCity: it joins the list when the screens follow the active runtime's capabilities (M4).
-    public IReadOnlyList<UpscalerMode> UpscalerOptions { get; } = [.. Enum.GetValues<UpscalerMode>().Where(static m => m != UpscalerMode.DittoSr)];
+    [ObservableProperty]
+    private RuntimeBadge _activeRuntime = new(RuntimeIds.LarpAmd, RuntimeIds.LarpAmd, null);
 
-    public IReadOnlyList<FrameGenerationMode> FrameGenerationOptions { get; } = Enum.GetValues<FrameGenerationMode>();
+    [ObservableProperty]
+    private IReadOnlyList<OptionChoice<ConsoleProfile>> _consoleOptions = [];
 
-    public IReadOnlyList<FrameGenPacingMode> FrameGenPacingOptions { get; } = Enum.GetValues<FrameGenPacingMode>();
+    [ObservableProperty]
+    private IReadOnlyList<OptionChoice<DisplayMode>> _displayModeOptions = [];
 
-    public IReadOnlyList<LowLatencyMode> LowLatencyOptions { get; } = Enum.GetValues<LowLatencyMode>();
+    [ObservableProperty]
+    private IReadOnlyList<OptionChoice<UpscalerMode>> _upscalerOptions = [];
+
+    [ObservableProperty]
+    private IReadOnlyList<OptionChoice<FrameGenerationMode>> _frameGenerationOptions = [];
+
+    [ObservableProperty]
+    private IReadOnlyList<OptionChoice<FrameGenPacingMode>> _frameGenPacingOptions = [];
+
+    [ObservableProperty]
+    private IReadOnlyList<OptionChoice<LowLatencyMode>> _lowLatencyOptions = [];
+
+    [ObservableProperty]
+    private IReadOnlyList<OptionChoice<ReflexMode?>> _reflexOptions = [];
+
+    [ObservableProperty]
+    private IReadOnlyList<OptionChoice<int?>> _frameGenMultiplierOptions = [];
+
+    [ObservableProperty]
+    private IReadOnlyList<OptionChoice<string>> _upscalerScaleOptions = [];
+
+    [ObservableProperty]
+    private IReadOnlyList<OptionChoice<string>> _runtimeLanguageOptions = [];
 
     [ObservableProperty]
     private ConsoleProfile _selectedConsole;
@@ -62,7 +96,25 @@ public sealed partial class GraphicsViewModel : ViewModelBase
     private LowLatencyMode _selectedLowLatency;
 
     [ObservableProperty]
+    private ReflexMode? _selectedReflex;
+
+    [ObservableProperty]
+    private int? _selectedFrameGenMultiplier;
+
+    [ObservableProperty]
+    private string _selectedUpscalerScale = string.Empty;
+
+    [ObservableProperty]
+    private string _selectedRuntimeLanguage = string.Empty;
+
+    [ObservableProperty]
     private string _streamBudgetText = string.Empty;
+
+    [ObservableProperty]
+    private string _cardBudgetText = string.Empty;
+
+    [ObservableProperty]
+    private string _resolutionText = string.Empty;
 
     [ObservableProperty]
     private bool _hdrEnabled;
@@ -74,15 +126,115 @@ public sealed partial class GraphicsViewModel : ViewModelBase
     private bool _showNvidiaOptions = true;
 
     [ObservableProperty]
+    private bool _showReflex;
+
+    [ObservableProperty]
+    private bool _showFrameGenMultiplier;
+
+    [ObservableProperty]
+    private bool _showCardBudget;
+
+    [ObservableProperty]
+    private bool _showResolutionAndScale;
+
+    [ObservableProperty]
+    private bool _showRuntimeLanguage;
+
+    [ObservableProperty]
     private string _statusMessage = string.Empty;
 
-    partial void OnSelectedConsoleChanged(ConsoleProfile value) => PushToState();
-    partial void OnSelectedDisplayModeChanged(DisplayMode value) => PushToState();
-    partial void OnSelectedUpscalerChanged(UpscalerMode value) => PushToState();
-    partial void OnSelectedFrameGenerationChanged(FrameGenerationMode value) => PushToState();
-    partial void OnSelectedFrameGenPacingChanged(FrameGenPacingMode value) => PushToState();
-    partial void OnSelectedLowLatencyChanged(LowLatencyMode value) => PushToState();
+    public bool HasRuntimeSection => ShowReflex || ShowFrameGenMultiplier || ShowCardBudget || ShowResolutionAndScale || ShowRuntimeLanguage;
+
+    public bool HasExtraGraphicsOptions => ExtraGraphicsOptions.Count > 0;
+
+    public bool HasExtraAdvancedOptions => ExtraAdvancedOptions.Count > 0;
+
+    // Combo boxes bind to the translated choice; the profile keeps the plain value.
+    public OptionChoice<ConsoleProfile>? SelectedConsoleChoice
+    {
+        get => ConsoleOptions.FirstOrDefault(c => c.Value == SelectedConsole);
+        set => SelectedConsole = value?.Value ?? SelectedConsole;
+    }
+
+    public OptionChoice<DisplayMode>? SelectedDisplayModeChoice
+    {
+        get => DisplayModeOptions.FirstOrDefault(c => c.Value == SelectedDisplayMode);
+        set => SelectedDisplayMode = value?.Value ?? SelectedDisplayMode;
+    }
+
+    public OptionChoice<UpscalerMode>? SelectedUpscalerChoice
+    {
+        get => UpscalerOptions.FirstOrDefault(c => c.Value == SelectedUpscaler);
+        set => SelectedUpscaler = value?.Value ?? SelectedUpscaler;
+    }
+
+    public OptionChoice<FrameGenerationMode>? SelectedFrameGenerationChoice
+    {
+        get => FrameGenerationOptions.FirstOrDefault(c => c.Value == SelectedFrameGeneration);
+        set => SelectedFrameGeneration = value?.Value ?? SelectedFrameGeneration;
+    }
+
+    public OptionChoice<FrameGenPacingMode>? SelectedFrameGenPacingChoice
+    {
+        get => FrameGenPacingOptions.FirstOrDefault(c => c.Value == SelectedFrameGenPacing);
+        set => SelectedFrameGenPacing = value?.Value ?? SelectedFrameGenPacing;
+    }
+
+    public OptionChoice<LowLatencyMode>? SelectedLowLatencyChoice
+    {
+        get => LowLatencyOptions.FirstOrDefault(c => c.Value == SelectedLowLatency);
+        set => SelectedLowLatency = value?.Value ?? SelectedLowLatency;
+    }
+
+    public OptionChoice<ReflexMode?>? SelectedReflexChoice
+    {
+        get => ReflexOptions.FirstOrDefault(c => c.Value == SelectedReflex);
+        set
+        {
+            if (value is not null)
+            {
+                SelectedReflex = value.Value;
+            }
+        }
+    }
+
+    public OptionChoice<int?>? SelectedFrameGenMultiplierChoice
+    {
+        get => FrameGenMultiplierOptions.FirstOrDefault(c => c.Value == SelectedFrameGenMultiplier);
+        set
+        {
+            if (value is not null)
+            {
+                SelectedFrameGenMultiplier = value.Value;
+            }
+        }
+    }
+
+    public OptionChoice<string>? SelectedUpscalerScaleChoice
+    {
+        get => UpscalerScaleOptions.FirstOrDefault(c => string.Equals(c.Value, SelectedUpscalerScale, StringComparison.OrdinalIgnoreCase));
+        set => SelectedUpscalerScale = value?.Value ?? SelectedUpscalerScale;
+    }
+
+    public OptionChoice<string>? SelectedRuntimeLanguageChoice
+    {
+        get => RuntimeLanguageOptions.FirstOrDefault(c => string.Equals(c.Value, SelectedRuntimeLanguage, StringComparison.OrdinalIgnoreCase));
+        set => SelectedRuntimeLanguage = value?.Value ?? SelectedRuntimeLanguage;
+    }
+
+    partial void OnSelectedConsoleChanged(ConsoleProfile value) => Changed(nameof(SelectedConsoleChoice));
+    partial void OnSelectedDisplayModeChanged(DisplayMode value) => Changed(nameof(SelectedDisplayModeChoice));
+    partial void OnSelectedUpscalerChanged(UpscalerMode value) => Changed(nameof(SelectedUpscalerChoice));
+    partial void OnSelectedFrameGenerationChanged(FrameGenerationMode value) => Changed(nameof(SelectedFrameGenerationChoice));
+    partial void OnSelectedFrameGenPacingChanged(FrameGenPacingMode value) => Changed(nameof(SelectedFrameGenPacingChoice));
+    partial void OnSelectedLowLatencyChanged(LowLatencyMode value) => Changed(nameof(SelectedLowLatencyChoice));
+    partial void OnSelectedReflexChanged(ReflexMode? value) => Changed(nameof(SelectedReflexChoice));
+    partial void OnSelectedFrameGenMultiplierChanged(int? value) => Changed(nameof(SelectedFrameGenMultiplierChoice));
+    partial void OnSelectedUpscalerScaleChanged(string value) => Changed(nameof(SelectedUpscalerScaleChoice));
+    partial void OnSelectedRuntimeLanguageChanged(string value) => Changed(nameof(SelectedRuntimeLanguageChoice));
     partial void OnStreamBudgetTextChanged(string value) => PushToState();
+    partial void OnCardBudgetTextChanged(string value) => PushToState();
+    partial void OnResolutionTextChanged(string value) => PushToState();
     partial void OnHdrEnabledChanged(bool value) => PushToState();
     partial void OnFgHudlessChanged(bool value) => PushToState();
 
@@ -95,11 +247,31 @@ public sealed partial class GraphicsViewModel : ViewModelBase
             : result.Error?.Message ?? string.Empty;
     }
 
+    private void Changed(string choiceProperty)
+    {
+        OnPropertyChanged(choiceProperty);
+        PushToState();
+    }
+
     private void SyncFromState()
     {
         _isSyncing = true;
         try
         {
+            RuntimeManifest? runtime = _state.ResolveActiveRuntime()?.Manifest;
+            RuntimeCapabilities caps = runtime?.Capabilities ?? RuntimeCapabilities.None;
+            ActiveRuntime = RuntimeBadge.ForActive(_localization, _state);
+
+            ShowNvidiaOptions = _state.Hardware is null || _state.Hardware.GpuVendor == GpuVendor.Nvidia;
+            ShowReflex = caps.SupportsReflexModes;
+            ShowFrameGenMultiplier = caps.SupportsFrameGenMultiplier;
+            ShowCardBudget = caps.SupportsCardBudgetFlag;
+            ShowResolutionAndScale = runtime?.AdapterFamily == RuntimeAdapterFamily.LarpCity;
+            ShowRuntimeLanguage = caps.SupportsLangFlag;
+            OnPropertyChanged(nameof(HasRuntimeSection));
+
+            RebuildOptions(caps);
+
             LaunchProfile p = _state.Profile;
             SelectedConsole = p.Console;
             SelectedDisplayMode = p.DisplayMode;
@@ -107,17 +279,113 @@ public sealed partial class GraphicsViewModel : ViewModelBase
             SelectedFrameGeneration = p.FrameGeneration;
             SelectedFrameGenPacing = p.FrameGenPacing;
             SelectedLowLatency = p.LowLatency;
-            StreamBudgetText = p.StreamBudgetMb?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+            SelectedReflex = p.Reflex;
+            SelectedFrameGenMultiplier = p.FrameGenMultiplier;
+            SelectedUpscalerScale = p.UpscalerScale?.Trim().ToLowerInvariant() ?? string.Empty;
+            SelectedRuntimeLanguage = p.RuntimeLanguage?.Trim() ?? string.Empty;
+            SetTextIfDifferent(p.StreamBudgetMb, StreamBudgetText, v => StreamBudgetText = v);
+            SetTextIfDifferent(p.CardBudgetMb, CardBudgetText, v => CardBudgetText = v);
+            if (!string.Equals(ResolutionText.Trim(), p.Resolution ?? string.Empty, StringComparison.OrdinalIgnoreCase))
+            {
+                ResolutionText = p.Resolution ?? string.Empty;
+            }
+
             HdrEnabled = p.HdrEnabled;
             FgHudless = p.FgHudless;
+            RaiseChoices();
 
-            ShowNvidiaOptions = _state.Hardware is null || _state.Hardware.GpuVendor == GpuVendor.Nvidia;
+            ExtraOptionItem.Sync(ExtraGraphicsOptions, ref _extraGraphicsSignature, runtime, RuntimeOptionSection.Graphics, _state, _localization);
+            ExtraOptionItem.Sync(ExtraAdvancedOptions, ref _extraAdvancedSignature, runtime, RuntimeOptionSection.Advanced, _state, _localization);
+            OnPropertyChanged(nameof(HasExtraGraphicsOptions));
+            OnPropertyChanged(nameof(HasExtraAdvancedOptions));
         }
         finally
         {
             _isSyncing = false;
         }
     }
+
+    /// <summary>A text field keeps what the user typed while it still parses to the stored number.</summary>
+    private static void SetTextIfDifferent(int? stored, string current, Action<string> set)
+    {
+        int? typed = ParsePositive(current);
+        if (typed != stored)
+        {
+            set(stored?.ToString(CultureInfo.InvariantCulture) ?? string.Empty);
+        }
+    }
+
+    private void RebuildOptions(RuntimeCapabilities caps)
+    {
+        string signature = $"{_localization.CurrentLocaleCode}|{caps.SupportsDittoSrUpscaler}";
+        if (signature == _optionsSignature)
+        {
+            return;
+        }
+
+        _optionsSignature = signature;
+        ConsoleOptions = OptionChoices.ForEnum(_localization, "console", Enum.GetValues<ConsoleProfile>());
+        DisplayModeOptions = OptionChoices.ForEnum(_localization, "display_mode", Enum.GetValues<DisplayMode>());
+        UpscalerOptions = OptionChoices.ForEnum(
+            _localization,
+            "upscaler",
+            Enum.GetValues<UpscalerMode>().Where(m => m != UpscalerMode.DittoSr || caps.SupportsDittoSrUpscaler));
+        FrameGenerationOptions = OptionChoices.ForEnum(_localization, "frame_generation", Enum.GetValues<FrameGenerationMode>());
+        FrameGenPacingOptions = OptionChoices.ForEnum(_localization, "frame_gen_pacing", Enum.GetValues<FrameGenPacingMode>());
+        LowLatencyOptions = OptionChoices.ForEnum(_localization, "low_latency", Enum.GetValues<LowLatencyMode>());
+        ReflexOptions = OptionChoices.WithDefault(_localization, OptionChoices.ForEnum(_localization, "reflex", Enum.GetValues<ReflexMode>()));
+        FrameGenMultiplierOptions =
+        [
+            new OptionChoice<int?>(null, _localization.Translate("option.runtime_default")),
+            .. Enumerable.Range(2, 5).Select(static m => new OptionChoice<int?>(m, string.Create(CultureInfo.InvariantCulture, $"{m}x")))
+        ];
+        UpscalerScaleOptions =
+        [
+            new OptionChoice<string>(string.Empty, _localization.Translate("option.runtime_default")),
+            .. UpscalerScales.Select(s => new OptionChoice<string>(s, RuntimeText.TranslateOr(_localization, $"enum.upscaler_scale.{s.Replace(' ', '_')}", s)))
+        ];
+        RuntimeLanguageOptions =
+        [
+            new OptionChoice<string>(string.Empty, _localization.Translate("option.runtime_default")),
+            new OptionChoice<string>(LaunchProfile.FollowLauncherLanguage, _localization.Translate("option.lang_launcher")),
+            .. RuntimeLanguageTags.Supported.Select(tag => new OptionChoice<string>(tag, LanguageLabel(tag)))
+        ];
+    }
+
+    private string LanguageLabel(string tag)
+    {
+        if (string.Equals(tag, "auto", StringComparison.OrdinalIgnoreCase))
+        {
+            return _localization.Translate("option.lang_auto");
+        }
+
+        try
+        {
+            CultureInfo culture = CultureInfo.GetCultureInfo(tag);
+            return string.IsNullOrEmpty(culture.NativeName) ? tag : $"{culture.NativeName} ({tag})";
+        }
+        catch (CultureNotFoundException)
+        {
+            return tag;
+        }
+    }
+
+    private void RaiseChoices()
+    {
+        OnPropertyChanged(nameof(SelectedConsoleChoice));
+        OnPropertyChanged(nameof(SelectedDisplayModeChoice));
+        OnPropertyChanged(nameof(SelectedUpscalerChoice));
+        OnPropertyChanged(nameof(SelectedFrameGenerationChoice));
+        OnPropertyChanged(nameof(SelectedFrameGenPacingChoice));
+        OnPropertyChanged(nameof(SelectedLowLatencyChoice));
+        OnPropertyChanged(nameof(SelectedReflexChoice));
+        OnPropertyChanged(nameof(SelectedFrameGenMultiplierChoice));
+        OnPropertyChanged(nameof(SelectedUpscalerScaleChoice));
+        OnPropertyChanged(nameof(SelectedRuntimeLanguageChoice));
+    }
+
+    private static int? ParsePositive(string text) =>
+        int.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int mb) && mb > 0 ? mb : null;
 
     private void PushToState()
     {
@@ -126,10 +394,7 @@ public sealed partial class GraphicsViewModel : ViewModelBase
             return;
         }
 
-        int? parsedBudget = int.TryParse(StreamBudgetText.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int mb) && mb > 0
-            ? mb
-            : null;
-
+        string resolution = ResolutionText.Trim();
         _state.UpdateProfile(_state.Profile with
         {
             Console = SelectedConsole,
@@ -138,7 +403,13 @@ public sealed partial class GraphicsViewModel : ViewModelBase
             FrameGeneration = SelectedFrameGeneration,
             FrameGenPacing = SelectedFrameGenPacing,
             LowLatency = SelectedLowLatency,
-            StreamBudgetMb = parsedBudget,
+            Reflex = SelectedReflex,
+            FrameGenMultiplier = SelectedFrameGenMultiplier,
+            UpscalerScale = SelectedUpscalerScale.Length == 0 ? null : SelectedUpscalerScale,
+            RuntimeLanguage = SelectedRuntimeLanguage.Length == 0 ? null : SelectedRuntimeLanguage,
+            StreamBudgetMb = ParsePositive(StreamBudgetText),
+            CardBudgetMb = ParsePositive(CardBudgetText),
+            Resolution = resolution.Length == 0 ? null : resolution,
             HdrEnabled = HdrEnabled,
             FgHudless = FgHudless
         });

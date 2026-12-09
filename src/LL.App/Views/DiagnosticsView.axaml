@@ -39,12 +39,12 @@
         <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="20" RowSpacing="14">
           <StackPanel Grid.Row="0" Grid.Column="0" Spacing="6">
             <TextBlock Classes="ll-muted" Text="{loc:Tr diagnostics.wave_width_label}" />
-            <ComboBox Classes="ll-combo" ItemsSource="{Binding WaveWidthOptions}" SelectedItem="{Binding SelectedWaveWidth}" />
+            <ComboBox Classes="ll-combo" ItemsSource="{Binding WaveWidthOptions}" SelectedItem="{Binding SelectedWaveWidthChoice}" />
           </StackPanel>
 
           <StackPanel Grid.Row="0" Grid.Column="1" Spacing="6">
             <TextBlock Classes="ll-muted" Text="{loc:Tr diagnostics.compile_threads_label}" />
-            <ComboBox Classes="ll-combo" ItemsSource="{Binding CompileThreadOptions}" SelectedItem="{Binding SelectedCompileThreads}" />
+            <ComboBox Classes="ll-combo" ItemsSource="{Binding CompileThreadOptions}" SelectedItem="{Binding SelectedCompileThreadsChoice}" />
           </StackPanel>
 
           <StackPanel Grid.Row="1" Grid.Column="0" Spacing="6">

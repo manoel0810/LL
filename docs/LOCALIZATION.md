@@ -98,8 +98,16 @@ In addition, `LocalizationResolver` exposes translation coverage metrics (`trans
 Catalog governance (`LocaleCatalogParityTests`, `AppViewModelsAndGovernanceTests`):
 - `en-US.json` has exactly the keys of `pt-BR.json`, no empty values and the same `{placeholders}` per key.
 - Every `{loc:Tr ...}` key used in a View exists in `pt-BR.json`.
+- Every literal key passed to `Translate("...")` / `SetStatus("...")` in `src/LL.App` exists in `pt-BR.json` (the test also fails if the pattern stops matching the code).
 - `CheckBox` labels are a child `<TextBlock Text="{loc:Tr ...}" />`, never `Content="{loc:Tr ...}"`: string content goes through an access-key presenter that hides `_` (`LARP_HDR` would render as `LARPHDR`).
 - The headless render test captures every section and the wizard in `en-US` (`v10_en_*.png`).
+
+### Key families for runtime data (multi-runtime, M4)
+
+- `enum.<type>.<value>` — labels of LL's own enums in combo boxes (`enum.upscaler.dittosr`, `enum.reflex.boost`, `enum.upscaler_scale.ultra_quality`, `enum.trigger_strength.weak`...). Value names are lower-case; spaces become `_`. Never show `ToString()` of an enum.
+- `option.*` — shared choices such as `option.runtime_default` (*Padrão do runtime*, stores nothing) and the game-language entries.
+- `runtime_channel.*` and `opt.*` — keys named by catalog manifests (`labelKey` of a channel or an `extraOptions` entry). A user's fork may name keys LL does not ship: the UI then shows the channel id or the `LARP_*` key instead of `[missing:...]` (`RuntimeText.TranslateOr`).
+- Runtime names (`displayName`, `badgeShort`), release tags, asset names, catalog file paths and parser messages are data and are shown as they are. Language names in the game-language combo come from .NET's `CultureInfo.NativeName`.
 
 ---
 

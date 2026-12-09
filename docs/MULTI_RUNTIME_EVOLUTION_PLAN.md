@@ -469,7 +469,7 @@ Hoje só `locales/pt-BR.json` é embarcado; `docs/LOCALIZATION.md` já prevê `e
 - [x] Corrigido o que as capturas revelaram (afetava os dois idiomas): rótulos de `CheckBox` escondiam `_` (`LARP_HDR` → `LARPHDR`), agora são `TextBlock` com guarda em teste; o status da tela de Atualizações não era retraduzido na troca de idioma, agora guarda chave + argumentos.
 - O repasse de `--lang` ao `larp.exe` depende de `BuildInvocationPlan` e fica com a **M3**.
 
-**Pendências de i18n já existentes, para a M4**: os valores dos `ComboBox` de Gráficos/Controles/Diagnóstico mostram o nome do enum (`SeriesX`, `Fsr`, `Menu`) em qualquer idioma; precisam de chaves de rótulo, que a M4 já cria para as opções por runtime.
+**Pendências de i18n já existentes, para a M4**: os valores dos `ComboBox` de Gráficos/Controles/Diagnóstico mostram o nome do enum (`SeriesX`, `Fsr`, `Menu`) em qualquer idioma; precisam de chaves de rótulo, que a M4 já cria para as opções por runtime. *(Resolvido na M4: chaves `enum.*`.)*
 
 ### M2 — Armazenamento, Cache & Updater (`LL.Infrastructure`) · **Concluída**
 - [x] `IRuntimeCatalogService` / `JsonRuntimeCatalogService`: embutido + `<Workspace>/runtimes-catalog/`, cache, `ReloadAsync`, problemas por arquivo em `RuntimeCatalogIssue`. Registrado no DI.
@@ -508,11 +508,28 @@ Baseada na documentação oficial do LarpCity (`docs/environment-variables.md`, 
 - `FrameGenMultiplier` é `int?` (nulo = o runtime decide) em vez de `int = 2`, pelo mesmo motivo do F10. `ReflexMode` também é anulável.
 - O `user.env` é lido pelo LL: o LarpCity real não tem esse arquivo (as notas da v1.3.0 pedem para refazer as linhas `$env:` do `launch.ps1` após cada UPDATE). O `user.env` resolve isso, porque o UPDATE nunca o substitui.
 - **Fora da M3**: o wrapper Linux `linux/run.sh` (o código dele só existe dentro do pacote, e não baixei pacotes sem autorização; os argumentos dele precisam ser confirmados) e a checagem `nv-profile` (`supportsNvProfilePathCheck`), que precisa de elevação e cabe na tela de diagnóstico da M4. No Linux o LL continua usando o wrapper Wine/Proton configurado.
-- O LL ainda tem **um** perfil compartilhado na interface: o LarpCity usa o mesmo perfil que o `larp-amd`. Perfis por runtime (`ProfilesByRuntime`) e telas guiadas por capacidade (DittoSR ficou oculto no combo até lá) são da M4.
+- O LL ainda tem **um** perfil compartilhado na interface: o LarpCity usa o mesmo perfil que o `larp-amd`. Perfis por runtime (`ProfilesByRuntime`) e telas guiadas por capacidade (DittoSR ficou oculto no combo até lá) são da M4. *(Feito na M4.)*
 - O `options.ini` continua sendo traduzido pelo `LarpOptionsEnvironmentMapper` (que espelha o `launch.ps1` do `larp-amd`) também no LarpCity, porque o `launch.ps1` do LarpCity não está no repositório. Variáveis que só o `larp-amd` documenta (ex.: `LARP_FSR_FG_PROXY`, `LARP_KEEP_GAME_TAA`) continuam sendo passadas ao LarpCity; **não foi verificado** se ele as ignora. Confirmar com o `launch.ps1` do pacote LarpCity é pendência da M4/M5.
 
+### M4 — Frontend Multi-Runtime (`LL.App`) · **Concluída**
+- [x] **Perfis por runtime**: `LauncherStateStore` guarda um `LaunchProfile` por runtime (`ProfilesByRuntime`); trocar a instalação ativa para outro runtime troca o perfil, e cada runtime volta com o que tinha. Canal escolhido e "incluir RC" também ficam por runtime.
+- [x] **Atualizações**: runtime → canal (*Automático* = canal recomendado para o hardware) → release, com RCs opcionais (pill `RC`). Cartão do pacote: asset e tamanho, origem do SHA-256 (digest do GitHub, `SHA256SUMS.txt`, notas) ou aviso de que não há SHA-256 e o LL vai recusar; escolha FULL/UPDATE só quando existe instalação gerenciada do mesmo canal para servir de base (pastas locais nunca são base). Aviso de cache em três estados + desconhecido, com a frase original das notas. Lista de instaladas com pills de runtime/canal, atualizada quando outra tela muda as instalações. Erros de instalação (`runtime.checksum_*`, `update_base_*`, `asset_*`) têm mensagens próprias.
+- [x] **Gráficos/Controles por capacidade**: pill *Configurando para* com runtime e canal; DittoSR, multiplicador de geração de quadros, Reflex, resolução e escala, `--card-budget`, idioma do jogo, touchpad/háptico/força dos gatilhos só aparecem quando o manifesto declara. `extraOptions` do manifesto viram `CheckBox`/`ComboBox`/`TextBox` filtrados por SO e GPU; só valores diferentes do padrão são gravados (o menu F10 do LarpCity continua mandando no resto). "Padrão do runtime" não grava nada.
+- [x] **Rótulos traduzidos** em todos os combos (`enum.*`, `option.*`), incluindo Diagnóstico e o resumo do assistente. Chaves de catálogo sem tradução (fork do usuário) mostram o id/`LARP_*`, nunca `[missing:]`.
+- [x] **Jogar e cabeçalho**: pills de runtime/canal no seletor de instalações; aviso quando o canal ativo não é feito para o hardware, sugerindo o canal certo (lançar continua permitido); importação diz como a pasta foi detectada (*detectada como LarpCity, canal Windows · AMD*); cabeçalho mostra nome do runtime + tag quando o id não o inclui.
+- [x] **Assistente**: `RuntimeCatalog.RecommendRuntimes` (Core, testado) segue a regra do §6 — NVIDIA/Windows → LarpCity `windows-nvidia`; AMD/Windows → LarpCity `windows-amd` e `larp-amd` destacados; Intel → `windows-arc`; Linux → `linux-proton`. Mostra só releases estáveis do canal; instala pelo fluxo por runtime. A etapa 3 usa a recomendação do adaptador do runtime ativo. Sem catálogo, o fluxo antigo do `larp-amd` continua.
+- [x] **Configurações → Catálogo de Runtimes**: lista (nome, id, canais, *Embutido*/*Seu catálogo*), arquivos ignorados com caminho e mensagem, pasta do usuário, *Abrir pasta de catálogos* e *Recarregar catálogos*.
+- [x] Tokens `LlRuntimeLarpAmd*`, `LlRuntimeLarpCity*`, `LlRuntimeCustom*` (Bg/Border/Fg, Dark e Light) e estilos `ll-runtime-badge` / `ll-channel-badge`; zero hex nas views.
+- [x] Governança nova: toda chave literal passada a `Translate`/`SetStatus` no `LL.App` precisa existir no `pt-BR.json` (pegou uma chave que eu tinha removido por engano). Paridade pt-BR ↔ en-US mantida.
+- [x] Testes: 12 novos (313 no total) — Atualizações (filtro por canal/RC, FULL/UPDATE sobre base gerenciada, erro de checksum), Gráficos/Controles por capacidade e `extraOptions`, perfis por runtime, Configurações, aviso de compatibilidade, recomendação de runtime. Mutações propositais (gravar valores padrão, aviso sempre vazio, chave removida) derrubam os testes. Capturas headless novas: `v11_updates_larpcity.png`, `v11_graphics.png`, `v11_settings_catalog.png`.
+
+**Ficou fora da M4**
+- Checagem `nv-profile` no Diagnóstico (`supportsNvProfilePathCheck`): precisa de elevação (UAC) e de confirmar os argumentos do `nv-profile` no pacote do LarpCity. Também não incluí `RuntimeId`/`ChannelId` no pacote de logs.
+- Modal "Adicionar fork do GitHub" (opcional no §6): hoje o fork entra copiando um `.json` para a pasta aberta pelo cartão e recarregando.
+- Pasta local sem canal detectado (ex.: zip `Larp` do LarpCity): aparece sem pill de canal e não serve de base para UPDATE; falta deixar o usuário escolher o canal.
+- Continuam pendentes da M3: `linux/run.sh` e a verificação do mapeamento do `options.ini` contra o `launch.ps1` do LarpCity.
+
 ### Próximas fases
-- [ ] **M4** — frontend multi-runtime.
 - [ ] **M5** — validação visual, CI e doc-sync final.
 
 ---

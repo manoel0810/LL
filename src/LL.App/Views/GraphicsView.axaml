@@ -12,40 +12,54 @@
         <TextBlock Classes="ll-muted" Text="{loc:Tr graphics.subtitle}" />
       </StackPanel>
 
+      <!-- Which runtime these settings are for (each runtime keeps its own profile) -->
+      <StackPanel Orientation="Horizontal" Spacing="6">
+        <TextBlock Classes="ll-muted" VerticalAlignment="Center" Text="{loc:Tr settings_context.configuring}" />
+        <Border Classes="ll-runtime-badge"
+                Classes.larpamd="{Binding ActiveRuntime.IsLarpAmd}"
+                Classes.larpcity="{Binding ActiveRuntime.IsLarpCity}"
+                Classes.custom="{Binding ActiveRuntime.IsCustomRuntime}">
+          <TextBlock Classes="ll-origin-label" Text="{Binding ActiveRuntime.RuntimeLabel}" />
+        </Border>
+        <Border Classes="ll-channel-badge" IsVisible="{Binding ActiveRuntime.HasChannel}">
+          <TextBlock Classes="ll-origin-label" Text="{Binding ActiveRuntime.ChannelLabel}" />
+        </Border>
+      </StackPanel>
+
       <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="20" RowSpacing="16">
         <StackPanel Grid.Row="0" Grid.Column="0" Spacing="6">
           <TextBlock Classes="ll-subhead" Text="{loc:Tr graphics.console_label}" />
-          <ComboBox Classes="ll-combo" ItemsSource="{Binding ConsoleOptions}" SelectedItem="{Binding SelectedConsole}" />
+          <ComboBox Classes="ll-combo" ItemsSource="{Binding ConsoleOptions}" SelectedItem="{Binding SelectedConsoleChoice}" />
           <TextBlock Classes="ll-muted" Text="{loc:Tr graphics.console_hint}" />
         </StackPanel>
 
         <StackPanel Grid.Row="0" Grid.Column="1" Spacing="6">
           <TextBlock Classes="ll-subhead" Text="{loc:Tr graphics.display_mode_label}" />
-          <ComboBox Classes="ll-combo" ItemsSource="{Binding DisplayModeOptions}" SelectedItem="{Binding SelectedDisplayMode}" />
+          <ComboBox Classes="ll-combo" ItemsSource="{Binding DisplayModeOptions}" SelectedItem="{Binding SelectedDisplayModeChoice}" />
           <TextBlock Classes="ll-muted" Text="{loc:Tr graphics.display_mode_hint}" />
         </StackPanel>
 
         <StackPanel Grid.Row="1" Grid.Column="0" Spacing="6">
           <TextBlock Classes="ll-subhead" Text="{loc:Tr graphics.upscaler_label}" />
-          <ComboBox Classes="ll-combo" ItemsSource="{Binding UpscalerOptions}" SelectedItem="{Binding SelectedUpscaler}" />
+          <ComboBox Classes="ll-combo" ItemsSource="{Binding UpscalerOptions}" SelectedItem="{Binding SelectedUpscalerChoice}" />
           <TextBlock Classes="ll-muted" Text="{loc:Tr graphics.upscaler_hint}" />
         </StackPanel>
 
         <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
           <TextBlock Classes="ll-subhead" Text="{loc:Tr graphics.framegen_label}" />
-          <ComboBox Classes="ll-combo" ItemsSource="{Binding FrameGenerationOptions}" SelectedItem="{Binding SelectedFrameGeneration}" />
+          <ComboBox Classes="ll-combo" ItemsSource="{Binding FrameGenerationOptions}" SelectedItem="{Binding SelectedFrameGenerationChoice}" />
           <TextBlock Classes="ll-muted" Text="{loc:Tr graphics.framegen_hint}" />
         </StackPanel>
 
         <StackPanel Grid.Row="2" Grid.Column="0" Spacing="6">
           <TextBlock Classes="ll-subhead" Text="{loc:Tr graphics.pacing_label}" />
-          <ComboBox Classes="ll-combo" ItemsSource="{Binding FrameGenPacingOptions}" SelectedItem="{Binding SelectedFrameGenPacing}" />
+          <ComboBox Classes="ll-combo" ItemsSource="{Binding FrameGenPacingOptions}" SelectedItem="{Binding SelectedFrameGenPacingChoice}" />
           <TextBlock Classes="ll-muted" Text="{loc:Tr graphics.pacing_hint}" />
         </StackPanel>
 
         <StackPanel Grid.Row="2" Grid.Column="1" Spacing="6">
           <TextBlock Classes="ll-subhead" Text="{loc:Tr graphics.low_latency_label}" />
-          <ComboBox Classes="ll-combo" ItemsSource="{Binding LowLatencyOptions}" SelectedItem="{Binding SelectedLowLatency}" />
+          <ComboBox Classes="ll-combo" ItemsSource="{Binding LowLatencyOptions}" SelectedItem="{Binding SelectedLowLatencyChoice}" />
           <TextBlock Classes="ll-muted" Text="{loc:Tr graphics.low_latency_hint}" />
         </StackPanel>
 
@@ -64,6 +78,101 @@
           </CheckBox>
         </StackPanel>
       </Grid>
+
+
+      <!-- Settings this runtime declares in its catalog manifest -->
+      <StackPanel Spacing="12" IsVisible="{Binding HasRuntimeSection}">
+        <TextBlock Classes="ll-subhead" Text="{loc:Tr graphics.runtime_section_title}" />
+        <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="20" RowSpacing="16">
+          <StackPanel Grid.Row="0" Grid.Column="0" Spacing="6" IsVisible="{Binding ShowFrameGenMultiplier}">
+            <TextBlock Classes="ll-subhead" Text="{loc:Tr graphics.fg_multiplier_label}" />
+            <ComboBox Classes="ll-combo" ItemsSource="{Binding FrameGenMultiplierOptions}" SelectedItem="{Binding SelectedFrameGenMultiplierChoice}" />
+            <TextBlock Classes="ll-muted" TextWrapping="Wrap" Text="{loc:Tr graphics.fg_multiplier_hint}" />
+          </StackPanel>
+          <StackPanel Grid.Row="0" Grid.Column="1" Spacing="6" IsVisible="{Binding ShowReflex}">
+            <TextBlock Classes="ll-subhead" Text="{loc:Tr graphics.reflex_label}" />
+            <ComboBox Classes="ll-combo" ItemsSource="{Binding ReflexOptions}" SelectedItem="{Binding SelectedReflexChoice}" />
+            <TextBlock Classes="ll-muted" TextWrapping="Wrap" Text="{loc:Tr graphics.reflex_hint}" />
+          </StackPanel>
+          <StackPanel Grid.Row="1" Grid.Column="0" Spacing="6" IsVisible="{Binding ShowResolutionAndScale}">
+            <TextBlock Classes="ll-subhead" Text="{loc:Tr graphics.resolution_label}" />
+            <TextBox Classes="ll-input" Text="{Binding ResolutionText}" />
+            <TextBlock Classes="ll-muted" TextWrapping="Wrap" Text="{loc:Tr graphics.resolution_hint}" />
+          </StackPanel>
+          <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6" IsVisible="{Binding ShowResolutionAndScale}">
+            <TextBlock Classes="ll-subhead" Text="{loc:Tr graphics.upscaler_scale_label}" />
+            <ComboBox Classes="ll-combo" ItemsSource="{Binding UpscalerScaleOptions}" SelectedItem="{Binding SelectedUpscalerScaleChoice}" />
+          </StackPanel>
+          <StackPanel Grid.Row="2" Grid.Column="0" Spacing="6" IsVisible="{Binding ShowCardBudget}">
+            <TextBlock Classes="ll-subhead" Text="{loc:Tr graphics.card_budget_label}" />
+            <TextBox Classes="ll-input" Text="{Binding CardBudgetText}" />
+            <TextBlock Classes="ll-muted" TextWrapping="Wrap" Text="{loc:Tr graphics.card_budget_hint}" />
+          </StackPanel>
+          <StackPanel Grid.Row="2" Grid.Column="1" Spacing="6" IsVisible="{Binding ShowRuntimeLanguage}">
+            <TextBlock Classes="ll-subhead" Text="{loc:Tr graphics.runtime_language_label}" />
+            <ComboBox Classes="ll-combo" ItemsSource="{Binding RuntimeLanguageOptions}" SelectedItem="{Binding SelectedRuntimeLanguageChoice}" />
+            <TextBlock Classes="ll-muted" TextWrapping="Wrap" Text="{loc:Tr graphics.runtime_language_hint}" />
+          </StackPanel>
+        </Grid>
+      </StackPanel>
+
+      <StackPanel Spacing="10" IsVisible="{Binding HasExtraGraphicsOptions}">
+        <TextBlock Classes="ll-subhead" Text="{loc:Tr graphics.extra_section_title}" />
+        <ItemsControl ItemsSource="{Binding ExtraGraphicsOptions}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Spacing="10" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:ExtraOptionItem">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <CheckBox IsVisible="{Binding IsBool}" IsChecked="{Binding BoolValue}">
+                  <TextBlock TextWrapping="Wrap" Text="{Binding Label}" />
+                </CheckBox>
+                <StackPanel Spacing="4" IsVisible="{Binding IsEnum}">
+                  <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+                  <ComboBox Classes="ll-combo" MinWidth="200" ItemsSource="{Binding EnumValues}" SelectedItem="{Binding SelectedEnumValue}" />
+                </StackPanel>
+                <StackPanel Spacing="4" IsVisible="{Binding IsText}">
+                  <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+                  <TextBox Classes="ll-input" Text="{Binding TextValue}" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Classes="ll-mono ll-muted" VerticalAlignment="Center" Text="{Binding Key}" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+
+      <StackPanel Spacing="10" IsVisible="{Binding HasExtraAdvancedOptions}">
+        <TextBlock Classes="ll-subhead" Text="{loc:Tr graphics.advanced_section_title}" />
+        <ItemsControl ItemsSource="{Binding ExtraAdvancedOptions}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Spacing="10" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:ExtraOptionItem">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <CheckBox IsVisible="{Binding IsBool}" IsChecked="{Binding BoolValue}">
+                  <TextBlock TextWrapping="Wrap" Text="{Binding Label}" />
+                </CheckBox>
+                <StackPanel Spacing="4" IsVisible="{Binding IsEnum}">
+                  <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+                  <ComboBox Classes="ll-combo" MinWidth="200" ItemsSource="{Binding EnumValues}" SelectedItem="{Binding SelectedEnumValue}" />
+                </StackPanel>
+                <StackPanel Spacing="4" IsVisible="{Binding IsText}">
+                  <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+                  <TextBox Classes="ll-input" Text="{Binding TextValue}" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Classes="ll-mono ll-muted" VerticalAlignment="Center" Text="{Binding Key}" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
 
       <StackPanel Orientation="Horizontal" Spacing="12">
         <Button Classes="ll-primary"

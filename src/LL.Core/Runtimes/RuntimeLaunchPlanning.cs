@@ -387,7 +387,8 @@ public static partial class RuntimeLaunchPlanner
         return Result<LarpInvocationPlan>.Success(new LarpInvocationPlan(args, env, plan.OptionsIniValues));
     }
 
-    private static bool AppliesTo(RuntimeExtraOption option, RuntimeLaunchContext context) =>
+    /// <summary>An extra option is offered and applied only on the OS and GPU vendors it names (any when it names none or the host is unknown).</summary>
+    public static bool AppliesTo(RuntimeExtraOption option, RuntimeLaunchContext context) =>
         (option.OperatingSystems is not { Count: > 0 } || context.Os == HostOs.Unknown || option.OperatingSystems.Contains(context.Os)) &&
         (option.GpuVendors is not { Count: > 0 } || context.GpuVendor == GpuVendor.Unknown || option.GpuVendors.Contains(context.GpuVendor));
 

@@ -239,11 +239,26 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     private void RefreshHeaderChrome()
     {
         string? label = _state.ActiveInstallation?.DisplayName ?? _state.ActiveRuntimeTag;
-        ActiveRuntimeSummary = string.IsNullOrWhiteSpace(label)
-            ? _localization.Translate("header.runtime_none")
-            : _localization.Translate(
+        string? runtimeName = _state.ActiveInstallation is { } installation
+            ? _state.RuntimeCatalog?.Find(installation.RuntimeId)?.BadgeShort ?? installation.RuntimeId
+            : null;
+        if (string.IsNullOrWhiteSpace(label))
+        {
+            ActiveRuntimeSummary = _localization.Translate("header.runtime_none");
+        }
+        else if (runtimeName is not null && !label.Contains(runtimeName, StringComparison.OrdinalIgnoreCase))
+        {
+            // Two runtimes can share a tag (v1.3.0): the name says which one will start.
+            ActiveRuntimeSummary = _localization.Translate(
+                "header.runtime_active_named",
+                new Dictionary<string, string> { ["runtime"] = runtimeName, ["tag"] = label });
+        }
+        else
+        {
+            ActiveRuntimeSummary = _localization.Translate(
                 "header.runtime_active",
                 new Dictionary<string, string> { ["tag"] = label });
+        }
 
         string sectionKey = ActiveSection switch
         {

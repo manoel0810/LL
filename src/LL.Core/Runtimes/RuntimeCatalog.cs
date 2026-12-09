@@ -18,6 +18,9 @@ public enum RuntimeDetectionConfidence
     Fallback = 3
 }
 
+/// <summary>A runtime the setup wizard offers for this machine, with the channel it would install.</summary>
+public sealed record RuntimeRecommendation(RuntimeManifest Runtime, RuntimeChannelSpec Channel, bool IsHighlighted);
+
 /// <summary>
 /// What LL saw in a local <c>larp</c> folder, gathered by the infrastructure layer so detection stays pure.
 /// <paramref name="RelativePaths"/> lists files and folders relative to the package root (any separator).
@@ -140,6 +143,49 @@ public sealed class RuntimeCatalog
         bool osOk = hardware.Os == HostOs.Unknown || channel.OperatingSystems.Contains(hardware.Os);
         bool gpuOk = hardware.GpuVendor == GpuVendor.Unknown || channel.GpuVendors.Contains(hardware.GpuVendor);
         return osOk && gpuOk;
+    }
+
+    /// <summary>
+    /// Runtimes with a channel for this machine, best first. Highlighted are those whose channel targets the
+    /// machine most narrowly (fewest GPU vendors and systems: NVIDIA on Windows → LarpCity <c>windows-nvidia</c>,
+    /// Linux → LarpCity <c>linux-proton</c>), and on Windows with an AMD card also the <c>larp-amd</c>
+    /// lineage, which is built for AMD, so both are offered side by side. With no hardware known, only the default
+    /// runtime is highlighted. Runtimes with no compatible channel are left out.
+    /// </summary>
+    public IReadOnlyList<RuntimeRecommendation> RecommendRuntimes(HardwareProfile? hardware)
+    {
+        List<(RuntimeRecommendation Item, int Specificity, int Order)> candidates = [];
+        for (int i = 0; i < Runtimes.Count; i++)
+        {
+            if (RecommendChannel(Runtimes[i], hardware) is { } channel)
+            {
+                // Fewer vendors and systems = built for this machine rather than merely running on it.
+                candidates.Add((new RuntimeRecommendation(Runtimes[i], channel, false), channel.GpuVendors.Count + channel.OperatingSystems.Count, i));
+            }
+        }
+
+        if (candidates.Count == 0)
+        {
+            return [];
+        }
+
+        bool knownVendor = hardware is not null && hardware.GpuVendor != GpuVendor.Unknown;
+        int best = candidates.Min(static c => c.Specificity);
+        RuntimeManifest? fallback = DefaultRuntime;
+        bool amdOnWindows = hardware is { GpuVendor: GpuVendor.Amd, Os: HostOs.Windows };
+
+        return [.. candidates
+            .Select(c => c.Item with
+            {
+                IsHighlighted = knownVendor
+                    ? c.Specificity == best || (amdOnWindows && c.Item.Runtime.AdapterFamily == RuntimeAdapterFamily.LarpAmd)
+                    : ReferenceEquals(c.Item.Runtime, fallback) || (fallback is null && c.Order == candidates[0].Order)
+            })
+            .Select((item, index) => (item, index))
+            .OrderByDescending(static x => x.item.IsHighlighted)
+            .ThenBy(x => candidates[x.index].Specificity)
+            .ThenBy(x => candidates[x.index].Order)
+            .Select(static x => x.item)];
     }
 
     /// <summary>

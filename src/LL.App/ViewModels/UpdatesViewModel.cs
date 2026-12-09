@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Reflection;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -6,12 +7,14 @@ using LL.App.Services;
 using LL.Core.Abstractions;
 using LL.Core.Common;
 using LL.Core.Localization;
+using LL.Core.Runtimes;
 using LL.Core.Updates;
 
 namespace LL.App.ViewModels;
 
 /// <summary>
-/// ViewModel managing both <c>iceboerg00/larp-amd</c> runtime releases (with rollback) and LL launcher self-updates.
+/// Runtime releases of any catalog runtime (runtime → channel → release, FULL or UPDATE, rollback) and LL's own
+/// self-update. Everything runtime-specific comes from the catalog manifest and its adapter.
 /// </summary>
 public sealed partial class UpdatesViewModel : ViewModelBase
 {
@@ -21,6 +24,14 @@ public sealed partial class UpdatesViewModel : ViewModelBase
     private readonly ILocalizationService _localization;
     private readonly LauncherStateStore _state;
     private readonly IAppShutdown _shutdown;
+    private readonly RuntimeAdapterRegistry _adapters = RuntimeAdapterRegistry.CreateDefault();
+
+    // Releases fetched for _fetchedRuntimeId; the visible list is this filtered by channel and RC choice.
+    private IReadOnlyList<LarpReleaseInfo> _fetchedReleases = [];
+    private string? _fetchedRuntimeId;
+    private IReadOnlyList<LocalLarpInstallation> _installations = [];
+    private LocalLarpInstallation? _updateBase;
+    private bool _isSyncing;
 
     public UpdatesViewModel(
         ILarpUpdateService larpUpdater,
@@ -51,31 +62,82 @@ public sealed partial class UpdatesViewModel : ViewModelBase
             new Dictionary<string, string> { ["version"] = CurrentAppVersion.ToString(3) });
 
         _localization.CurrentLocaleChanged += (_, _) => RefreshLocalizedFields();
+        _state.InstallationsChanged += (_, _) => _ = RefreshLocalStateSafeAsync();
     }
+
+    public ObservableCollection<RuntimeChoice> RuntimeOptions { get; } = [];
+
+    public ObservableCollection<ChannelChoice> ChannelOptions { get; } = [];
 
     public ObservableCollection<LarpReleaseInfo> AvailableReleases { get; } = [];
 
-    public ObservableCollection<string> InstalledTags { get; } = [];
+    public ObservableCollection<InstallationChoice> InstalledInstallations { get; } = [];
 
     public ObservableCollection<MarkdownBlock> ChangelogBlocks { get; } = [];
+
+    [ObservableProperty]
+    private RuntimeChoice? _selectedRuntime;
+
+    [ObservableProperty]
+    private ChannelChoice? _selectedChannel;
+
+    /// <summary>List release candidates (pre-releases) too; remembered per runtime.</summary>
+    [ObservableProperty]
+    private bool _includePrereleases;
+
+    [ObservableProperty]
+    private string _channelHint = string.Empty;
+
+    [ObservableProperty]
+    private string _channelWarning = string.Empty;
 
     [ObservableProperty]
     private LarpReleaseInfo? _selectedRelease;
 
     [ObservableProperty]
-    private string? _selectedInstalledTag;
+    private InstallationChoice? _selectedInstalled;
 
     [ObservableProperty]
     private string _changelogMarkdown = string.Empty;
 
     [ObservableProperty]
-    private bool _requiresShaderRecompile;
+    private ShaderCacheImpact _cacheImpact = ShaderCacheImpact.Unknown;
+
+    [ObservableProperty]
+    private string _cacheImpactTitle = string.Empty;
+
+    /// <summary>The release notes' own sentence about the shader cache (not translated: it is the publisher's text).</summary>
+    [ObservableProperty]
+    private string _cacheImpactSummary = string.Empty;
 
     [ObservableProperty]
     private bool _suggestsWaveLanesReset;
 
     [ObservableProperty]
-    private string _shaderRecompileBannerText = string.Empty;
+    private string _packageText = string.Empty;
+
+    [ObservableProperty]
+    private string _checksumText = string.Empty;
+
+    [ObservableProperty]
+    private bool _isChecksumMissing;
+
+    /// <summary>The release offers an UPDATE package and an LL-managed installation of the same channel can be its base.</summary>
+    [ObservableProperty]
+    private bool _canUseUpdatePackage;
+
+    /// <summary>Install the small UPDATE package over the matching managed installation instead of the FULL one.</summary>
+    [ObservableProperty]
+    private bool _useUpdatePackage;
+
+    [ObservableProperty]
+    private string _fullModeText = string.Empty;
+
+    [ObservableProperty]
+    private string _updateModeText = string.Empty;
+
+    [ObservableProperty]
+    private string _updateUnavailableText = string.Empty;
 
     [ObservableProperty]
     private double _downloadProgress;
@@ -112,16 +174,119 @@ public sealed partial class UpdatesViewModel : ViewModelBase
     public static Version CurrentAppVersion =>
         Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 1, 0);
 
+    public bool IsCacheImpactNone => CacheImpact == ShaderCacheImpact.None;
+
+    public bool IsCacheImpactPartial => CacheImpact == ShaderCacheImpact.Partial;
+
+    public bool IsCacheImpactFull => CacheImpact == ShaderCacheImpact.Full;
+
+    public bool IsCacheImpactUnknown => CacheImpact == ShaderCacheImpact.Unknown;
+
+    public bool HasCacheImpactSummary => !string.IsNullOrWhiteSpace(CacheImpactSummary);
+
+    /// <summary>True when the first start after installing rebuilds some or all shaders.</summary>
+    public bool RequiresShaderRecompile => CacheImpact is ShaderCacheImpact.Partial or ShaderCacheImpact.Full;
+
+    public bool HasChannelChoice => ChannelOptions.Count > 2; // "automatic" plus more than one channel
+
+    public bool HasChannelWarning => !string.IsNullOrEmpty(ChannelWarning);
+
+    public bool HasUpdateUnavailableText => !string.IsNullOrEmpty(UpdateUnavailableText);
+
+    public bool HasSelectedRelease => SelectedRelease is not null;
+
+    /// <summary>The channel releases are filtered by: the chosen one, else the one recommended for this hardware.</summary>
+    public RuntimeChannelSpec? EffectiveChannel =>
+        SelectedRuntime?.Manifest is not { } runtime
+            ? null
+            : SelectedChannel?.Channel
+              ?? RuntimeCatalog.RecommendChannel(runtime, _state.Hardware)
+              ?? runtime.Channels.FirstOrDefault();
+
+    partial void OnCacheImpactChanged(ShaderCacheImpact value)
+    {
+        OnPropertyChanged(nameof(IsCacheImpactNone));
+        OnPropertyChanged(nameof(IsCacheImpactPartial));
+        OnPropertyChanged(nameof(IsCacheImpactFull));
+        OnPropertyChanged(nameof(IsCacheImpactUnknown));
+        OnPropertyChanged(nameof(RequiresShaderRecompile));
+    }
+
+    partial void OnCacheImpactSummaryChanged(string value) => OnPropertyChanged(nameof(HasCacheImpactSummary));
+
+    partial void OnChannelWarningChanged(string value) => OnPropertyChanged(nameof(HasChannelWarning));
+
+    partial void OnUpdateUnavailableTextChanged(string value) => OnPropertyChanged(nameof(HasUpdateUnavailableText));
+
+    partial void OnSelectedRuntimeChanged(RuntimeChoice? value)
+    {
+        if (_isSyncing || value is null)
+        {
+            return;
+        }
+
+        _isSyncing = true;
+        try
+        {
+            IncludePrereleases = _state.IncludePrereleasesFor(value.Manifest.Id);
+            RebuildChannelOptions(value.Manifest, _state.PreferredChannelFor(value.Manifest.Id));
+        }
+        finally
+        {
+            _isSyncing = false;
+        }
+
+        SavePreferences();
+        if (!string.Equals(_fetchedRuntimeId, value.Manifest.Id, StringComparison.OrdinalIgnoreCase))
+        {
+            _fetchedReleases = [];
+            _fetchedRuntimeId = null;
+        }
+
+        ApplyReleaseFilter();
+    }
+
+    partial void OnSelectedChannelChanged(ChannelChoice? value)
+    {
+        if (_isSyncing)
+        {
+            return;
+        }
+
+        SavePreferences();
+        ApplyReleaseFilter();
+    }
+
+    partial void OnIncludePrereleasesChanged(bool value)
+    {
+        if (_isSyncing)
+        {
+            return;
+        }
+
+        SavePreferences();
+        ApplyReleaseFilter();
+    }
+
     partial void OnSelectedReleaseChanged(LarpReleaseInfo? value)
     {
+        OnPropertyChanged(nameof(HasSelectedRelease));
         ChangelogBlocks.Clear();
+        _isSyncing = true;
+        try
+        {
+            UseUpdatePackage = false;
+        }
+        finally
+        {
+            _isSyncing = false;
+        }
+
+        RefreshReleaseDetails();
 
         if (value is null)
         {
             ChangelogMarkdown = string.Empty;
-            RequiresShaderRecompile = false;
-            SuggestsWaveLanesReset = false;
-            ShaderRecompileBannerText = string.Empty;
             return;
         }
 
@@ -130,41 +295,62 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         {
             ChangelogBlocks.Add(block);
         }
-
-        ChangelogAnalysis analysis = ChangelogParser.Analyze(value.BodyMarkdown);
-        RequiresShaderRecompile = analysis.RequiresShaderRecompile;
-        SuggestsWaveLanesReset = analysis.SuggestsWaveLanesReset;
-        ShaderRecompileBannerText = analysis.RequiresShaderRecompile
-            ? _localization.Translate(
-                "updates.shader_recompile_warning",
-                new Dictionary<string, string> { ["version"] = value.TagName })
-            : string.Empty;
     }
 
+    partial void OnUseUpdatePackageChanged(bool value)
+    {
+        if (!_isSyncing)
+        {
+            RefreshReleaseDetails();
+        }
+    }
+
+    /// <summary>Loads the catalog into the runtime/channel pickers and lists every installation with its badges.</summary>
     [RelayCommand]
     public async Task RefreshLocalStateAsync(CancellationToken cancellationToken = default)
     {
-        Result<IReadOnlyList<string>>? installed = await _runtimeManager.GetInstalledTagsAsync(cancellationToken).ConfigureAwait(false);
-        if (installed is { IsSuccess: true })
+        await _state.EnsureRuntimeCatalogAsync(cancellationToken).ConfigureAwait(true);
+        RebuildRuntimeOptions();
+
+        Result<IReadOnlyList<LocalLarpInstallation>>? installed = await _runtimeManager.GetInstallationsAsync(cancellationToken).ConfigureAwait(true);
+        _installations = installed is { IsSuccess: true } ? installed.Value : [];
+
+        Result<LocalLarpInstallation?>? activeInst = await _runtimeManager.GetActiveInstallationAsync(cancellationToken).ConfigureAwait(true);
+        LocalLarpInstallation? active = activeInst is { IsSuccess: true } ? activeInst.Value : null;
+
+        Result<string?>? activeTag = await _runtimeManager.GetActiveTagAsync(cancellationToken).ConfigureAwait(true);
+        if (activeTag is { IsSuccess: true })
         {
-            InstalledTags.Clear();
-            foreach (string tag in installed.Value)
-            {
-                InstalledTags.Add(tag);
-            }
+            _state.UpdateActiveRuntimeTag(activeTag.Value);
         }
 
-        Result<string?>? active = await _runtimeManager.GetActiveTagAsync(cancellationToken).ConfigureAwait(false);
-        if (active is { IsSuccess: true })
+        InstalledInstallations.Clear();
+        foreach (LocalLarpInstallation installation in _installations)
         {
-            _state.UpdateActiveRuntimeTag(active.Value);
-            SelectedInstalledTag = active.Value;
+            InstalledInstallations.Add(RuntimeText.Describe(_localization, _state.RuntimeCatalog, installation));
         }
 
-        Result<LocalLarpInstallation?>? activeInst = await _runtimeManager.GetActiveInstallationAsync(cancellationToken).ConfigureAwait(false);
-        if (activeInst is { IsSuccess: true, Value: not null })
+        string? activeId = active?.Id ?? (activeTag is { IsSuccess: true } ? activeTag.Value : null);
+        SelectedInstalled = InstalledInstallations.FirstOrDefault(i => string.Equals(i.Installation.Id, activeId, StringComparison.OrdinalIgnoreCase));
+
+        if (active is not null)
         {
-            await _state.ApplyInstallationAsync(activeInst.Value, cancellationToken).ConfigureAwait(false);
+            await _state.ApplyInstallationAsync(active, cancellationToken).ConfigureAwait(true);
+        }
+
+        RefreshReleaseDetails();
+    }
+
+    /// <summary>Another screen added, removed or activated an installation: keep the installed list in step.</summary>
+    private async Task RefreshLocalStateSafeAsync()
+    {
+        try
+        {
+            await RefreshLocalStateAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            SetRawStatus(ex.Message);
         }
     }
 
@@ -177,41 +363,37 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         }
 
         IsBusy = true;
-        SetStatus("updates.status_fetching");
         try
         {
-            Result<IReadOnlyList<LarpReleaseInfo>> larpRes = await _larpUpdater.FetchReleasesAsync(cancellationToken).ConfigureAwait(false);
-            if (larpRes.IsSuccess)
-            {
-                AvailableReleases.Clear();
-                foreach (LarpReleaseInfo rel in larpRes.Value)
-                {
-                    AvailableReleases.Add(rel);
-                }
+            await _state.EnsureRuntimeCatalogAsync(cancellationToken).ConfigureAwait(true);
+            RebuildRuntimeOptions();
 
-                SelectedRelease = AvailableReleases.FirstOrDefault();
-                SetStatus("updates.status_ready");
+            if (SelectedRuntime?.Manifest is not { } runtime)
+            {
+                SetStatus("updates.status_no_runtimes");
             }
             else
             {
-                SetRawStatus(larpRes.Error?.Message ?? string.Empty);
+                SetStatus("updates.status_fetching");
+                Result<IReadOnlyList<LarpReleaseInfo>>? larpRes = await _larpUpdater.FetchReleasesAsync(runtime, cancellationToken).ConfigureAwait(true);
+                if (larpRes is { IsSuccess: true })
+                {
+                    _fetchedReleases = larpRes.Value;
+                    _fetchedRuntimeId = runtime.Id;
+                    ApplyReleaseFilter();
+                    SetStatus(AvailableReleases.Count == 0 ? "updates.status_no_releases" : "updates.status_ready");
+                }
+                else
+                {
+                    SetRawStatus(larpRes?.Error?.Message ?? string.Empty);
+                }
             }
 
-            Result<LarpReleaseInfo?>? selfRes = await _selfUpdater.CheckForUpdateAsync(CurrentAppVersion, cancellationToken).ConfigureAwait(false);
+            Result<LarpReleaseInfo?>? selfRes = await _selfUpdater.CheckForUpdateAsync(CurrentAppVersion, cancellationToken).ConfigureAwait(true);
             if (selfRes is { IsSuccess: true })
             {
                 AvailableSelfUpdate = selfRes.Value;
-                SelfUpdateMessage = selfRes.Value is not null
-                    ? _localization.Translate(
-                        "updates.self_available",
-                        new Dictionary<string, string>
-                        {
-                            ["tag"] = selfRes.Value.TagName,
-                            ["title"] = selfRes.Value.Title
-                        })
-                    : _localization.Translate(
-                        "updates.self_up_to_date",
-                        new Dictionary<string, string> { ["version"] = CurrentAppVersion.ToString(3) });
+                SelfUpdateMessage = SelfUpdateStatusText();
             }
         }
         finally
@@ -220,32 +402,41 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         }
     }
 
+    /// <summary>Installs the selected release for the effective channel: FULL, or UPDATE over the matching managed install.</summary>
     [RelayCommand]
     public async Task InstallSelectedReleaseAsync(CancellationToken cancellationToken = default)
     {
-        if (IsBusy || SelectedRelease is null)
+        if (IsBusy || SelectedRelease is null || SelectedRuntime?.Manifest is not { } runtime || EffectiveChannel is not { } channel)
         {
             return;
         }
+
+        LarpReleaseInfo release = SelectedRelease;
+        LocalLarpInstallation? updateBase = UseUpdatePackage && CanUseUpdatePackage ? _updateBase : null;
+        RuntimeInstallRequest request = new(
+            runtime,
+            channel,
+            release,
+            updateBase is null ? RuntimeInstallMode.Full : RuntimeInstallMode.IncrementalUpdate,
+            updateBase?.Id);
 
         IsBusy = true;
         DownloadProgress = 0;
         SetStatus("updates.status_installing");
-
         try
         {
             Progress<double> progress = new(p => DownloadProgress = p * 100.0);
-            Result<string> result = await _larpUpdater.InstallReleaseAsync(SelectedRelease, progress, cancellationToken).ConfigureAwait(false);
+            Result<RuntimeInstallOutcome>? result = await _larpUpdater.InstallReleaseAsync(request, progress, cancellationToken).ConfigureAwait(true);
 
-            if (result.IsSuccess)
+            if (result is { IsSuccess: true })
             {
-                await RefreshLocalStateAsync(cancellationToken).ConfigureAwait(false);
+                await RefreshLocalStateAsync(cancellationToken).ConfigureAwait(true);
                 _state.NotifyInstallationsChanged();
-                SetStatus("updates.status_installed", new Dictionary<string, string> { ["tag"] = SelectedRelease.TagName });
+                SetStatus("updates.status_installed", new Dictionary<string, string> { ["tag"] = release.TagName });
             }
             else
             {
-                SetRawStatus(result.Error?.Message ?? string.Empty);
+                ShowInstallError(result?.Error, channel);
             }
         }
         finally
@@ -255,19 +446,21 @@ public sealed partial class UpdatesViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    public async Task ActivateSelectedInstalledTagAsync(CancellationToken cancellationToken = default)
+    public async Task ActivateSelectedInstalledAsync(CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(SelectedInstalledTag))
+        if (SelectedInstalled?.Installation is not { } installation)
         {
             return;
         }
 
-        Result result = await _runtimeManager.ActivateTagAsync(SelectedInstalledTag, cancellationToken).ConfigureAwait(false);
+        Result result = await _runtimeManager.ActivateTagAsync(installation.Id, cancellationToken).ConfigureAwait(true);
         if (result.IsSuccess)
         {
-            _state.UpdateActiveRuntimeTag(SelectedInstalledTag);
+            _state.UpdateActiveRuntimeTag(installation.Id);
+            await _state.ApplyInstallationAsync(installation, cancellationToken).ConfigureAwait(true);
             _state.NotifyInstallationsChanged();
-            SetStatus("updates.status_rollback_ok", new Dictionary<string, string> { ["tag"] = SelectedInstalledTag });
+            SetStatus("updates.status_rollback_ok", new Dictionary<string, string> { ["tag"] = installation.DisplayName });
+            RefreshReleaseDetails();
         }
         else
         {
@@ -336,6 +529,294 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         _shutdown.RequestShutdown();
     }
 
+    private void RebuildRuntimeOptions()
+    {
+        IReadOnlyList<RuntimeManifest> runtimes = _state.RuntimeCatalog?.Runtimes ?? [];
+        string? keepId = SelectedRuntime?.Manifest.Id ?? _state.PreferredRuntimeId;
+
+        if (!RuntimeOptions.Select(static o => o.Manifest).SequenceEqual(runtimes))
+        {
+            _isSyncing = true;
+            try
+            {
+                SelectedRuntime = null;
+                RuntimeOptions.Clear();
+                foreach (RuntimeManifest runtime in runtimes)
+                {
+                    RuntimeOptions.Add(new RuntimeChoice(runtime, runtime.DisplayName));
+                }
+            }
+            finally
+            {
+                _isSyncing = false;
+            }
+        }
+
+        if (SelectedRuntime is null && RuntimeOptions.Count > 0)
+        {
+            SelectedRuntime = RuntimeOptions.FirstOrDefault(o => string.Equals(o.Manifest.Id, keepId, StringComparison.OrdinalIgnoreCase))
+                ?? RuntimeOptions[0];
+        }
+    }
+
+    private void RebuildChannelOptions(RuntimeManifest runtime, string? preferredChannelId)
+    {
+        RuntimeChannelSpec? recommended = RuntimeCatalog.RecommendChannel(runtime, _state.Hardware);
+        ChannelOptions.Clear();
+        ChannelOptions.Add(new ChannelChoice(
+            null,
+            recommended is null
+                ? _localization.Translate("updates.channel_auto")
+                : _localization.Translate("updates.channel_auto_named", new Dictionary<string, string> { ["channel"] = RuntimeText.Channel(_localization, recommended) })));
+        foreach (RuntimeChannelSpec channel in runtime.Channels)
+        {
+            ChannelOptions.Add(new ChannelChoice(channel, RuntimeText.Channel(_localization, channel)));
+        }
+
+        SelectedChannel = ChannelOptions.FirstOrDefault(o => o.Channel is not null && string.Equals(o.Channel.Id, preferredChannelId, StringComparison.OrdinalIgnoreCase))
+            ?? ChannelOptions[0];
+        OnPropertyChanged(nameof(HasChannelChoice));
+    }
+
+    private void SavePreferences()
+    {
+        if (SelectedRuntime?.Manifest is { } runtime)
+        {
+            _state.UpdateRuntimePreferences(runtime.Id, SelectedChannel?.Channel?.Id, IncludePrereleases);
+        }
+    }
+
+    /// <summary>Shows the fetched releases that belong to the effective channel, newest first.</summary>
+    private void ApplyReleaseFilter()
+    {
+        string? keepTag = SelectedRelease?.TagName;
+        AvailableReleases.Clear();
+
+        RuntimeChannelSpec? channel = EffectiveChannel;
+        RefreshChannelTexts(channel);
+        if (SelectedRuntime?.Manifest is { } runtime && channel is not null && string.Equals(_fetchedRuntimeId, runtime.Id, StringComparison.OrdinalIgnoreCase))
+        {
+            IReadOnlyList<LarpReleaseInfo> inChannel = RuntimeReleaseFilter.ForChannel(runtime, channel, _fetchedReleases, IncludePrereleases);
+            foreach (LarpReleaseInfo release in inChannel)
+            {
+                AvailableReleases.Add(release);
+            }
+        }
+
+        LarpReleaseInfo? next = AvailableReleases.FirstOrDefault(r => r.TagName == keepTag) ?? AvailableReleases.FirstOrDefault();
+        if (ReferenceEquals(next, SelectedRelease))
+        {
+            // Same release, other channel: its package, checksum and UPDATE base differ.
+            RefreshReleaseDetails();
+        }
+        else
+        {
+            SelectedRelease = next;
+        }
+    }
+
+    private void RefreshChannelTexts(RuntimeChannelSpec? channel)
+    {
+        ChannelHint = channel is null
+            ? string.Empty
+            : _localization.Translate("updates.channel_hint", new Dictionary<string, string> { ["channel"] = RuntimeText.Channel(_localization, channel) });
+
+        ChannelWarning = channel is not null && _state.Hardware is { } hardware && !RuntimeCatalog.IsCompatible(channel, hardware)
+            ? _localization.Translate(
+                "updates.channel_incompatible",
+                new Dictionary<string, string>
+                {
+                    ["channel"] = RuntimeText.Channel(_localization, channel),
+                    ["gpu"] = hardware.GpuName
+                })
+            : string.Empty;
+    }
+
+    /// <summary>Package, checksum source, FULL/UPDATE choice and the tri-state shader cache notice of the selected release.</summary>
+    private void RefreshReleaseDetails()
+    {
+        LarpReleaseInfo? release = SelectedRelease;
+        RuntimeManifest? runtime = SelectedRuntime?.Manifest;
+        RuntimeChannelSpec? channel = EffectiveChannel;
+        _updateBase = null;
+        CanUseUpdatePackage = false;
+        UpdateModeText = string.Empty;
+        UpdateUnavailableText = string.Empty;
+
+        if (release is null || runtime is null || channel is null)
+        {
+            CacheImpact = ShaderCacheImpact.Unknown;
+            CacheImpactTitle = string.Empty;
+            CacheImpactSummary = string.Empty;
+            SuggestsWaveLanesReset = false;
+            PackageText = string.Empty;
+            ChecksumText = string.Empty;
+            IsChecksumMissing = false;
+            FullModeText = string.Empty;
+            return;
+        }
+
+        IRuntimeAdapter adapter = _adapters.Resolve(runtime);
+        ChangelogAnalysis analysis = adapter.AnalyzeChangelog(runtime, release.BodyMarkdown);
+        CacheImpact = analysis.CacheImpact;
+        CacheImpactSummary = analysis.CacheImpactSummary ?? string.Empty;
+        SuggestsWaveLanesReset = analysis.SuggestsWaveLanesReset;
+        CacheImpactTitle = _localization.Translate(analysis.CacheImpact switch
+        {
+            ShaderCacheImpact.None => "updates.cache_none_title",
+            ShaderCacheImpact.Partial => "updates.cache_partial_title",
+            ShaderCacheImpact.Full => "updates.cache_full_title",
+            _ => "updates.cache_unknown_title"
+        });
+
+        Result<RuntimeAssetSelection> full = adapter.SelectAssets(runtime, channel, release, RuntimeInstallMode.Full);
+        Result<RuntimeAssetSelection> update = adapter.SelectAssets(runtime, channel, release, RuntimeInstallMode.IncrementalUpdate);
+        FullModeText = full.IsSuccess
+            ? _localization.Translate("updates.mode_full", new Dictionary<string, string> { ["size"] = FormatSize(full.Value.Package.SizeBytes) })
+            : string.Empty;
+
+        if (update.IsSuccess)
+        {
+            _updateBase = FindUpdateBase(runtime, channel);
+            if (_updateBase is not null)
+            {
+                CanUseUpdatePackage = true;
+                UpdateModeText = _localization.Translate(
+                    "updates.mode_update",
+                    new Dictionary<string, string>
+                    {
+                        ["size"] = FormatSize(update.Value.Package.SizeBytes),
+                        ["base"] = _updateBase.DisplayName
+                    });
+            }
+            else
+            {
+                UpdateUnavailableText = _localization.Translate(
+                    "updates.mode_update_no_base",
+                    new Dictionary<string, string>
+                    {
+                        ["runtime"] = runtime.DisplayName,
+                        ["channel"] = RuntimeText.Channel(_localization, channel)
+                    });
+            }
+        }
+
+        if (!CanUseUpdatePackage && UseUpdatePackage)
+        {
+            _isSyncing = true;
+            try
+            {
+                UseUpdatePackage = false;
+            }
+            finally
+            {
+                _isSyncing = false;
+            }
+        }
+
+        Result<RuntimeAssetSelection> chosen = UseUpdatePackage && update.IsSuccess ? update : full;
+        if (chosen.IsFailure)
+        {
+            PackageText = _localization.Translate(
+                "updates.package_missing",
+                new Dictionary<string, string> { ["channel"] = RuntimeText.Channel(_localization, channel) });
+            ChecksumText = string.Empty;
+            IsChecksumMissing = false;
+            return;
+        }
+
+        ReleaseAssetInfo package = chosen.Value.Package;
+        PackageText = _localization.Translate(
+            "updates.package_line",
+            new Dictionary<string, string> { ["asset"] = package.Name, ["size"] = FormatSize(package.SizeBytes) });
+
+        string checksumKey;
+        Dictionary<string, string>? checksumArgs = null;
+        if (package.Sha256Digest is not null)
+        {
+            checksumKey = "updates.checksum_github";
+        }
+        else if (chosen.Value.ChecksumAsset is { } checksumFile)
+        {
+            checksumKey = "updates.checksum_file";
+            checksumArgs = new Dictionary<string, string> { ["file"] = checksumFile.Name };
+        }
+        else if (ReleaseChecksums.Parse(release.BodyMarkdown).ContainsKey(package.Name))
+        {
+            checksumKey = "updates.checksum_notes";
+        }
+        else
+        {
+            checksumKey = "updates.checksum_none";
+        }
+
+        ChecksumText = _localization.Translate(checksumKey, checksumArgs);
+        IsChecksumMissing = checksumKey == "updates.checksum_none";
+    }
+
+    /// <summary>
+    /// An LL-managed installation of the same runtime and channel to lay an UPDATE over (the active one first).
+    /// Local folders are never offered: updating them means changing the user's own files in place.
+    /// </summary>
+    private LocalLarpInstallation? FindUpdateBase(RuntimeManifest runtime, RuntimeChannelSpec channel) =>
+        _installations
+            .Where(i => i.IsManaged &&
+                        string.Equals(i.RuntimeId, runtime.Id, StringComparison.OrdinalIgnoreCase) &&
+                        (string.Equals(i.ChannelId, channel.Id, StringComparison.OrdinalIgnoreCase) || (i.ChannelId is null && runtime.Channels.Count == 1)))
+            .OrderByDescending(i => string.Equals(i.Id, _state.ActiveInstallation?.Id, StringComparison.OrdinalIgnoreCase))
+            .FirstOrDefault();
+
+    private void ShowInstallError(Error? error, RuntimeChannelSpec channel)
+    {
+        string? key = error?.Code switch
+        {
+            "runtime.checksum_missing" => "updates.error_checksum_missing",
+            "runtime.checksum_conflict" => "updates.error_checksum_conflict",
+            "update.checksum_mismatch" => "updates.error_checksum_mismatch",
+            "runtime.asset_not_found" or "runtime.asset_ambiguous" => "updates.error_asset_not_found",
+            "runtime.update_base_not_found" or "runtime.update_base_mismatch" or "runtime.update_base_required" => "updates.error_update_base",
+            _ => null
+        };
+
+        if (key is null)
+        {
+            SetRawStatus(error?.Message ?? string.Empty);
+            return;
+        }
+
+        SetStatus(key, new Dictionary<string, string> { ["channel"] = RuntimeText.Channel(_localization, channel) });
+    }
+
+    private string FormatSize(long bytes)
+    {
+        CultureInfo culture;
+        try
+        {
+            culture = CultureInfo.GetCultureInfo(_localization.CurrentLocaleCode);
+        }
+        catch (CultureNotFoundException)
+        {
+            culture = CultureInfo.InvariantCulture;
+        }
+
+        return bytes <= 0
+            ? "?"
+            : string.Format(culture, "{0:0.#} MB", bytes / (1024.0 * 1024.0));
+    }
+
+    private string SelfUpdateStatusText() =>
+        AvailableSelfUpdate is not null
+            ? _localization.Translate(
+                "updates.self_available",
+                new Dictionary<string, string>
+                {
+                    ["tag"] = AvailableSelfUpdate.TagName,
+                    ["title"] = AvailableSelfUpdate.Title
+                })
+            : _localization.Translate(
+                "updates.self_up_to_date",
+                new Dictionary<string, string> { ["version"] = CurrentAppVersion.ToString(3) });
+
     private string InstallFailedMessage(string? error) =>
         _localization.Translate(
             "updates.self_install_failed",
@@ -362,22 +843,37 @@ public sealed partial class UpdatesViewModel : ViewModelBase
             StatusMessage = _localization.Translate(_statusKey, _statusArgs);
         }
 
-        OnSelectedReleaseChanged(SelectedRelease);
-        if (IsSelfUpdateStaged)
+        if (SelectedRuntime?.Manifest is { } runtime)
         {
-            return;
+            string? channelId = SelectedChannel?.Channel?.Id;
+            _isSyncing = true;
+            try
+            {
+                RebuildChannelOptions(runtime, channelId);
+            }
+            finally
+            {
+                _isSyncing = false;
+            }
         }
 
-        SelfUpdateMessage = AvailableSelfUpdate is not null
-            ? _localization.Translate(
-                "updates.self_available",
-                new Dictionary<string, string>
-                {
-                    ["tag"] = AvailableSelfUpdate.TagName,
-                    ["title"] = AvailableSelfUpdate.Title
-                })
-            : _localization.Translate(
-                "updates.self_up_to_date",
-                new Dictionary<string, string> { ["version"] = CurrentAppVersion.ToString(3) });
+        for (int i = 0; i < InstalledInstallations.Count; i++)
+        {
+            InstallationChoice item = InstalledInstallations[i];
+            InstallationChoice relabelled = RuntimeText.Describe(_localization, _state.RuntimeCatalog, item.Installation);
+            bool wasSelected = ReferenceEquals(SelectedInstalled, item);
+            InstalledInstallations[i] = relabelled;
+            if (wasSelected)
+            {
+                SelectedInstalled = relabelled;
+            }
+        }
+
+        RefreshChannelTexts(EffectiveChannel);
+        RefreshReleaseDetails();
+        if (!IsSelfUpdateStaged)
+        {
+            SelfUpdateMessage = SelfUpdateStatusText();
+        }
     }
 }
