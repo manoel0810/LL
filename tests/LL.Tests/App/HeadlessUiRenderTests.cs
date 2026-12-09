@@ -409,6 +409,28 @@ public sealed class HeadlessUiRenderTests
                 Assert.NotNull(settingsFrame);
             }
 
+            // English (en-US): every section renders from the second official catalog (M1.5)
+            Assert.True(loc.SetLocale("en-US"));
+            Assert.Equal("Play", loc.Translate("nav.play"));
+            Assert.Equal(100, loc.GetCoverage("en-US").Percentage);
+            foreach (LauncherSection section in Enum.GetValues<LauncherSection>())
+            {
+                mainVm.NavigateTo(section);
+                PumpFrames();
+                using Bitmap? englishFrame = window.CaptureRenderedFrame();
+                Assert.NotNull(englishFrame);
+                englishFrame.Save(Path.Combine(scratchDir, $"v10_en_{section.ToString().ToLowerInvariant()}.png"));
+            }
+
+            wizard.Open();
+            PumpFrames();
+            using (Bitmap? englishWizardFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(englishWizardFrame);
+                englishWizardFrame.Save(Path.Combine(scratchDir, "v10_en_wizard.png"));
+            }
+            wizard.Close();
+
             window.Close();
         }
         finally

@@ -635,6 +635,9 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
             // Enforce Design System invariant: zero hardcoded hex colors in Views.
             Assert.DoesNotMatch(HexColorRegex(), content);
 
+            // A CheckBox label set through Content treats '_' as an access key and hides it (LARP_HDR -> LARPHDR).
+            Assert.DoesNotMatch(@"<CheckBox[^>]*Content=""\{loc:Tr", content);
+
             // Enforce i18n invariant: every {loc:Tr ...} key must exist in baseline pt-BR.json.
             foreach (Match match in TrKeyRegex().Matches(content))
             {
@@ -736,6 +739,36 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         shutdown.DidNotReceive().RequestShutdown();
         Assert.Contains("updates.self_install_failed", vm.SelfUpdateMessage, StringComparison.Ordinal);
         Assert.True(vm.IsSelfUpdateStaged);
+    }
+
+    [Fact]
+    public async Task UpdatesViewModel_LanguageSwitch_RetranslatesStatusButKeepsRawErrors()
+    {
+        LocalizationResolver resolver = new();
+        resolver.LoadCatalogs(
+        [
+            new LocaleCatalog(
+                new LocaleDescriptor("pt-BR", "Português (Brasil)", "Portuguese (Brazil)"),
+                new Dictionary<string, string> { ["updates.status_ready"] = "Pronto", ["updates.status_fetching"] = "Consultando" }),
+            new LocaleCatalog(
+                new LocaleDescriptor("en-US", "English (United States)", "English (United States)"),
+                new Dictionary<string, string> { ["updates.status_ready"] = "Ready", ["updates.status_fetching"] = "Fetching" })
+        ]);
+        ILarpUpdateService larpUpdater = Substitute.For<ILarpUpdateService>();
+        larpUpdater.FetchReleasesAsync(Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<LarpReleaseInfo>>.Failure("github.offline", "GitHub offline"));
+        LauncherStateStore state = new(Substitute.For<IConfigSerializer>(), Substitute.For<IUserSettingsStore>(), new WorkspacePaths(_tempDir, _tempDir));
+
+        UpdatesViewModel vm = new(larpUpdater, Substitute.For<ILarpRuntimeManager>(), Substitute.For<ISelfUpdateService>(), resolver, state, Substitute.For<IAppShutdown>());
+        Assert.Equal("Pronto", vm.StatusMessage);
+
+        resolver.SetLocale("en-US");
+        Assert.Equal("Ready", vm.StatusMessage);
+
+        await vm.CheckForUpdatesAsync();
+        Assert.Equal("GitHub offline", vm.StatusMessage);
+        resolver.SetLocale("pt-BR");
+        Assert.Equal("GitHub offline", vm.StatusMessage);
     }
 
     private FirstRunWizardViewModel CreateWizard(

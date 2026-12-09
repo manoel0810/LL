@@ -87,4 +87,4 @@ See [`docs/MULTI_RUNTIME_EVOLUTION_PLAN.md`](MULTI_RUNTIME_EVOLUTION_PLAN.md) fo
 - [ ] Add first-class support for [`larpcity/larp`](https://github.com/larpcity/larp) channels (`windows-nvidia`, `windows-amd`, `windows-arc`, `linux-proton`), `FULL` vs incremental `UPDATE` packages, `SHA256SUMS.txt` verification, and tri-state (`NONE`/`PARTIAL`/`FULL`) shader cache notices
 - [ ] Isolate `cache/<runtimeId>/` per runtime while preserving shared `data/` saves and migrating legacy `runtimes/larp/<tag>/` installs seamlessly
 - [ ] Add multi-runtime selectors, channel/RC filters, capability-gated graphics/controls, and declarative `extraOptions[]` rendering in `LL.App` without hardcoding fork logic into views
-- [ ] Ship English as the second official language (`locales/en-US.json` with 100% key parity to `pt-BR`, enforced by a governance test)
+- [x] **M1.5** — Ship English as the second official language (`locales/en-US.json` with 100% key parity to `pt-BR`, enforced by a governance test)

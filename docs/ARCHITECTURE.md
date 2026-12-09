@@ -26,7 +26,7 @@ LL/
 │   └── LL.App/                      # Avalonia UI views, ViewModels, DI composition root, Design System theme tokens
 ├── tests/
 │   └── LL.Tests/                    # xUnit + NSubstitute unit and integration tests
-├── locales/                         # External UTF-8 JSON language catalogs (pt-BR.json initial baseline, en-US.json, ...)
+├── locales/                         # External UTF-8 JSON language catalogs (pt-BR.json baseline + en-US.json, both complete)
 ├── runtimes-catalog/                # Bundled runtime manifests (larp-amd.json, larpcity.json); users add forks in <Workspace>/runtimes-catalog/
 ├── docs/                            # Canonical documentation (this directory)
 ├── AGENTS.md                        # Canonical AI agent handbook

@@ -462,8 +462,16 @@ Hoje só `locales/pt-BR.json` é embarcado; `docs/LOCALIZATION.md` já prevê `e
 
 **Achados para M2**: a release estável `v1.3.0` do LarpCity não publica `SHA256SUMS.txt` (só a tabela no corpo); o leitor de checksum precisa da tabela inline. Releases do `larp-amd` também publicam um `larp.exe` solto, ignorado pela seleção.
 
+### M1.5 — Idioma Inglês (`en-US`) · **Concluída**
+- [x] `locales/en-US.json` com as 309 chaves do `pt-BR` (`nativeName` *English (United States)*), copiado para a saída do app e listado no seletor de idioma.
+- [x] `LocaleCatalogParityTests`: mesmas chaves nos dois arquivos, nenhum valor vazio, mesmos `{placeholders}` por chave e `_meta` válido (conferido que falha ao remover uma chave ou trocar um placeholder).
+- [x] Teste headless troca para `en-US` e captura as 6 seções e o assistente (`v10_en_*.png`), com cobertura de 100%.
+- [x] Corrigido o que as capturas revelaram (afetava os dois idiomas): rótulos de `CheckBox` escondiam `_` (`LARP_HDR` → `LARPHDR`), agora são `TextBlock` com guarda em teste; o status da tela de Atualizações não era retraduzido na troca de idioma, agora guarda chave + argumentos.
+- O repasse de `--lang` ao `larp.exe` depende de `BuildInvocationPlan` e fica com a **M3**.
+
+**Pendências de i18n já existentes, para a M4**: os valores dos `ComboBox` de Gráficos/Controles/Diagnóstico mostram o nome do enum (`SeriesX`, `Fsr`, `Menu`) em qualquer idioma; precisam de chaves de rótulo, que a M4 já cria para as opções por runtime.
+
 ### Próximas fases
-- [ ] **M1.5** — `locales/en-US.json` + teste de paridade.
 - [ ] **M2** — loader/serviço do catálogo, `WorkspacePaths` por runtime, `cache/<id>/`, `SHA256SUMS.txt` + tabela inline, fluxo `FULL`/`UPDATE`, detecção na importação.
 - [ ] **M3** — adaptadores de execução e configuração.
 - [ ] **M4** — frontend multi-runtime.

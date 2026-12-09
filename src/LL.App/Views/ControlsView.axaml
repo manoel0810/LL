@@ -37,14 +37,24 @@
         </StackPanel>
 
         <StackPanel Grid.Row="2" Grid.Column="0" Spacing="8">
-          <CheckBox IsChecked="{Binding MouseInvertY}" Content="{loc:Tr controls.mouse_invert_y}" />
-          <CheckBox IsChecked="{Binding WheelScrollInvert}" Content="{loc:Tr controls.wheel_invert}" />
-          <CheckBox IsChecked="{Binding VehicleAutoCenter}" Content="{loc:Tr controls.vehicle_autocenter}" />
+          <CheckBox IsChecked="{Binding MouseInvertY}">
+            <TextBlock Text="{loc:Tr controls.mouse_invert_y}" />
+          </CheckBox>
+          <CheckBox IsChecked="{Binding WheelScrollInvert}">
+            <TextBlock Text="{loc:Tr controls.wheel_invert}" />
+          </CheckBox>
+          <CheckBox IsChecked="{Binding VehicleAutoCenter}">
+            <TextBlock Text="{loc:Tr controls.vehicle_autocenter}" />
+          </CheckBox>
         </StackPanel>
 
         <StackPanel Grid.Row="2" Grid.Column="1" Spacing="8">
-          <CheckBox IsChecked="{Binding DualSenseTriggers}" Content="{loc:Tr controls.ds_triggers}" />
-          <CheckBox IsChecked="{Binding DualSenseTriggerRumble}" Content="{loc:Tr controls.ds_rumble}" />
+          <CheckBox IsChecked="{Binding DualSenseTriggers}">
+            <TextBlock Text="{loc:Tr controls.ds_triggers}" />
+          </CheckBox>
+          <CheckBox IsChecked="{Binding DualSenseTriggerRumble}">
+            <TextBlock Text="{loc:Tr controls.ds_rumble}" />
+          </CheckBox>
         </StackPanel>
       </Grid>
     </StackPanel>

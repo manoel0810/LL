@@ -56,8 +56,12 @@
         </StackPanel>
 
         <StackPanel Grid.Row="3" Grid.Column="1" Spacing="10" VerticalAlignment="Center">
-          <CheckBox IsChecked="{Binding HdrEnabled}" Content="{loc:Tr graphics.hdr_label}" />
-          <CheckBox IsChecked="{Binding FgHudless}" Content="{loc:Tr graphics.fg_hudless_label}" />
+          <CheckBox IsChecked="{Binding HdrEnabled}">
+            <TextBlock Text="{loc:Tr graphics.hdr_label}" />
+          </CheckBox>
+          <CheckBox IsChecked="{Binding FgHudless}">
+            <TextBlock Text="{loc:Tr graphics.fg_hudless_label}" />
+          </CheckBox>
         </StackPanel>
       </Grid>
 

@@ -58,7 +58,9 @@
           </StackPanel>
         </Grid>
 
-        <CheckBox IsChecked="{Binding NoMods}" Content="{loc:Tr diagnostics.no_mods_label}" />
+        <CheckBox IsChecked="{Binding NoMods}">
+          <TextBlock Text="{loc:Tr diagnostics.no_mods_label}" />
+        </CheckBox>
 
         <WrapPanel Orientation="Horizontal">
           <Button Classes="ll-primary"

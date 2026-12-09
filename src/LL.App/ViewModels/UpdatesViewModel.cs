@@ -44,7 +44,8 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         _state = state;
         _shutdown = shutdown;
 
-        _statusMessage = _localization.Translate("updates.status_ready");
+        _statusKey = "updates.status_ready";
+        _statusMessage = _localization.Translate(_statusKey);
         _selfUpdateMessage = _localization.Translate(
             "updates.self_up_to_date",
             new Dictionary<string, string> { ["version"] = CurrentAppVersion.ToString(3) });
@@ -84,6 +85,10 @@ public sealed partial class UpdatesViewModel : ViewModelBase
 
     [ObservableProperty]
     private string _statusMessage;
+
+    // Key and arguments of the current status, so a language switch re-translates it; null for raw error text.
+    private string? _statusKey;
+    private IReadOnlyDictionary<string, string>? _statusArgs;
 
     [ObservableProperty]
     private LarpReleaseInfo? _availableSelfUpdate;
@@ -172,7 +177,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         }
 
         IsBusy = true;
-        StatusMessage = _localization.Translate("updates.status_fetching");
+        SetStatus("updates.status_fetching");
         try
         {
             Result<IReadOnlyList<LarpReleaseInfo>> larpRes = await _larpUpdater.FetchReleasesAsync(cancellationToken).ConfigureAwait(false);
@@ -185,11 +190,11 @@ public sealed partial class UpdatesViewModel : ViewModelBase
                 }
 
                 SelectedRelease = AvailableReleases.FirstOrDefault();
-                StatusMessage = _localization.Translate("updates.status_ready");
+                SetStatus("updates.status_ready");
             }
             else
             {
-                StatusMessage = larpRes.Error?.Message ?? string.Empty;
+                SetRawStatus(larpRes.Error?.Message ?? string.Empty);
             }
 
             Result<LarpReleaseInfo?>? selfRes = await _selfUpdater.CheckForUpdateAsync(CurrentAppVersion, cancellationToken).ConfigureAwait(false);
@@ -225,7 +230,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
 
         IsBusy = true;
         DownloadProgress = 0;
-        StatusMessage = _localization.Translate("updates.status_installing");
+        SetStatus("updates.status_installing");
 
         try
         {
@@ -236,13 +241,11 @@ public sealed partial class UpdatesViewModel : ViewModelBase
             {
                 await RefreshLocalStateAsync(cancellationToken).ConfigureAwait(false);
                 _state.NotifyInstallationsChanged();
-                StatusMessage = _localization.Translate(
-                    "updates.status_installed",
-                    new Dictionary<string, string> { ["tag"] = SelectedRelease.TagName });
+                SetStatus("updates.status_installed", new Dictionary<string, string> { ["tag"] = SelectedRelease.TagName });
             }
             else
             {
-                StatusMessage = result.Error?.Message ?? string.Empty;
+                SetRawStatus(result.Error?.Message ?? string.Empty);
             }
         }
         finally
@@ -264,13 +267,11 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         {
             _state.UpdateActiveRuntimeTag(SelectedInstalledTag);
             _state.NotifyInstallationsChanged();
-            StatusMessage = _localization.Translate(
-                "updates.status_rollback_ok",
-                new Dictionary<string, string> { ["tag"] = SelectedInstalledTag });
+            SetStatus("updates.status_rollback_ok", new Dictionary<string, string> { ["tag"] = SelectedInstalledTag });
         }
         else
         {
-            StatusMessage = result.Error?.Message ?? string.Empty;
+            SetRawStatus(result.Error?.Message ?? string.Empty);
         }
     }
 
@@ -340,8 +341,27 @@ public sealed partial class UpdatesViewModel : ViewModelBase
             "updates.self_install_failed",
             new Dictionary<string, string> { ["error"] = error ?? string.Empty });
 
+    private void SetStatus(string key, IReadOnlyDictionary<string, string>? args = null)
+    {
+        _statusKey = key;
+        _statusArgs = args;
+        StatusMessage = _localization.Translate(key, args);
+    }
+
+    private void SetRawStatus(string message)
+    {
+        _statusKey = null;
+        _statusArgs = null;
+        StatusMessage = message;
+    }
+
     private void RefreshLocalizedFields()
     {
+        if (_statusKey is not null)
+        {
+            StatusMessage = _localization.Translate(_statusKey, _statusArgs);
+        }
+
         OnSelectedReleaseChanged(SelectedRelease);
         if (IsSelfUpdateStaged)
         {

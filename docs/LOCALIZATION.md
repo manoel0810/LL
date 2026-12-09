@@ -5,9 +5,9 @@
 LL is built to accept new languages **gradually and without modifying, recompiling, or editing any existing C# or AXAML source files**:
 
 1. **Zero-Code-Change Extensibility**: Adding a new language requires dropping a single UTF-8 JSON file (`locales/<bcp47>.json`) into the `locales/` directory. At runtime, LL discovers every valid locale file automatically and populates the language picker dynamically.
-2. **Initial Baseline Language (`pt-BR`)**: **Português - Brasil (`locales/pt-BR.json`)** is the initial supported language and canonical baseline catalog shipped with LL. Additional languages (`en-US`, `es-ES`, etc.) can be added gradually without changing existing code.
+2. **Official Languages (`pt-BR` + `en-US`)**: **Português - Brasil (`locales/pt-BR.json`)** is the canonical baseline catalog and the default language. **English - United States (`locales/en-US.json`)** ships as the second official language with 100% key parity, enforced by `LocaleCatalogParityTests` (same keys, no empty values, same `{placeholders}`). Every new key goes into **both** files in the same change. Further languages (`es-ES`, etc.) can still be added gradually without changing existing code.
 3. **Gradual / Partial Translation Support**: Incomplete translations never crash, throw, or leave blank buttons. Missing keys automatically fall back down a deterministic chain to the configured baseline (`pt-BR`).
-3. **Instant Live Switching**: Changing the language in **Settings** updates every open View, header, tooltip, and dynamic status badge immediately via reactive Avalonia bindings — no restart required.
+3. **Instant Live Switching**: Changing the language in **Settings** updates every open View, header, tooltip, and dynamic status badge immediately via reactive Avalonia bindings — no restart required. ViewModels that compose status text keep the key and arguments (`SetStatus(key, args)`) and re-translate on `CurrentLocaleChanged`; raw error text from services is shown as-is.
 4. **Community Override Support**: User-provided or community-tested locale files placed in `<LL_Workspace>/locales/` merge over bundled locales, allowing translators to preview edits live without rebuilding the app.
 
 ---
@@ -95,10 +95,16 @@ In addition, `LocalizationResolver` exposes translation coverage metrics (`trans
 - Unknown key diagnostic marker (`[missing:foo.bar]`)
 - Named placeholder interpolation and safe handling when an extra/missing placeholder appears in a community translation.
 
+Catalog governance (`LocaleCatalogParityTests`, `AppViewModelsAndGovernanceTests`):
+- `en-US.json` has exactly the keys of `pt-BR.json`, no empty values and the same `{placeholders}` per key.
+- Every `{loc:Tr ...}` key used in a View exists in `pt-BR.json`.
+- `CheckBox` labels are a child `<TextBlock Text="{loc:Tr ...}" />`, never `Content="{loc:Tr ...}"`: string content goes through an access-key presenter that hides `_` (`LARP_HDR` would render as `LARPHDR`).
+- The headless render test captures every section and the wizard in `en-US` (`v10_en_*.png`).
+
 ---
 
 ## 6. How to Add a New Language (Zero Code Required)
 
-1. Copy `locales/pt-BR.json` (the initial canonical baseline) to `locales/<your-bcp47-code>.json` (for example, `locales/en-US.json` or `locales/es-ES.json`).
+1. Copy `locales/pt-BR.json` (the canonical baseline) or `locales/en-US.json` to `locales/<your-bcp47-code>.json` (for example, `locales/es-ES.json`).
 2. Update the `_meta` header (`code`, `nativeName`, `englishName`, `author`).
 3. Translate as many keys as desired (you can leave untranslated keys out — they automatically fall back to `pt-BR`) and place the file in `locales/` or `<LL_Workspace>/locales/`. Restarting is not even required if reloaded from Settings.
