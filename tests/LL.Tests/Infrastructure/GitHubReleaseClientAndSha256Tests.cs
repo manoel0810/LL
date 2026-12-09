@@ -86,6 +86,38 @@ public sealed class GitHubReleaseClientAndSha256Tests : IDisposable
     }
 
     [Fact]
+    public async Task FetchReleasesAsync_PrefersGitHubAssetDigestAndReadsNameFirstChecksumTables()
+    {
+        string apiDigest = new('b', 64);
+        string notesDigest = new('C', 64);
+        string payload = $$"""
+            [
+              {
+                "tag_name": "v1.3.0",
+                "name": "LarpCity v1.3.0",
+                "prerelease": false,
+                "published_at": "2026-12-07T10:00:00Z",
+                "body": "### Checksums (SHA-256)\n```\nlarp-v1.3.0-windows-FULL.zip   {{notesDigest}}\nlarp-v1.3.0-windows-UPDATE.zip   {{notesDigest}}\n```",
+                "assets": [
+                  { "name": "larp-v1.3.0-windows-FULL.zip", "size": 1, "browser_download_url": "https://example.invalid/full.zip", "digest": "sha256:{{apiDigest}}" },
+                  { "name": "larp-v1.3.0-windows-UPDATE.zip", "size": 1, "browser_download_url": "https://example.invalid/update.zip", "digest": null }
+                ]
+              }
+            ]
+            """;
+
+        using HttpClient http = new(new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(payload, Encoding.UTF8, "application/json")
+        }));
+
+        LarpReleaseInfo release = Assert.Single((await new GitHubReleaseClient(http).FetchReleasesAsync("larpcity", "larp")).Value);
+
+        Assert.Equal(apiDigest, release.Assets[0].Sha256Digest);
+        Assert.Equal(notesDigest.ToLowerInvariant(), release.Assets[1].Sha256Digest);
+    }
+
+    [Fact]
     public async Task DownloadFileAsync_ValidResponse_StreamsFileAndReportsProgress()
     {
         byte[] content = Encoding.UTF8.GetBytes("hello-release-zip-bytes");

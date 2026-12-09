@@ -1,0 +1,535 @@
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text;
+using LL.Core.Abstractions;
+using LL.Core.Common;
+using LL.Core.Configuration;
+using LL.Core.Runtimes;
+using LL.Core.Updates;
+using LL.Infrastructure.Execution;
+using LL.Infrastructure.Runtimes;
+using LL.Infrastructure.System;
+using LL.Infrastructure.Updates;
+using LL.Tests.Runtimes;
+using NSubstitute;
+using Xunit;
+
+namespace LL.Tests.Infrastructure;
+
+/// <summary>
+/// M2: FULL / UPDATE installs per runtime and channel with synthetic packages shaped like the real releases
+/// (LarpCity zips wrap everything in <c>Larp/</c>; larp-amd zips do not) and a mocked GitHub client.
+/// </summary>
+public sealed class MultiRuntimeInstallTests : IDisposable
+{
+    private readonly string _tempDir = Path.Combine(Path.GetTempPath(), $"ll-m2-{Guid.NewGuid():N}");
+    private readonly WorkspacePaths _paths;
+    private readonly IGitHubReleaseClient _client = Substitute.For<IGitHubReleaseClient>();
+    private readonly Dictionary<string, string> _downloads = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _texts = new(StringComparer.Ordinal);
+    private readonly RuntimeManifest _city = RuntimeTestData.LoadBundled(RuntimeIds.LarpCity);
+    private readonly RuntimeManifest _amd = RuntimeTestData.LoadBundled(RuntimeIds.LarpAmd);
+    private readonly LarpRuntimeManager _manager;
+    private readonly LarpUpdateService _updater;
+
+    public MultiRuntimeInstallTests()
+    {
+        _paths = new WorkspacePaths(Path.Combine(_tempDir, "app"), Path.Combine(_tempDir, "ws"));
+        Directory.CreateDirectory(_paths.BundledRuntimeCatalogDirectory);
+        foreach (string file in Directory.GetFiles(RuntimeTestData.CatalogDirectory, "*.json"))
+        {
+            File.Copy(file, Path.Combine(_paths.BundledRuntimeCatalogDirectory, Path.GetFileName(file)));
+        }
+
+        _client.DownloadFileAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<double>?>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(call.ArgAt<string>(1))!);
+                File.Copy(_downloads[call.ArgAt<string>(0)], call.ArgAt<string>(1), overwrite: true);
+                return Task.FromResult(Result.Success());
+            });
+        _client.DownloadTextAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(call => Task.FromResult(_texts.TryGetValue(call.ArgAt<string>(0), out string? text)
+                ? Result<string>.Success(text)
+                : Result<string>.Failure("github.http_error", "404")));
+
+        _manager = new LarpRuntimeManager(_paths, useRecycleBin: false, new JsonRuntimeCatalogService(_paths));
+        _updater = new LarpUpdateService(_client, _manager, _paths);
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_tempDir))
+        {
+            Directory.Delete(_tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Full_LarpCityChannel_InstallsIntoItsOwnFolderVerifiedAndActive()
+    {
+        (string url, string sha) = Package("amd-full", CityPackage("amd-1.3.0"));
+        LarpReleaseInfo release = CityStable(("larp-v1.3.0-amd-windows-amd-FULL.zip", url, sha), notesDigest: sha.ToUpperInvariant());
+
+        Result<RuntimeInstallOutcome> result = await _updater.InstallReleaseAsync(Request(release, "windows-amd"));
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        LocalLarpInstallation installed = result.Value.Installation;
+        Assert.Equal("larpcity/windows-amd/v1.3.0", installed.Id);
+        Assert.Equal(Path.Combine(_paths.RuntimesRootDirectory, "larpcity", "windows-amd", "v1.3.0"), installed.RootPath);
+        Assert.Equal((RuntimeIds.LarpCity, "windows-amd", RuntimeInstallMode.Full), (installed.RuntimeId, installed.ChannelId, installed.InstallMode));
+        Assert.True(installed.IsManaged);
+        Assert.Equal("amd-1.3.0", await File.ReadAllTextAsync(installed.ExecutablePath));
+        Assert.Equal("larp-v1.3.0-amd-windows-amd-FULL.zip", result.Value.PackageAssetName);
+        Assert.Equal(sha, result.Value.VerifiedSha256);
+        Assert.Equal(installed.Id, (await _manager.GetActiveTagAsync()).Value);
+        Assert.True(File.Exists(Path.Combine(installed.RootPath, RuntimeInstallMarker.FileName)));
+        Assert.Empty((await _manager.GetInstalledTagsAsync()).Value); // the legacy tag list stays legacy-only
+        Assert.False(Directory.Exists(_paths.StagingDirectory) && Directory.EnumerateFileSystemEntries(_paths.StagingDirectory).Any());
+    }
+
+    [Fact]
+    public async Task Full_LarpAmdSingleChannel_UsesRuntimeFolderWithoutChannelAndIgnoresLooseExe()
+    {
+        (string url, string sha) = Package("amd", new Dictionary<string, string>
+        {
+            ["bin/larp.exe"] = "amd-4.6.1",
+            ["bin/shader-replace/readme.txt"] = "x",
+            ["BUILD.txt"] = "larp.exe tag amd-4.6.1"
+        });
+        LarpReleaseInfo release = new("amd-4.6.1", "amd-4.6.1", DateTimeOffset.UtcNow, "**Shader recompile: no**",
+        [
+            new ReleaseAssetInfo("larp-amd-4.6.1.zip", 1, url, sha),
+            new ReleaseAssetInfo("larp.exe", 1, "https://example.invalid/loose-larp.exe", new string('9', 64))
+        ]);
+
+        Result<RuntimeInstallOutcome> result = await _updater.InstallReleaseAsync(new RuntimeInstallRequest(_amd, _amd.Channels[0], release));
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal("larp-amd/amd-4.6.1", result.Value.Installation.Id);
+        Assert.Equal(Path.Combine(_paths.RuntimesRootDirectory, "larp-amd", "amd-4.6.1"), result.Value.Installation.RootPath);
+    }
+
+    [Fact]
+    public async Task Checksum_IsRequiredAndAllPublishedSourcesMustAgree()
+    {
+        (string url, string sha) = Package("amd-full", CityPackage("x"));
+        string other = new('f', 64);
+
+        Result<RuntimeInstallOutcome> missing = await _updater.InstallReleaseAsync(Request(CityStable(("larp-v1.3.0-amd-windows-amd-FULL.zip", url, null)), "windows-amd"));
+        Result<RuntimeInstallOutcome> conflict = await _updater.InstallReleaseAsync(Request(CityStable(("larp-v1.3.0-amd-windows-amd-FULL.zip", url, sha), notesDigest: other), "windows-amd"));
+
+        Assert.Equal("runtime.checksum_missing", missing.Error?.Code);
+        Assert.Equal("runtime.checksum_conflict", conflict.Error?.Code);
+        Assert.Contains("release notes", conflict.Error!.Message, StringComparison.Ordinal);
+        await _client.DidNotReceiveWithAnyArgs().DownloadFileAsync(default!, default!, default, default);
+        Assert.False(Directory.Exists(Path.Combine(_paths.RuntimesRootDirectory, "larpcity")));
+    }
+
+    [Fact]
+    public async Task Checksum_MismatchAfterDownloadInstallsNothing()
+    {
+        (string url, _) = Package("amd-full", CityPackage("x"));
+
+        Result<RuntimeInstallOutcome> result = await _updater.InstallReleaseAsync(
+            Request(CityStable(("larp-v1.3.0-amd-windows-amd-FULL.zip", url, new string('0', 64))), "windows-amd"));
+
+        Assert.Equal("update.checksum_mismatch", result.Error?.Code);
+        Assert.False(Directory.Exists(Path.Combine(_paths.RuntimesRootDirectory, "larpcity")));
+        Assert.Null((await _manager.GetActiveTagAsync()).Value);
+    }
+
+    [Fact]
+    public async Task Checksum_FromChannelSumsFileWhenTheAssetHasNoDigest()
+    {
+        (string url, string sha) = Package("rc", CityPackage("rc.1"));
+        _texts["https://example.invalid/SHA256SUMS.txt"] = $"{sha}  larp-v1.3.1-rc.1-windows-FULL.zip\n{new string('1', 64)}  other.zip\n";
+        LarpReleaseInfo rc = Release("v1.3.1-rc.1", prerelease: true, ("larp-v1.3.1-rc.1-windows-FULL.zip", url, null), ("SHA256SUMS.txt", "https://example.invalid/SHA256SUMS.txt", null));
+
+        Result<RuntimeInstallOutcome> result = await _updater.InstallReleaseAsync(Request(rc, "windows-nvidia"));
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal("larpcity/windows-nvidia/v1.3.1-rc.1", result.Value.Installation.Id);
+    }
+
+    [Fact]
+    public async Task Install_RefusesForeignChannelMissingAssetFailedDownloadAndPackageWithoutProgram()
+    {
+        RuntimeChannelSpec foreign = _amd.Channels[0] with { Id = "windows-everything" };
+        Assert.Equal("runtime.unknown_channel", (await _updater.InstallReleaseAsync(
+            new RuntimeInstallRequest(_city, foreign, RuntimeTestData.LarpCityStable130))).Error?.Code);
+
+        // v1.3.0 has no Intel Arc package.
+        Assert.Equal("runtime.asset_not_found", (await _updater.InstallReleaseAsync(
+            Request(RuntimeTestData.LarpCityStable130, "windows-arc"))).Error?.Code);
+
+        _client.DownloadFileAsync("https://example.invalid/offline.zip", Arg.Any<string>(), Arg.Any<IProgress<double>?>(), Arg.Any<CancellationToken>())
+            .Returns(Result.Failure("github.http_error", "503"));
+        Assert.Equal("github.http_error", (await _updater.InstallReleaseAsync(
+            Request(CityStable(("larp-v1.3.0-amd-windows-amd-FULL.zip", "https://example.invalid/offline.zip", new string('a', 64))), "windows-amd"))).Error?.Code);
+
+        (string url, string sha) = Package("no-exe", new Dictionary<string, string> { ["Larp/README.md"] = "docs only" });
+        Assert.Equal("runtime.package_invalid", (await _updater.InstallReleaseAsync(
+            Request(CityStable(("larp-v1.3.0-amd-windows-amd-FULL.zip", url, sha)), "windows-amd"))).Error?.Code);
+
+        Assert.False(Directory.Exists(Path.Combine(_paths.RuntimesRootDirectory, "larpcity")));
+    }
+
+    [Fact]
+    public async Task ZipSlipEntry_IsBlockedAndLeavesNothingBehind()
+    {
+        Dictionary<string, string> evil = CityPackage("x");
+        evil["../../escaped.txt"] = "pwned";
+        (string url, string sha) = Package("evil", evil);
+
+        Result<RuntimeInstallOutcome> result = await _updater.InstallReleaseAsync(
+            Request(CityStable(("larp-v1.3.0-amd-windows-amd-FULL.zip", url, sha)), "windows-amd"));
+
+        Assert.Equal("runtime.install_failed", result.Error?.Code);
+        Assert.Contains("Zip-Slip", result.Error!.Message, StringComparison.Ordinal);
+        Assert.Empty(Directory.GetFiles(_tempDir, "escaped.txt", SearchOption.AllDirectories));
+        Assert.False(Directory.Exists(Path.Combine(_paths.RuntimesRootDirectory, "larpcity")));
+    }
+
+    [Fact]
+    public async Task Update_OverManagedBase_BuildsNewVersionKeepsUserFilesAndLeavesBaseForRollback()
+    {
+        LocalLarpInstallation baseInstall = await InstallCityNvidiaBaseAsync();
+        await File.WriteAllTextAsync(Path.Combine(baseInstall.RootPath, "user.env"), "LARP_HDR=1");
+        await File.WriteAllTextAsync(Path.Combine(baseInstall.RootPath, "user.ps1"), "$env:LARP_X = 1");
+        Directory.CreateDirectory(Path.Combine(baseInstall.RootPath, "data"));
+        await File.WriteAllTextAsync(Path.Combine(baseInstall.RootPath, "data", "save.dat"), "MY SAVE");
+        Directory.CreateDirectory(Path.Combine(baseInstall.RootPath, "cache", "shaders"));
+        await File.WriteAllTextAsync(Path.Combine(baseInstall.RootPath, "cache", "shaders", "a.bin"), "cache");
+        Directory.CreateDirectory(Path.Combine(baseInstall.RootPath, "mods"));
+        await File.WriteAllTextAsync(Path.Combine(baseInstall.RootPath, "mods", "m.asi"), "mod");
+
+        (string url, string sha) = Package("update", new Dictionary<string, string>
+        {
+            ["Larp/bin/larp.exe"] = "nvidia-1.3.1-rc.1",
+            ["Larp/bin/launch.ps1"] = "new launcher",
+            ["Larp/user.env"] = "SHIPPED DEFAULTS",
+            ["Larp/data/save.dat"] = "EMPTY TEMPLATE"
+        });
+        LarpReleaseInfo rc = Release("v1.3.1-rc.1", prerelease: true, ("larp-v1.3.1-rc.1-windows-UPDATE.zip", url, sha), ("larp-v1.3.1-rc.1-windows-FULL.zip", "https://example.invalid/unused", null));
+
+        Result<RuntimeInstallOutcome> result = await _updater.InstallReleaseAsync(
+            Request(rc, "windows-nvidia", RuntimeInstallMode.IncrementalUpdate, baseInstall.Id));
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        LocalLarpInstallation updated = result.Value.Installation;
+        Assert.Equal("larpcity/windows-nvidia/v1.3.1-rc.1", updated.Id);
+        Assert.Equal(RuntimeInstallMode.IncrementalUpdate, updated.InstallMode);
+        Assert.Equal("nvidia-1.3.1-rc.1", await File.ReadAllTextAsync(updated.ExecutablePath));
+        Assert.Equal("new launcher", await ReadAsync(updated, "bin", "launch.ps1"));
+        Assert.Equal("LARP_HDR=1", await ReadAsync(updated, "user.env"));
+        Assert.Equal("$env:LARP_X = 1", await ReadAsync(updated, "user.ps1"));
+        Assert.Equal("MY SAVE", await ReadAsync(updated, "data", "save.dat"));
+        Assert.Equal("cache", await ReadAsync(updated, "cache", "shaders", "a.bin"));
+        Assert.Equal("mod", await ReadAsync(updated, "mods", "m.asi"));
+        Assert.True(File.Exists(Path.Combine(updated.RootPath, "bin", "shader-replace", "readme.txt"))); // carried from the base
+
+        // The base stays as it was, so going back is one activation.
+        Assert.Equal("nvidia-1.3.0", await File.ReadAllTextAsync(baseInstall.ExecutablePath));
+        Assert.Equal(updated.Id, (await _manager.GetActiveTagAsync()).Value);
+        Assert.True((await _manager.ActivateTagAsync(baseInstall.Id)).IsSuccess);
+
+        string marker = await File.ReadAllTextAsync(Path.Combine(updated.RootPath, RuntimeInstallMarker.FileName));
+        Assert.Contains("\"incrementalUpdate\"", marker, StringComparison.Ordinal);
+        Assert.Contains(baseInstall.Id, marker, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Update_RefusesMissingBaseOtherChannelAndUnconfirmedLocalFolder()
+    {
+        LocalLarpInstallation baseInstall = await InstallCityNvidiaBaseAsync();
+        (string url, string sha) = Package("update-amd", new Dictionary<string, string> { ["Larp/bin/larp.exe"] = "x" });
+        LarpReleaseInfo amdRc = Release("v1.3.1-amd-rc.1", prerelease: true, ("larp-v1.3.1-amd-rc.1-windows-amd-UPDATE.zip", url, sha), ("larp-v1.3.1-amd-rc.1-windows-amd-FULL.zip", url, sha));
+
+        Assert.Equal("runtime.update_base_required", (await _updater.InstallReleaseAsync(
+            Request(amdRc, "windows-amd", RuntimeInstallMode.IncrementalUpdate))).Error?.Code);
+        Assert.Equal("runtime.update_base_not_found", (await _updater.InstallReleaseAsync(
+            Request(amdRc, "windows-amd", RuntimeInstallMode.IncrementalUpdate, "larpcity/windows-amd/v0"))).Error?.Code);
+        Assert.Equal("runtime.update_base_mismatch", (await _updater.InstallReleaseAsync(
+            Request(amdRc, "windows-amd", RuntimeInstallMode.IncrementalUpdate, baseInstall.Id))).Error?.Code);
+
+        LocalLarpInstallation local = await RegisterLocalCityFolderAsync("larp-v1.3.0-amd-windows-amd-FULL");
+        Assert.Equal("windows-amd", local.ChannelId);
+        Assert.Equal("runtime.update_in_place_not_confirmed", (await _updater.InstallReleaseAsync(
+            Request(amdRc, "windows-amd", RuntimeInstallMode.IncrementalUpdate, local.Id))).Error?.Code);
+        Assert.Equal("old", await File.ReadAllTextAsync(local.ExecutablePath));
+    }
+
+    [Fact]
+    public async Task Update_InPlaceOnConfirmedLocalFolder_ReplacesProgramAndKeepsUserFiles()
+    {
+        LocalLarpInstallation local = await RegisterLocalCityFolderAsync("larp-v1.3.0-windows-FULL");
+        await File.WriteAllTextAsync(Path.Combine(local.RootPath, "user.env"), "MINE");
+        (string url, string sha) = Package("update", new Dictionary<string, string>
+        {
+            ["Larp/bin/larp.exe"] = "new",
+            ["Larp/user.env"] = "SHIPPED",
+            ["Larp/bin/new-helper.dll"] = "added"
+        });
+        LarpReleaseInfo rc = Release("v1.3.1-rc.1", prerelease: true, ("larp-v1.3.1-rc.1-windows-UPDATE.zip", url, sha), ("larp-v1.3.1-rc.1-windows-FULL.zip", url, sha));
+
+        Result<RuntimeInstallOutcome> result = await _updater.InstallReleaseAsync(
+            Request(rc, "windows-nvidia", RuntimeInstallMode.IncrementalUpdate, local.Id, allowInPlace: true));
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal(local.Id, result.Value.Installation.Id);
+        Assert.Equal("new", await File.ReadAllTextAsync(local.ExecutablePath));
+        Assert.Equal("MINE", await File.ReadAllTextAsync(Path.Combine(local.RootPath, "user.env")));
+        Assert.True(File.Exists(Path.Combine(local.RootPath, "bin", "new-helper.dll")));
+        Assert.False(File.Exists(Path.Combine(local.RootPath, RuntimeInstallMarker.FileName))); // LL does not tag folders it does not own
+    }
+
+    [Fact]
+    public async Task Update_InPlaceFailure_RollsTheFolderBack()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return; // relies on Windows refusing to overwrite a file that is open without sharing
+        }
+
+        LocalLarpInstallation local = await RegisterLocalCityFolderAsync("larp-v1.3.0-windows-FULL");
+        string launcher = Path.Combine(local.RootPath, "bin", "launch.ps1");
+        await File.WriteAllTextAsync(launcher, "old launcher");
+        (string url, string sha) = Package("update", new Dictionary<string, string>
+        {
+            ["Larp/bin/a-new.dll"] = "added",
+            ["Larp/bin/larp.exe"] = "new",
+            ["Larp/bin/launch.ps1"] = "new launcher"
+        });
+        LarpReleaseInfo rc = Release("v1.3.1-rc.1", prerelease: true, ("larp-v1.3.1-rc.1-windows-UPDATE.zip", url, sha), ("larp-v1.3.1-rc.1-windows-FULL.zip", url, sha));
+
+        Result<RuntimeInstallOutcome> result;
+        using (new FileStream(launcher, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            result = await _updater.InstallReleaseAsync(
+                Request(rc, "windows-nvidia", RuntimeInstallMode.IncrementalUpdate, local.Id, allowInPlace: true));
+        }
+
+        Assert.Equal("runtime.update_in_place_failed", result.Error?.Code);
+        Assert.Equal("old", await File.ReadAllTextAsync(local.ExecutablePath));
+        Assert.Equal("old launcher", await File.ReadAllTextAsync(launcher));
+        Assert.False(File.Exists(Path.Combine(local.RootPath, "bin", "a-new.dll")));
+    }
+
+    [Fact]
+    public async Task Full_ReinstallOfSameTag_KeepsUserFilesOfTheReplacedFolder()
+    {
+        LocalLarpInstallation first = await InstallCityNvidiaBaseAsync();
+        await File.WriteAllTextAsync(Path.Combine(first.RootPath, "user.env"), "MINE");
+        Directory.CreateDirectory(Path.Combine(first.RootPath, "data"));
+        await File.WriteAllTextAsync(Path.Combine(first.RootPath, "data", "save.dat"), "MY SAVE");
+
+        LocalLarpInstallation again = await InstallCityNvidiaBaseAsync("nvidia-1.3.0-repaired");
+
+        Assert.Equal(first.Id, again.Id);
+        Assert.Equal("nvidia-1.3.0-repaired", await File.ReadAllTextAsync(again.ExecutablePath));
+        Assert.Equal("MINE", await ReadAsync(again, "user.env"));
+        Assert.Equal("MY SAVE", await ReadAsync(again, "data", "save.dat"));
+    }
+
+    [Fact]
+    public async Task FetchReleases_UsesTheRuntimesRepositoryAndStampsItsId()
+    {
+        _client.FetchReleasesAsync("larpcity", "larp", Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<LarpReleaseInfo>>.Success([RuntimeTestData.LarpCityStable130 with { RuntimeId = RuntimeIds.LarpAmd }]));
+
+        Result<IReadOnlyList<LarpReleaseInfo>> releases = await _updater.FetchReleasesAsync(_city);
+
+        Assert.Equal(RuntimeIds.LarpCity, Assert.Single(releases.Value).RuntimeId);
+    }
+
+    [Fact]
+    public async Task Manager_ListsLegacyAndNewLayoutsAndRejectsUnsafeIds()
+    {
+        string legacyBin = Path.Combine(_paths.GetRuntimeDirectory("amd-4.6"), "bin");
+        Directory.CreateDirectory(legacyBin);
+        await File.WriteAllTextAsync(Path.Combine(legacyBin, "larp.exe"), "legacy");
+        LocalLarpInstallation city = await InstallCityNvidiaBaseAsync();
+
+        IReadOnlyList<LocalLarpInstallation> all = (await _manager.GetInstallationsAsync()).Value;
+
+        LocalLarpInstallation legacy = Assert.Single(all, static i => i.Id == "amd-4.6");
+        Assert.Equal(RuntimeIds.LarpAmd, legacy.RuntimeId);
+        Assert.Contains(all, i => i.Id == city.Id && i.RuntimeId == RuntimeIds.LarpCity);
+        Assert.Equal(["amd-4.6"], (await _manager.GetInstalledTagsAsync()).Value);
+
+        foreach (string unsafeId in new[] { "larpcity/../../ws", "larp/amd-4.6", "..\\..\\x", "larpcity/windows-nvidia/missing" })
+        {
+            Assert.Equal("runtime.not_installed", (await _manager.ActivateTagAsync(unsafeId)).Error?.Code);
+            Assert.Equal("runtime.not_installed", (await _manager.DeleteInstallationAsync(unsafeId, deleteData: false)).Error?.Code);
+        }
+
+        Assert.True((await _manager.DeleteInstallationAsync(city.Id, deleteData: false)).IsSuccess);
+        Assert.False(Directory.Exists(Path.Combine(_paths.RuntimesRootDirectory, "larpcity"))); // empty channel/runtime folders go too
+        Assert.True(Directory.Exists(_paths.GetRuntimeDirectory("amd-4.6")));
+        Assert.Null((await _manager.GetActiveTagAsync()).Value);
+    }
+
+    [Fact]
+    public async Task Manager_RegistersLocalFoldersWithTheirDetectedRuntime()
+    {
+        LocalLarpInstallation city = await RegisterLocalCityFolderAsync("Larp");
+        Assert.Equal(RuntimeIds.LarpCity, city.RuntimeId);
+        Assert.Null(city.ChannelId); // "Larp" does not tell which channel
+
+        string amdRoot = Path.Combine(_tempDir, "external", "larp-amd-fix-4.2");
+        Directory.CreateDirectory(Path.Combine(amdRoot, "bin", "shader-replace"));
+        await File.WriteAllTextAsync(Path.Combine(amdRoot, "bin", "larp.exe"), "amd");
+        await File.WriteAllTextAsync(Path.Combine(amdRoot, "BUILD.txt"), "larp.exe tag amd-4.6");
+        LocalLarpInstallation amd = (await _manager.RegisterExternalInstallationAsync(amdRoot)).Value;
+        Assert.Equal((RuntimeIds.LarpAmd, "windows-amd"), (amd.RuntimeId, amd.ChannelId));
+
+        string json = await File.ReadAllTextAsync(_paths.ExternalRuntimesFilePath);
+        Assert.Contains("\"RuntimeId\": \"larpcity\"", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Manager_FoldersRegisteredBeforeMultiRuntimeAreDetectedWhenListed()
+    {
+        LocalLarpInstallation city = await RegisterLocalCityFolderAsync("larp-v1.3.0-windows-FULL");
+        string legacyJson = $$"""[ { "Id": "{{city.Id}}", "RootPath": {{System.Text.Json.JsonSerializer.Serialize(city.RootPath)}} } ]""";
+        await File.WriteAllTextAsync(_paths.ExternalRuntimesFilePath, legacyJson);
+
+        LocalLarpInstallation listed = Assert.Single((await _manager.GetInstallationsAsync()).Value);
+
+        Assert.Equal((RuntimeIds.LarpCity, "windows-nvidia"), (listed.RuntimeId, listed.ChannelId));
+    }
+
+    [Fact]
+    public async Task Manager_ValidatesLocalFoldersAgainstTheDetectedRuntimesLayout()
+    {
+        string root = Path.Combine(_tempDir, "external", "Larp");
+        Directory.CreateDirectory(Path.Combine(root, "bin", "shader-replace"));
+        await File.WriteAllTextAsync(Path.Combine(root, "bin", "larp.exe"), "city");
+        await File.WriteAllTextAsync(Path.Combine(root, "FRAME-GENERATION.md"), "fg");
+        await File.WriteAllTextAsync(Path.Combine(root, "settings.ini"), "lang = en"); // LarpCity metadata; no BUILD.txt
+
+        Result<LocalLarpInstallation> accepted = await _manager.RegisterExternalInstallationAsync(root);
+        Assert.True(accepted.IsSuccess, accepted.Error?.Message);
+
+        File.Delete(Path.Combine(root, "settings.ini"));
+        Result<LocalLarpInstallation> refused = await _manager.RegisterExternalInstallationAsync(root);
+        Assert.Equal("runtime.package_incomplete", refused.Error?.Code);
+        Assert.Contains("settings.ini", refused.Error!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Runner_GivesEachManagedRuntimeItsOwnCacheAndKeepsLegacyLarpAmdCache()
+    {
+        LocalLarpInstallation city = await InstallCityNvidiaBaseAsync();
+        string legacyBin = Path.Combine(_paths.GetRuntimeDirectory("amd-4.6"), "bin");
+        Directory.CreateDirectory(legacyBin);
+        await File.WriteAllTextAsync(Path.Combine(legacyBin, "larp.exe"), "legacy");
+
+        Assert.Equal(Path.Combine(_paths.CacheRootDirectory, "larpcity"), await CacheDirFor(city.Id));
+        Assert.Equal(Path.Combine(_paths.CacheRootDirectory, "larp-amd"), await CacheDirFor("amd-4.6"));
+
+        Directory.CreateDirectory(_paths.LegacyCacheDirectory);
+        Assert.Equal(_paths.LegacyCacheDirectory, await CacheDirFor("amd-4.6"));
+        Assert.Equal(Path.Combine(_paths.CacheRootDirectory, "larpcity"), await CacheDirFor(city.Id));
+    }
+
+    private async Task<string> CacheDirFor(string installationId)
+    {
+        string gameDir = Path.Combine(_tempDir, "game");
+        Directory.CreateDirectory(gameDir);
+        await File.WriteAllTextAsync(Path.Combine(gameDir, LarpConfigMapper.TitleExecutableName), "stub");
+
+        IProcessExecutor executor = Substitute.For<IProcessExecutor>();
+        ProcessStartSpec? spec = null;
+        executor.RunAsync(Arg.Do<ProcessStartSpec>(s => spec = s), Arg.Any<IProgress<string>?>(), Arg.Any<CancellationToken>())
+            .Returns(Result<ProcessExecutionResult>.Success(new ProcessExecutionResult(0, string.Empty, string.Empty)));
+        LarpRunnerOptions options = OperatingSystem.IsWindows() ? new LarpRunnerOptions() : new LarpRunnerOptions("/usr/bin/wine");
+        LarpProcessRunner runner = new(executor, _paths, options, _manager);
+
+        Result<LarpRunOutcome> run = await runner.RunAsync(installationId, LarpConfigMapper.BuildInvocationPlan(LaunchProfile.Default, gameDir).Value);
+
+        Assert.True(run.IsSuccess, run.Error?.Message);
+        return spec!.EnvironmentVariables!["LARP_CACHE_DIR"];
+    }
+
+    private async Task<LocalLarpInstallation> InstallCityNvidiaBaseAsync(string exeContent = "nvidia-1.3.0")
+    {
+        Dictionary<string, string> files = CityPackage(exeContent);
+        (string url, string sha) = Package($"nvidia-full-{exeContent}", files);
+        Result<RuntimeInstallOutcome> result = await _updater.InstallReleaseAsync(
+            Request(CityStable(("larp-v1.3.0-windows-FULL.zip", url, sha)), "windows-nvidia"));
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        return result.Value.Installation;
+    }
+
+    private async Task<LocalLarpInstallation> RegisterLocalCityFolderAsync(string folderName)
+    {
+        string root = Path.Combine(_tempDir, "external", folderName);
+        Directory.CreateDirectory(Path.Combine(root, "bin", "shader-replace"));
+        await File.WriteAllTextAsync(Path.Combine(root, "bin", "larp.exe"), "old");
+        await File.WriteAllTextAsync(Path.Combine(root, "BUILD.txt"), "LarpCity v1.3.0");
+        await File.WriteAllTextAsync(Path.Combine(root, "FRAME-GENERATION.md"), "fg");
+
+        Result<LocalLarpInstallation> registered = await _manager.RegisterExternalInstallationAsync(root);
+        Assert.True(registered.IsSuccess, registered.Error?.Message);
+        return registered.Value;
+    }
+
+    private RuntimeInstallRequest Request(
+        LarpReleaseInfo release,
+        string channelId,
+        RuntimeInstallMode mode = RuntimeInstallMode.Full,
+        string? baseId = null,
+        bool allowInPlace = false) =>
+        new(_city, _city.FindChannel(channelId)!, release, mode, baseId, allowInPlace);
+
+    /// <summary>The v1.3.0 release with every real asset; the given ones are downloadable.</summary>
+    private static LarpReleaseInfo CityStable((string Name, string Url, string? Digest) available, string? notesDigest = null)
+    {
+        string body = notesDigest is null
+            ? "> - **Shader cache impact: NONE.**"
+            : $"> - **Shader cache impact: NONE.**\n\n### Checksums (SHA-256)\n```\n{available.Name}    {notesDigest}\n```";
+        LarpReleaseInfo template = RuntimeTestData.LarpCityStable130;
+        ReleaseAssetInfo[] assets = [.. template.Assets.Select(a => a.Name == available.Name
+            ? new ReleaseAssetInfo(a.Name, 1, available.Url, available.Digest)
+            : a)];
+        return template with { BodyMarkdown = body, Assets = assets };
+    }
+
+    private static LarpReleaseInfo Release(string tag, bool prerelease, params (string Name, string Url, string? Digest)[] assets) =>
+        new(tag, tag, DateTimeOffset.UtcNow, string.Empty,
+            [.. assets.Select(static a => new ReleaseAssetInfo(a.Name, 1, a.Url, a.Digest))], prerelease, RuntimeIds.LarpCity);
+
+    private static Dictionary<string, string> CityPackage(string exeContent) => new()
+    {
+        ["Larp/bin/larp.exe"] = exeContent,
+        ["Larp/bin/launch.ps1"] = "launcher",
+        ["Larp/bin/shader-replace/readme.txt"] = "x",
+        ["Larp/BUILD.txt"] = "LarpCity v1.3.0",
+        ["Larp/FRAME-GENERATION.md"] = "fg"
+    };
+
+    /// <summary>Writes a zip with the given entries, registers it for download and returns its URL and SHA-256.</summary>
+    private (string Url, string Sha256) Package(string name, Dictionary<string, string> entries)
+    {
+        string dir = Path.Combine(_tempDir, "packages");
+        Directory.CreateDirectory(dir);
+        string zipPath = Path.Combine(dir, $"{name}-{Guid.NewGuid():N}.zip");
+        using (ZipArchive zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+        {
+            foreach ((string entryName, string content) in entries)
+            {
+                using StreamWriter writer = new(zip.CreateEntry(entryName).Open(), Encoding.UTF8);
+                writer.Write(content);
+            }
+        }
+
+        string url = $"https://example.invalid/{Path.GetFileName(zipPath)}";
+        _downloads[url] = zipPath;
+        return (url, Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(zipPath))));
+    }
+
+    private static Task<string> ReadAsync(LocalLarpInstallation installation, params string[] relative) =>
+        File.ReadAllTextAsync(Path.Combine([installation.RootPath, .. relative]));
+}

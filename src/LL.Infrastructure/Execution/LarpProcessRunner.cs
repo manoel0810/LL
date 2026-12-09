@@ -4,6 +4,7 @@ using LL.Core.Abstractions;
 using LL.Core.Common;
 using LL.Core.Configuration;
 using LL.Core.Diagnostics;
+using LL.Core.Runtimes;
 using LL.Core.Updates;
 using LL.Infrastructure.System;
 
@@ -251,7 +252,8 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
                 matched.OptionsIniPath);
         }
 
-        // Managed runtime: program in runtimes/larp/<tag>/, user state in the shared workspace data/ (survives updates).
+        // Managed runtime: program under runtimes/, saves in the shared workspace data/ (survives updates and runtime
+        // switches), shader cache per runtime in cache/<runtime>/ so runtimes never invalidate each other's cache.
         string runtimeDir = matched?.RootPath ?? _paths.GetRuntimeDirectory(runtimeTag);
         string? managedExe = matched is not null && File.Exists(matched.ExecutablePath)
             ? matched.ExecutablePath
@@ -270,7 +272,7 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
             managedExe,
             managedRoot,
             _paths.DataDirectory,
-            Path.Combine(_paths.DataDirectory, "cache"),
+            _paths.GetRuntimeCacheDirectory(matched?.RuntimeId ?? RuntimeIds.LarpAmd),
             _paths.LogsDirectory,
             matched?.OptionsIniPath ?? Path.Combine(_paths.DataDirectory, "options.ini"));
     }

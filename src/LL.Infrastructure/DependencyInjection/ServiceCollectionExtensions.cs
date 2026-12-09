@@ -2,6 +2,7 @@ using LL.Core.Abstractions;
 using LL.Core.Diagnostics;
 using LL.Core.Localization;
 using LL.Core.Presets;
+using LL.Core.Runtimes;
 using LL.Core.Saves;
 using LL.Infrastructure.Configuration;
 using LL.Infrastructure.Diagnostics;
@@ -9,6 +10,7 @@ using LL.Infrastructure.Execution;
 using LL.Infrastructure.Hardware;
 using LL.Infrastructure.Localization;
 using LL.Infrastructure.Platform;
+using LL.Infrastructure.Runtimes;
 using LL.Infrastructure.Saves;
 using LL.Infrastructure.System;
 using LL.Infrastructure.Updates;
@@ -49,7 +51,12 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IUserSettingsStore, JsonUserSettingsStore>();
         services.AddSingleton<ILocaleLoader, JsonLocaleLoader>();
         services.AddSingleton<IHardwareDetector, HardwareDetector>();
-        services.AddSingleton<ILarpRuntimeManager, LarpRuntimeManager>();
+        services.AddSingleton<IRuntimeCatalogService, JsonRuntimeCatalogService>();
+        services.AddSingleton(_ => RuntimeAdapterRegistry.CreateDefault());
+        services.AddSingleton<ILarpRuntimeManager>(sp => new LarpRuntimeManager(
+            sp.GetRequiredService<WorkspacePaths>(),
+            useRecycleBin: true,
+            sp.GetRequiredService<IRuntimeCatalogService>()));
         services.AddSingleton<ILarpUpdateService, LarpUpdateService>();
         services.AddSingleton<ISelfUpdateService, SelfUpdateService>();
         services.AddSingleton<ILarpProcessRunner, LarpProcessRunner>();

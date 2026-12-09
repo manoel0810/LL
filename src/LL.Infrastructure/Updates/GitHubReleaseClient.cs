@@ -1,7 +1,7 @@
 using System.Net.Http.Headers;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using LL.Core.Common;
+using LL.Core.Runtimes;
 using LL.Core.Updates;
 
 namespace LL.Infrastructure.Updates;
@@ -27,7 +27,7 @@ public interface IGitHubReleaseClient
 /// <summary>
 /// Lightweight GitHub Releases REST API client using <see cref="HttpClient"/>.
 /// </summary>
-public sealed partial class GitHubReleaseClient : IGitHubReleaseClient
+public sealed class GitHubReleaseClient : IGitHubReleaseClient
 {
     private readonly HttpClient _httpClient;
 
@@ -109,7 +109,9 @@ public sealed partial class GitHubReleaseClient : IGitHubReleaseClient
 
                         if (!string.IsNullOrWhiteSpace(assetName) && !string.IsNullOrWhiteSpace(downloadUrl))
                         {
-                            bodyDigests.TryGetValue(assetName, out string? digest);
+                            // GitHub's own "digest" (sha256:<hex>, computed at upload) wins over a digest quoted in the notes.
+                            bodyDigests.TryGetValue(assetName, out string? bodyDigest);
+                            string? digest = ReleaseChecksums.Normalize(GetString(assetEl, "digest")) ?? bodyDigest;
                             assets.Add(new ReleaseAssetInfo(assetName, size, downloadUrl, digest));
                         }
                     }
@@ -229,29 +231,12 @@ public sealed partial class GitHubReleaseClient : IGitHubReleaseClient
         }
     }
 
-    internal static Dictionary<string, string> ExtractInlineDigests(string markdown)
-    {
-        Dictionary<string, string> digests = new(StringComparer.OrdinalIgnoreCase);
-        if (string.IsNullOrWhiteSpace(markdown))
-        {
-            return digests;
-        }
-
-        foreach (Match match in Sha256AssetRegex().Matches(markdown))
-        {
-            string hash = match.Groups["hash"].Value.ToLowerInvariant();
-            string file = match.Groups["file"].Value.Trim();
-            digests[file] = hash;
-        }
-
-        return digests;
-    }
+    /// <summary>Digests quoted in release notes or a <c>SHA256SUMS</c> file, by file name (see <see cref="ReleaseChecksums.Parse"/>).</summary>
+    internal static Dictionary<string, string> ExtractInlineDigests(string markdown) =>
+        new(ReleaseChecksums.Parse(markdown), StringComparer.OrdinalIgnoreCase);
 
     private static string? GetString(JsonElement obj, string property) =>
         obj.TryGetProperty(property, out JsonElement el) && el.ValueKind == JsonValueKind.String
             ? el.GetString()
             : null;
-
-    [GeneratedRegex(@"(?<hash>[0-9a-fA-F]{64})\s+\*?(?<file>[^\s\r\n]+)", RegexOptions.CultureInvariant)]
-    private static partial Regex Sha256AssetRegex();
 }

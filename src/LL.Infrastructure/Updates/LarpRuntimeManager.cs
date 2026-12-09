@@ -4,28 +4,35 @@ using System.Text.Json;
 using LL.Core.Abstractions;
 using LL.Core.Common;
 using LL.Core.Configuration;
+using LL.Core.Runtimes;
 using LL.Core.Updates;
 using LL.Infrastructure.System;
 
 namespace LL.Infrastructure.Updates;
 
 /// <summary>
-/// Manages versioned <c>runtimes/larp/&lt;tag&gt;/</c> installations and user-selected external local installations
-/// while keeping <c>data/</c> isolated for non-destructive updates and 1-click rollback.
+/// Manages versioned installations (legacy <c>runtimes/larp/&lt;tag&gt;/</c> and multi-runtime
+/// <c>runtimes/&lt;runtime&gt;/[&lt;channel&gt;/]&lt;tag&gt;/</c>) and user-selected external local installations, while keeping
+/// <c>data/</c> isolated for non-destructive updates and 1-click rollback. Imported folders are matched to a catalog
+/// runtime (<see cref="RuntimeCatalog.Detect"/>).
 /// </summary>
 public sealed class LarpRuntimeManager : ILarpRuntimeManager
 {
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+    private const int MaxBuildTextChars = 16 * 1024;
     private readonly WorkspacePaths _paths;
     private readonly bool _useRecycleBin;
+    private readonly IRuntimeCatalogService? _catalog;
 
     /// <param name="paths">Workspace layout.</param>
     /// <param name="useRecycleBin">On Windows, send deleted folders to the Recycle Bin (default) instead of deleting them outright.</param>
-    public LarpRuntimeManager(WorkspacePaths paths, bool useRecycleBin = true)
+    /// <param name="catalog">Runtime catalog used to recognise imported folders; without it every folder is <c>larp-amd</c>.</param>
+    public LarpRuntimeManager(WorkspacePaths paths, bool useRecycleBin = true, IRuntimeCatalogService? catalog = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         _paths = paths;
         _useRecycleBin = useRecycleBin;
+        _catalog = catalog;
     }
 
     public Task<Result<IReadOnlyList<string>>> GetInstalledTagsAsync(CancellationToken cancellationToken = default)
@@ -67,7 +74,7 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
                     return Result<string?>.Success(null);
                 }
 
-                if (Directory.Exists(_paths.GetRuntimeDirectory(tag)))
+                if (IsManagedInstallationPresent(tag))
                 {
                     return Result<string?>.Success(tag);
                 }
@@ -98,7 +105,7 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
             return Result.Failure("runtime.invalid_tag", "Runtime tag name cannot be empty.");
         }
 
-        bool isManaged = Directory.Exists(_paths.GetRuntimeDirectory(tagName));
+        bool isManaged = IsManagedInstallationPresent(tagName);
         bool isExternal = false;
 
         if (!isManaged)
@@ -160,6 +167,8 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
             }
         }
 
+        list.AddRange(EnumerateManagedRuntimeInstallations());
+
         List<ExternalInstallationRecord> externals = await LoadExternalRecordsAsync(cancellationToken).ConfigureAwait(false);
         foreach (ExternalInstallationRecord ext in externals)
         {
@@ -169,7 +178,11 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
                 continue;
             }
 
-            list.Add(BuildExternalModel(ext.Id, ext.RootPath, exe));
+            // Folders registered before runtimes were detected carry no runtime: recognise them now (not persisted).
+            (string runtimeId, string? channelId) = ext.RuntimeId is { Length: > 0 } known
+                ? (known, ext.ChannelId)
+                : await DetectRuntimeAsync(ext.RootPath, cancellationToken).ConfigureAwait(false);
+            list.Add(BuildExternalModel(ext.Id, ext.RootPath, exe, runtimeId, channelId));
         }
 
         return Result<IReadOnlyList<LocalLarpInstallation>>.Success(list);
@@ -218,25 +231,37 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
             fullRoot = NormalizeRoot(parent);
         }
 
-        Result packageCheck = ValidateExternalPackage(fullRoot);
+        RuntimeDetection? detection = await DetectAsync(fullRoot, cancellationToken).ConfigureAwait(false);
+        Result packageCheck = ValidateExternalPackage(fullRoot, detection?.Runtime.PackageLayout);
         if (packageCheck.IsFailure)
         {
             return Result<LocalLarpInstallation>.Failure(packageCheck.Error!);
         }
 
+        string runtimeId = detection?.Runtime.Id ?? RuntimeIds.LarpAmd;
+        string? channelId = detection?.ChannelId;
         string exe = ResolveExternalPackageExecutable(fullRoot)!;
         List<ExternalInstallationRecord> records = await LoadExternalRecordsAsync(cancellationToken).ConfigureAwait(false);
-        ExternalInstallationRecord? existing = records.FirstOrDefault(r =>
+        int existingIndex = records.FindIndex(r =>
             string.Equals(NormalizeRoot(r.RootPath), fullRoot, StringComparison.OrdinalIgnoreCase));
 
-        string id = existing?.Id ?? ComputeExternalId(fullRoot);
-        if (existing is null)
+        string id = existingIndex >= 0 ? records[existingIndex].Id : ComputeExternalId(fullRoot);
+        ExternalInstallationRecord record = new(id, fullRoot, runtimeId, channelId);
+        if (existingIndex < 0 || records[existingIndex] != record)
         {
-            records.Add(new ExternalInstallationRecord(id, fullRoot));
+            if (existingIndex >= 0)
+            {
+                records[existingIndex] = record;
+            }
+            else
+            {
+                records.Add(record);
+            }
+
             await SaveExternalRecordsAsync(records, cancellationToken).ConfigureAwait(false);
         }
 
-        LocalLarpInstallation model = BuildExternalModel(id, fullRoot, exe);
+        LocalLarpInstallation model = BuildExternalModel(id, fullRoot, exe, runtimeId, channelId);
         Result activateRes = await ActivateTagAsync(id, cancellationToken).ConfigureAwait(false);
         if (activateRes.IsFailure)
         {
@@ -248,9 +273,10 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
 
     /// <summary>
     /// A usable larp package has the program in <c>bin\larp.exe</c> next to its own <c>bin\shader-replace</c>
-    /// (upstream: "use the whole package") and package metadata (<c>BUILD.txt</c> or <c>options.ini</c>).
+    /// (upstream: "use the whole package") and package metadata (<c>BUILD.txt</c> or <c>options.ini</c>). With a detected
+    /// runtime, its <see cref="RuntimePackageLayout"/> decides the required folders and metadata files instead.
     /// </summary>
-    internal static Result ValidateExternalPackage(string root)
+    internal static Result ValidateExternalPackage(string root, RuntimePackageLayout? layout = null)
     {
         if (ResolveExternalPackageExecutable(root) is null)
         {
@@ -259,15 +285,21 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
                 $"'{root}' is not a larp package: bin{Path.DirectorySeparatorChar}larp.exe was not found.");
         }
 
+        IReadOnlyList<string> requiredDirectories = layout?.RequiredDirectories ?? ["bin/shader-replace"];
+        IReadOnlyList<string> metadataFiles = layout?.MetadataFilesAny is { Count: > 0 } declared ? declared : ["BUILD.txt", "options.ini"];
+
         List<string> missing = [];
-        if (!Directory.Exists(Path.Combine(root, "bin", "shader-replace")))
+        foreach (string directory in requiredDirectories)
         {
-            missing.Add(Path.Combine("bin", "shader-replace"));
+            if (!Directory.Exists(Path.Combine(root, ToNativePath(directory))))
+            {
+                missing.Add(ToNativePath(directory));
+            }
         }
 
-        if (!File.Exists(Path.Combine(root, "BUILD.txt")) && !File.Exists(Path.Combine(root, "options.ini")))
+        if (!metadataFiles.Any(f => File.Exists(Path.Combine(root, ToNativePath(f)))))
         {
-            missing.Add("BUILD.txt / options.ini");
+            missing.Add(string.Join(" / ", metadataFiles));
         }
 
         return missing.Count == 0
@@ -326,8 +358,9 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
             string? activeTag = await ReadRawActiveTagAsync(cancellationToken).ConfigureAwait(false);
             if (!string.IsNullOrWhiteSpace(activeTag))
             {
-                string managedRoot = _paths.GetRuntimeDirectory(activeTag);
-                bool managedPresent = ResolveExecutableInRoot(managedRoot) is not null;
+                string managedRoot = _paths.GetManagedInstallationDirectory(activeTag) ?? _paths.RuntimesRootDirectory;
+                bool managedPresent = _paths.GetManagedInstallationDirectory(activeTag) is { } activeRoot
+                    && ResolveExecutableInRoot(activeRoot) is not null;
                 bool externalPresent = kept.Any(r => string.Equals(r.Id, activeTag, StringComparison.OrdinalIgnoreCase));
 
                 if (!managedPresent && !externalPresent)
@@ -382,14 +415,16 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
             }
             else
             {
-                string runtimeDir = Path.GetFullPath(_paths.GetRuntimeDirectory(installationId));
-                string runtimesRoot = Path.GetFullPath(_paths.RuntimesDirectory) + Path.DirectorySeparatorChar;
-                if (!runtimeDir.StartsWith(runtimesRoot, StringComparison.OrdinalIgnoreCase) || !Directory.Exists(runtimeDir))
+                string? resolved = _paths.GetManagedInstallationDirectory(installationId);
+                string runtimesRoot = Path.GetFullPath(_paths.RuntimesRootDirectory) + Path.DirectorySeparatorChar;
+                string runtimeDir = resolved is null ? string.Empty : Path.GetFullPath(resolved);
+                if (resolved is null || !runtimeDir.StartsWith(runtimesRoot, StringComparison.OrdinalIgnoreCase) || !Directory.Exists(runtimeDir))
                 {
                     return Result.Failure("runtime.not_installed", $"Installation '{installationId}' was not found.");
                 }
 
                 DeleteDirectorySafely(runtimeDir);
+                RemoveEmptyParents(runtimeDir, runtimesRoot);
                 if (deleteData)
                 {
                     DeleteDirectorySafely(_paths.DataDirectory);
@@ -443,7 +478,128 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
         Path.TrimEndingDirectorySeparator(path.Trim());
 
     public string? ResolveExecutablePath(string tagName) =>
-        ResolveExecutableInRoot(_paths.GetRuntimeDirectory(tagName));
+        _paths.GetManagedInstallationDirectory(tagName) is { } root ? ResolveExecutableInRoot(root) : null;
+
+    private bool IsManagedInstallationPresent(string installationId) =>
+        _paths.GetManagedInstallationDirectory(installationId) is { } root && Directory.Exists(root);
+
+    /// <summary>Installations LL created in the multi-runtime layout: every folder below <c>runtimes/</c> with an <c>ll-runtime.json</c>.</summary>
+    private IEnumerable<LocalLarpInstallation> EnumerateManagedRuntimeInstallations()
+    {
+        if (!Directory.Exists(_paths.RuntimesRootDirectory))
+        {
+            yield break;
+        }
+
+        foreach (string runtimeDir in Directory.GetDirectories(_paths.RuntimesRootDirectory).Order(StringComparer.OrdinalIgnoreCase))
+        {
+            if (string.Equals(Path.GetFileName(runtimeDir), ManagedInstallationIds.LegacyFolder, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            IEnumerable<string> candidates = Directory.GetDirectories(runtimeDir)
+                .SelectMany(static d => new[] { d }.Concat(Directory.GetDirectories(d)));
+            foreach (string root in candidates.OrderByDescending(static d => d, StringComparer.OrdinalIgnoreCase))
+            {
+                if (RuntimeInstallMarkerFile.TryRead(root) is not { } marker)
+                {
+                    continue;
+                }
+
+                string id = Path.GetRelativePath(_paths.RuntimesRootDirectory, root).Replace(Path.DirectorySeparatorChar, '/');
+                if (!ManagedInstallationIds.TryGetSegments(id, out _))
+                {
+                    continue;
+                }
+
+                yield return new LocalLarpInstallation(
+                    id,
+                    marker.Tag,
+                    root,
+                    ResolveExecutableInRoot(root) ?? Path.Combine(root, "bin", "larp.exe"),
+                    _paths.DataDirectory,
+                    Path.Combine(_paths.DataDirectory, "options.ini"),
+                    IsManaged: true,
+                    DetectedBuildInfo: TryReadFirstLine(Path.Combine(root, "BUILD.txt")) ?? marker.Tag,
+                    RuntimeId: marker.RuntimeId,
+                    ChannelId: marker.ChannelId,
+                    InstallMode: marker.InstallMode);
+            }
+        }
+    }
+
+    /// <summary>Deletes now-empty <c>&lt;channel&gt;</c> / <c>&lt;runtime&gt;</c> folders left after removing an installation.</summary>
+    private static void RemoveEmptyParents(string deletedDirectory, string runtimesRoot)
+    {
+        string? parent = Path.GetDirectoryName(deletedDirectory);
+        while (parent is not null
+               && (parent + Path.DirectorySeparatorChar).StartsWith(runtimesRoot, StringComparison.OrdinalIgnoreCase)
+               && !string.Equals(parent + Path.DirectorySeparatorChar, runtimesRoot, StringComparison.OrdinalIgnoreCase)
+               && Directory.Exists(parent)
+               && !Directory.EnumerateFileSystemEntries(parent).Any())
+        {
+            Directory.Delete(parent);
+            parent = Path.GetDirectoryName(parent);
+        }
+    }
+
+    private async Task<(string RuntimeId, string? ChannelId)> DetectRuntimeAsync(string root, CancellationToken cancellationToken)
+    {
+        RuntimeDetection? detection = await DetectAsync(root, cancellationToken).ConfigureAwait(false);
+        return (detection?.Runtime.Id ?? RuntimeIds.LarpAmd, detection?.ChannelId);
+    }
+
+    /// <summary>Which catalog runtime a package folder is, from its <c>ll-runtime.json</c>, <c>BUILD.txt</c> and marker files.</summary>
+    private async Task<RuntimeDetection?> DetectAsync(string root, CancellationToken cancellationToken)
+    {
+        if (_catalog is null)
+        {
+            return null;
+        }
+
+        RuntimeCatalog catalog = (await _catalog.GetCatalogAsync(cancellationToken).ConfigureAwait(false)).Catalog;
+        List<string> present = [];
+        foreach (string marker in catalog.Runtimes.SelectMany(static r => r.DetectionSignatures.MarkerFilesAny).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            string candidate = Path.Combine(root, ToNativePath(marker));
+            if (File.Exists(candidate) || Directory.Exists(candidate))
+            {
+                present.Add(marker);
+            }
+        }
+
+        RuntimeInstallMarker? declared = RuntimeInstallMarkerFile.TryRead(root);
+        return catalog.Detect(new LocalPackageSnapshot(
+            GetFolderName(root),
+            present,
+            TryReadText(Path.Combine(root, "BUILD.txt"), MaxBuildTextChars),
+            declared?.RuntimeId,
+            declared?.ChannelId));
+    }
+
+    private static string ToNativePath(string relative) =>
+        relative.Replace('\\', '/').TrimEnd('/').Replace('/', Path.DirectorySeparatorChar);
+
+    private static string? TryReadText(string path, int maxChars)
+    {
+        try
+        {
+            if (!File.Exists(path))
+            {
+                return null;
+            }
+
+            using StreamReader reader = new(path, Utf8NoBom);
+            char[] buffer = new char[maxChars];
+            int read = reader.ReadBlock(buffer, 0, maxChars);
+            return new string(buffer, 0, read);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
 
     private static string? ResolveExecutableInRoot(string runtimeDir)
     {
@@ -494,7 +650,7 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
         }
     }
 
-    private static LocalLarpInstallation BuildExternalModel(string id, string rootPath, string exePath)
+    private static LocalLarpInstallation BuildExternalModel(string id, string rootPath, string exePath, string runtimeId, string? channelId)
     {
         string folderName = GetFolderName(rootPath);
 
@@ -524,7 +680,9 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
             IsManaged: false,
             DetectedBuildInfo: buildInfo,
             DetectedGameDirectory: gameDir,
-            DetectedConsoleProfile: consoleProfile);
+            DetectedConsoleProfile: consoleProfile,
+            RuntimeId: runtimeId,
+            ChannelId: channelId);
     }
 
     private static string? TryReadFirstLine(string path)
@@ -583,5 +741,6 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
         File.Move(tempPath, _paths.ExternalRuntimesFilePath, overwrite: true);
     }
 
-    private sealed record ExternalInstallationRecord(string Id, string RootPath);
+    /// <summary>Entry of <c>external-runtimes.json</c>. Runtime and channel are absent in files written before multi-runtime.</summary>
+    private sealed record ExternalInstallationRecord(string Id, string RootPath, string? RuntimeId = null, string? ChannelId = null);
 }

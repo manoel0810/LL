@@ -56,6 +56,10 @@ public static partial class RuntimeManifestParser
         {
             errors.Add("id must be 1-40 lowercase letters, digits or '-', starting with a letter or digit");
         }
+        else if (string.Equals(id, ManagedInstallationIds.LegacyFolder, StringComparison.Ordinal))
+        {
+            errors.Add($"id '{id}' is reserved (runtimes/{id}/ holds legacy installations)");
+        }
 
         string displayName = dto.DisplayName?.Trim() ?? string.Empty;
         if (displayName.Length == 0)

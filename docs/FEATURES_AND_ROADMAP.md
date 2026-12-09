@@ -83,7 +83,7 @@
 ### Phase 5 — Multi-Runtime Support (`larpcity/larp` & Extensible Runtime Catalog) *(Planned)*
 See [`docs/MULTI_RUNTIME_EVOLUTION_PLAN.md`](MULTI_RUNTIME_EVOLUTION_PLAN.md) for the full backend and frontend design specification:
 - [x] **M1** — Introduce declarative `runtimes-catalog/<id>.json` manifests (bundled `larp-amd` + `larpcity`), `RuntimeCatalog` (user override merge, hardware-based channel recommendation, local folder detection), family-based `IRuntimeAdapter` abstractions, tri-state changelog analysis and backward-compatible model evolution in `LL.Core`
-- [ ] **M2** — Load the catalog from disk (bundled + `<Workspace>/runtimes-catalog/`) and wire it into the updater and runtime manager
+- [x] **M2** — Load the catalog from disk (bundled + `<Workspace>/runtimes-catalog/`), per-runtime install folders and shader caches, mandatory cross-checked SHA-256 (GitHub digest, `SHA256SUMS.txt`, release-notes tables), FULL and UPDATE installs that keep user files, runtime detection when importing local folders
 - [ ] Add first-class support for [`larpcity/larp`](https://github.com/larpcity/larp) channels (`windows-nvidia`, `windows-amd`, `windows-arc`, `linux-proton`), `FULL` vs incremental `UPDATE` packages, `SHA256SUMS.txt` verification, and tri-state (`NONE`/`PARTIAL`/`FULL`) shader cache notices
 - [ ] Isolate `cache/<runtimeId>/` per runtime while preserving shared `data/` saves and migrating legacy `runtimes/larp/<tag>/` installs seamlessly
 - [ ] Add multi-runtime selectors, channel/RC filters, capability-gated graphics/controls, and declarative `extraOptions[]` rendering in `LL.App` without hardcoding fork logic into views
