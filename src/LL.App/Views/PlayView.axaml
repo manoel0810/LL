@@ -145,34 +145,46 @@
               <TextBlock Classes="ll-muted" Text="{loc:Tr runtime.local_subtitle}" />
             </StackPanel>
 
-            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
               <ComboBox Grid.Column="0"
                         Classes="ll-combo"
                         HorizontalAlignment="Stretch"
                         HorizontalContentAlignment="Stretch"
-                        ItemsSource="{Binding Installations}"
-                        SelectedItem="{Binding SelectedInstallation}">
+                        ItemsSource="{Binding InstallationChoices}"
+                        SelectedItem="{Binding SelectedInstallationChoice}">
                 <ComboBox.ItemTemplate>
-                  <DataTemplate DataType="updates:LocalLarpInstallation">
-                    <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="10">
-                      <TextBlock Grid.Column="0"
+                  <DataTemplate DataType="vm:InstallationChoice">
+                    <Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="10">
+                      <!-- Runtime and channel pills (M4) -->
+                      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
+                        <Border Classes="ll-runtime-badge"
+                                Classes.larpamd="{Binding IsLarpAmd}"
+                                Classes.larpcity="{Binding IsLarpCity}"
+                                Classes.custom="{Binding IsCustomRuntime}">
+                          <TextBlock Classes="ll-origin-label" Text="{Binding RuntimeLabel}" />
+                        </Border>
+                        <Border Classes="ll-channel-badge" IsVisible="{Binding HasChannel}">
+                          <TextBlock Classes="ll-origin-label" Text="{Binding ChannelLabel}" />
+                        </Border>
+                      </StackPanel>
+                      <TextBlock Grid.Column="1"
                                  VerticalAlignment="Center"
                                  FontWeight="SemiBold"
                                  Text="{Binding DisplayName}" />
                       <!-- Origin badge: downloaded/managed by LL vs. user-selected local folder -->
-                      <Border Grid.Column="1" Classes="ll-origin-badge managed" IsVisible="{Binding IsManaged}">
+                      <Border Grid.Column="2" Classes="ll-origin-badge managed" IsVisible="{Binding IsManaged}">
                         <StackPanel Orientation="Horizontal" Spacing="5">
                           <Path Classes="ll-origin-icon" Data="M 12,3 V 15 M 7,10 L 12,15 L 17,10 M 4,19 H 20" />
                           <TextBlock Classes="ll-origin-label" Text="{loc:Tr runtime.badge_managed}" />
                         </StackPanel>
                       </Border>
-                      <Border Grid.Column="1" Classes="ll-origin-badge local" IsVisible="{Binding !IsManaged}">
+                      <Border Grid.Column="2" Classes="ll-origin-badge local" IsVisible="{Binding !IsManaged}">
                         <StackPanel Orientation="Horizontal" Spacing="5">
                           <Path Classes="ll-origin-icon" Data="M 3,6 A 1,1 0 0 1 4,5 H 9 L 11,7 H 20 A 1,1 0 0 1 21,8 V 18 A 1,1 0 0 1 20,19 H 4 A 1,1 0 0 1 3,18 Z" />
                           <TextBlock Classes="ll-origin-label" Text="{loc:Tr runtime.badge_local}" />
                         </StackPanel>
                       </Border>
-                      <TextBlock Grid.Column="2"
+                      <TextBlock Grid.Column="3"
                                  Classes="ll-mono ll-accordion-summary"
                                  MaxWidth="240"
                                  HorizontalAlignment="Left"
@@ -184,10 +196,6 @@
                 </ComboBox.ItemTemplate>
               </ComboBox>
               <Button Grid.Column="1"
-                      Classes="ll-secondary"
-                      Click="OnBrowseLarpFolderClick"
-                      Content="{loc:Tr runtime.select_folder}" />
-              <Button Grid.Column="2"
                       Classes="ll-danger"
                       Padding="12,0"
                       MinWidth="44"
@@ -208,13 +216,21 @@
               </Button>
             </Grid>
 
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <Border Classes="ll-banner-warn" IsVisible="{Binding HasRuntimeCompatibilityWarning}">
+              <TextBlock Foreground="{DynamicResource LlWarningFgBrush}" TextWrapping="Wrap" Text="{Binding RuntimeCompatibilityWarning}" />
+            </Border>
+
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
               <TextBox Grid.Column="0"
                        MinWidth="0"
                        Classes="ll-input"
                        Text="{Binding LocalInstallationPathInput}"
                        Watermark="{loc:Tr runtime.folder_watermark}" />
               <Button Grid.Column="1"
+                      Classes="ll-secondary"
+                      Click="OnBrowseLarpFolderClick"
+                      Content="{loc:Tr runtime.select_folder}" />
+              <Button Grid.Column="2"
                       Classes="ll-secondary"
                       IsVisible="{Binding HasTypedLocalPath}"
                       Command="{Binding ImportLocalInstallationCommand}"

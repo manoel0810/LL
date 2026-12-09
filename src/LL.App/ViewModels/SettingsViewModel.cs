@@ -10,6 +10,7 @@ using LL.Core.Abstractions;
 using LL.Core.Common;
 using LL.Core.Configuration;
 using LL.Core.Localization;
+using LL.Core.Runtimes;
 using LL.Infrastructure.System;
 
 namespace LL.App.ViewModels;
@@ -17,6 +18,9 @@ namespace LL.App.ViewModels;
 public sealed record LocaleOption(string Code, string DisplayLabel);
 
 public sealed record ThemeOption(ThemeModePreference Preference, string LocalizationKey, string DisplayName);
+
+/// <summary>A runtime of the catalog as listed in Settings: where it comes from and which channels it offers.</summary>
+public sealed record RuntimeCatalogEntry(string DisplayName, string Id, bool IsBuiltIn, string OriginLabel, string ChannelsText);
 
 /// <summary>
 /// ViewModel for launcher language selection (external <c>locales/*.json</c>), persistent theme switching, and workspace paths.
@@ -66,8 +70,44 @@ public sealed partial class SettingsViewModel : ViewModelBase
         {
             RefreshLocaleOptions();
             RefreshThemeOptions();
+            RefreshRuntimeCatalog();
         };
         RefreshLocaleOptions();
+        RefreshRuntimeCatalog();
+    }
+
+    public ObservableCollection<RuntimeCatalogEntry> CatalogRuntimes { get; } = [];
+
+    /// <summary>Catalog files that could not be used (file path and parser message, shown as they are).</summary>
+    public ObservableCollection<RuntimeCatalogIssue> CatalogIssues { get; } = [];
+
+    public bool HasCatalogIssues => CatalogIssues.Count > 0;
+
+    public string UserCatalogDirectory => _paths.UserRuntimeCatalogDirectory;
+
+    [ObservableProperty]
+    private string _catalogStatus = string.Empty;
+
+    /// <summary>Reads the catalog folders again, e.g. after the user drops a fork's manifest into the user folder.</summary>
+    [RelayCommand]
+    public async Task ReloadRuntimeCatalogAsync(CancellationToken cancellationToken = default)
+    {
+        await _state.ReloadRuntimeCatalogAsync(cancellationToken).ConfigureAwait(true);
+        RefreshRuntimeCatalog();
+        CatalogStatus = _localization.Translate(
+            HasCatalogIssues ? "settings.catalog_reloaded_issues" : "settings.catalog_reloaded",
+            new Dictionary<string, string>
+            {
+                ["count"] = CatalogRuntimes.Count.ToString(CultureInfo.InvariantCulture),
+                ["issues"] = CatalogIssues.Count.ToString(CultureInfo.InvariantCulture)
+            });
+    }
+
+    [RelayCommand]
+    public Task OpenRuntimeCatalogFolderAsync(CancellationToken cancellationToken = default)
+    {
+        Directory.CreateDirectory(_paths.UserRuntimeCatalogDirectory);
+        return _platformShell.RevealPathAsync(_paths.UserRuntimeCatalogDirectory, cancellationToken);
     }
 
     public ObservableCollection<LocaleOption> LocaleOptions { get; } = [];
@@ -163,8 +203,36 @@ public sealed partial class SettingsViewModel : ViewModelBase
     public Task OpenLarpRepoAsync(CancellationToken cancellationToken = default) =>
         _platformShell.OpenUrlAsync("https://github.com/iceboerg00/larp-amd", cancellationToken);
 
+    private void RefreshRuntimeCatalog()
+    {
+        IReadOnlyList<RuntimeManifest> runtimes = _state.RuntimeCatalog?.Runtimes ?? [];
+        CatalogRuntimes.Clear();
+        foreach (RuntimeManifest runtime in runtimes)
+        {
+            CatalogRuntimes.Add(new RuntimeCatalogEntry(
+                runtime.DisplayName,
+                runtime.Id,
+                runtime.IsBuiltIn,
+                _localization.Translate(runtime.IsBuiltIn ? "settings.catalog_builtin" : "settings.catalog_user"),
+                string.Join(", ", runtime.Channels.Select(c => RuntimeText.Channel(_localization, c)))));
+        }
+
+        CatalogIssues.Clear();
+        foreach (RuntimeCatalogIssue issue in _state.RuntimeCatalogIssues)
+        {
+            CatalogIssues.Add(issue);
+        }
+
+        OnPropertyChanged(nameof(HasCatalogIssues));
+    }
+
     private void SyncFromState()
     {
+        if (CatalogRuntimes.Count != (_state.RuntimeCatalog?.Runtimes.Count ?? 0) || CatalogIssues.Count != _state.RuntimeCatalogIssues.Count)
+        {
+            RefreshRuntimeCatalog();
+        }
+
         _isSyncing = true;
         try
         {

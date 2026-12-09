@@ -18,7 +18,13 @@ public enum UpscalerMode
     Off = 0,
     Fsr = 1,
     Xess = 2,
-    Dlss = 3
+    Dlss = 3,
+
+    /// <summary>LarpCity's DittoSR upscaler (<c>LARP_UPSCALER=dittosr</c>); runtimes without it ignore the choice.</summary>
+    DittoSr = 4,
+
+    /// <summary>Leave the choice to the runtime (LarpCity: DLSS where ready, else FSR).</summary>
+    Auto = 5
 }
 
 public enum FrameGenerationMode
@@ -42,6 +48,14 @@ public enum LowLatencyMode
     Off = 0,
     Menu = 1,
     On = 2
+}
+
+/// <summary>NVIDIA Reflex mode for runtimes that expose it (<c>LARP_REFLEX</c>).</summary>
+public enum ReflexMode
+{
+    Off = 0,
+    On = 1,
+    Boost = 2
 }
 
 public enum InputControlMode
@@ -96,7 +110,7 @@ public sealed record LaunchProfile
 
     public int? FrameRateCap { get; init; }
 
-    public UpscalerMode Upscaler { get; init; } = UpscalerMode.Fsr;
+    public UpscalerMode Upscaler { get; init; } = UpscalerMode.Auto;
 
     public FrameGenerationMode FrameGeneration { get; init; } = FrameGenerationMode.Xess2x;
 
@@ -143,6 +157,42 @@ public sealed record LaunchProfile
     public bool MfgUnlocker { get; init; }
 
     public string? MfgUnlockerDllPath { get; init; }
+
+    // Options below are used only by runtimes whose capabilities declare them (see IRuntimeAdapter.BuildInvocationPlan).
+    // Null means "not set by LL": the runtime keeps its own default or what the user chose in its in-game menu.
+
+    /// <summary>GPU memory budget cap in MiB (<c>--card-budget</c>).</summary>
+    public int? CardBudgetMb { get; init; }
+
+    /// <summary>Output size at startup: <c>WxH</c> or <c>4k</c>/<c>2160p</c>/<c>1440p</c>/<c>1080p</c>/<c>936p</c>/<c>720p</c>.</summary>
+    public string? Resolution { get; init; }
+
+    /// <summary>Render scale while upscaling: a named step (<c>quality</c>, <c>performance</c>, ...) or 0.33 to 1.0.</summary>
+    public string? UpscalerScale { get; init; }
+
+    /// <summary>Frame generation multiplier, 2 to 6 (runtimes without multipliers use 2x).</summary>
+    public int? FrameGenMultiplier { get; init; }
+
+    public ReflexMode? Reflex { get; init; }
+
+    public bool DualSenseTouchpad { get; init; } = true;
+
+    public bool DualSenseHaptics { get; init; } = true;
+
+    /// <summary><c>strong</c>, <c>medium</c>, <c>weak</c> or <c>off</c>.</summary>
+    public string DualSenseTriggerStrength { get; init; } = "strong";
+
+    /// <summary>
+    /// Language of the runtime's own menus (<c>--lang</c>): a runtime tag such as <c>pt-BR</c>,
+    /// <see cref="FollowLauncherLanguage"/> for LL's own language, or null to leave it to the runtime.
+    /// </summary>
+    public string? RuntimeLanguage { get; init; }
+
+    /// <summary>Values for the <c>LARP_*</c> options a runtime's manifest declares in <c>extraOptions</c>.</summary>
+    public IReadOnlyDictionary<string, string> ExtraEnvironmentOptions { get; init; } = System.Collections.ObjectModel.ReadOnlyDictionary<string, string>.Empty;
+
+    /// <summary><see cref="RuntimeLanguage"/> value that follows LL's interface language.</summary>
+    public const string FollowLauncherLanguage = "launcher";
 
     public static LaunchProfile Default => new();
 }

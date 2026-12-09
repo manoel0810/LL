@@ -4,6 +4,7 @@ using LL.Core.Abstractions;
 using LL.Core.Common;
 using LL.Core.Configuration;
 using LL.Core.Diagnostics;
+using LL.Core.Runtimes;
 using LL.Core.Updates;
 using LL.Infrastructure.System;
 
@@ -22,13 +23,15 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
     private readonly IProcessExecutor _processExecutor;
     private readonly WorkspacePaths _paths;
     private readonly ILarpRuntimeManager? _runtimeManager;
+    private readonly IRuntimeCatalogService? _runtimeCatalog;
     private readonly LarpRunnerOptions _options;
 
     public LarpProcessRunner(
         IProcessExecutor processExecutor,
         WorkspacePaths paths,
         LarpRunnerOptions? options = null,
-        ILarpRuntimeManager? runtimeManager = null)
+        ILarpRuntimeManager? runtimeManager = null,
+        IRuntimeCatalogService? runtimeCatalog = null)
     {
         ArgumentNullException.ThrowIfNull(processExecutor);
         ArgumentNullException.ThrowIfNull(paths);
@@ -37,6 +40,7 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
         _paths = paths;
         _options = options ?? new LarpRunnerOptions();
         _runtimeManager = runtimeManager;
+        _runtimeCatalog = runtimeCatalog;
     }
 
     public async Task<Result<LarpRunOutcome>> RunAsync(
@@ -62,7 +66,7 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
         }
 
         // Fail fast with a readable reason instead of larp's "Access denied (os error 5)" / exit code 1.
-        string? titleExecutable = invocationPlan.Arguments.Count > 1 ? invocationPlan.Arguments[1] : null;
+        string? titleExecutable = LarpConfigMapper.FindTitleExecutable(invocationPlan.Arguments);
         if (OperatingSystem.IsWindows() && (string.IsNullOrWhiteSpace(titleExecutable) || !File.Exists(titleExecutable)))
         {
             return Result<LarpRunOutcome>.Failure(
@@ -84,11 +88,26 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
             Directory.CreateDirectory(emptyShaderReplace);
         }
 
-        // LL profile switches first, then the options.ini translation (same precedence as upstream), then the folders.
+        // LL profile switches first, then the options.ini translation (same precedence as upstream), then the
+        // user's own user.env (runtimes that declare it), then the folders LL manages.
         Dictionary<string, string> env = new(invocationPlan.EnvironmentVariables, StringComparer.Ordinal);
         foreach (KeyValuePair<string, string> kvp in optionsEnv.Variables)
         {
             env[kvp.Key] = kvp.Value;
+        }
+
+        if (await ReadsUserEnvFileAsync(layout.RuntimeId, cancellationToken).ConfigureAwait(false))
+        {
+            UserEnvOverrides userEnv = await TryLoadUserEnvAsync(Path.Combine(layout.RootPath, UserEnvFile.FileName), cancellationToken).ConfigureAwait(false);
+            foreach (KeyValuePair<string, string> kvp in userEnv.Variables)
+            {
+                env[kvp.Key] = kvp.Value;
+            }
+
+            if (userEnv.IgnoredLines.Count > 0)
+            {
+                outputLog?.Report($"[LL] {UserEnvFile.FileName}: ignored line(s) {string.Join(", ", userEnv.IgnoredLines)} (only LARP_* variables are applied; LARP_DATA_DIR and LARP_CACHE_DIR are set by LL).");
+            }
         }
 
         env["LARP_DATA_DIR"] = layout.DataDirectory;
@@ -196,6 +215,39 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
                ?? lines.LastOrDefault();
     }
 
+    private async Task<bool> ReadsUserEnvFileAsync(string runtimeId, CancellationToken cancellationToken)
+    {
+        if (_runtimeCatalog is null)
+        {
+            return false;
+        }
+
+        RuntimeCatalog catalog = (await _runtimeCatalog.GetCatalogAsync(cancellationToken).ConfigureAwait(false)).Catalog;
+        return catalog.Find(runtimeId)?.Capabilities.SupportsUserEnvFile == true;
+    }
+
+    private static async Task<UserEnvOverrides> TryLoadUserEnvAsync(string path, CancellationToken cancellationToken)
+    {
+        try
+        {
+            FileInfo file = new(path);
+            if (!file.Exists || file.Length > UserEnvFile.MaxBytes)
+            {
+                return UserEnvOverrides.Empty;
+            }
+
+            return UserEnvFile.Parse(await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false));
+        }
+        catch (IOException)
+        {
+            return UserEnvOverrides.Empty;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return UserEnvOverrides.Empty;
+        }
+    }
+
     internal static string? ResolveLarpExecutable(string runtimeDir)
     {
         if (!Directory.Exists(runtimeDir))
@@ -248,10 +300,12 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
                 matched.DataDirectoryPath,
                 Path.Combine(root, "cache"),
                 Path.Combine(root, "logs"),
-                matched.OptionsIniPath);
+                matched.OptionsIniPath,
+                matched.RuntimeId);
         }
 
-        // Managed runtime: program in runtimes/larp/<tag>/, user state in the shared workspace data/ (survives updates).
+        // Managed runtime: program under runtimes/, saves in the shared workspace data/ (survives updates and runtime
+        // switches), shader cache per runtime in cache/<runtime>/ so runtimes never invalidate each other's cache.
         string runtimeDir = matched?.RootPath ?? _paths.GetRuntimeDirectory(runtimeTag);
         string? managedExe = matched is not null && File.Exists(matched.ExecutablePath)
             ? matched.ExecutablePath
@@ -270,9 +324,10 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
             managedExe,
             managedRoot,
             _paths.DataDirectory,
-            Path.Combine(_paths.DataDirectory, "cache"),
+            _paths.GetRuntimeCacheDirectory(matched?.RuntimeId ?? RuntimeIds.LarpAmd),
             _paths.LogsDirectory,
-            matched?.OptionsIniPath ?? Path.Combine(_paths.DataDirectory, "options.ini"));
+            matched?.OptionsIniPath ?? Path.Combine(_paths.DataDirectory, "options.ini"),
+            matched?.RuntimeId ?? RuntimeIds.LarpAmd);
     }
 
     private static async Task<IniDocument?> TryLoadIniAsync(string path, CancellationToken cancellationToken)
@@ -293,5 +348,6 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
         string DataDirectory,
         string CacheDirectory,
         string LogsDirectory,
-        string OptionsIniPath);
+        string OptionsIniPath,
+        string RuntimeId);
 }

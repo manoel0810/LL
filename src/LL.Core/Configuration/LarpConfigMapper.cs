@@ -31,6 +31,22 @@ public static class LarpConfigMapper
         return Path.Combine(trimmed.TrimEnd('\\', '/'), TitleExecutableName);
     }
 
+    /// <summary>The title executable of a plan: the argument after <c>run</c> (global options such as <c>--lang</c> may come first).</summary>
+    public static string? FindTitleExecutable(IReadOnlyList<string> arguments)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+
+        for (int i = 0; i < arguments.Count - 1; i++)
+        {
+            if (string.Equals(arguments[i], "run", StringComparison.Ordinal))
+            {
+                return arguments[i + 1];
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Formats a copyable command line, quoting the executable and any argument containing spaces.</summary>
     public static string FormatCommandLine(string executable, IEnumerable<string> arguments)
     {

@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:LL.App.ViewModels"
              xmlns:loc="clr-namespace:LL.App.Localization"
+             xmlns:abs="clr-namespace:LL.Core.Abstractions;assembly=LL.Core"
              x:Class="LL.App.Views.SettingsView"
              x:DataType="vm:SettingsViewModel">
 
@@ -55,6 +56,66 @@
         <TextBlock Classes="ll-subhead" Text="{loc:Tr settings.wrapper_label}" />
         <TextBox Classes="ll-input" Text="{Binding CompatibilityWrapperPath}" />
         <TextBlock Classes="ll-muted" Text="{loc:Tr settings.wrapper_hint}" />
+      </StackPanel>
+
+      <!-- Runtime catalog: bundled manifests plus the user's own (forks), with files that failed to load -->
+      <StackPanel Spacing="8">
+        <TextBlock Classes="ll-subhead" Text="{loc:Tr settings.catalog_title}" />
+        <TextBlock Classes="ll-muted" TextWrapping="Wrap" Text="{loc:Tr settings.catalog_hint}" />
+        <ItemsControl ItemsSource="{Binding CatalogRuntimes}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Spacing="6" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:RuntimeCatalogEntry">
+              <Border Classes="ll-card-soft">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Spacing="2">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <TextBlock FontWeight="SemiBold" VerticalAlignment="Center" Text="{Binding DisplayName}" />
+                      <TextBlock Classes="ll-mono ll-muted" VerticalAlignment="Center" Text="{Binding Id}" />
+                    </StackPanel>
+                    <TextBlock Classes="ll-muted" TextWrapping="Wrap" Text="{Binding ChannelsText}" />
+                  </StackPanel>
+                  <Border Grid.Column="1" Classes="ll-origin-badge managed" IsVisible="{Binding IsBuiltIn}">
+                    <TextBlock Classes="ll-origin-label" Text="{Binding OriginLabel}" />
+                  </Border>
+                  <Border Grid.Column="1" Classes="ll-origin-badge local" IsVisible="{Binding !IsBuiltIn}">
+                    <TextBlock Classes="ll-origin-label" Text="{Binding OriginLabel}" />
+                  </Border>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Border Classes="ll-banner-warn" IsVisible="{Binding HasCatalogIssues}">
+          <StackPanel Spacing="6">
+            <TextBlock Foreground="{DynamicResource LlWarningFgBrush}" FontWeight="SemiBold" Text="{loc:Tr settings.catalog_issues_title}" />
+            <ItemsControl ItemsSource="{Binding CatalogIssues}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="abs:RuntimeCatalogIssue">
+                  <StackPanel Spacing="2" Margin="0,0,0,6">
+                    <TextBlock Classes="ll-mono" Foreground="{DynamicResource LlWarningFgBrush}" TextWrapping="Wrap" Text="{Binding FilePath}" />
+                    <TextBlock Foreground="{DynamicResource LlWarningFgBrush}" TextWrapping="Wrap" Text="{Binding Message}" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+        <TextBlock Classes="ll-mono" TextWrapping="Wrap" Text="{Binding UserCatalogDirectory}" />
+        <WrapPanel Orientation="Horizontal">
+          <Button Classes="ll-secondary"
+                  Margin="0,0,10,0"
+                  Command="{Binding OpenRuntimeCatalogFolderCommand}"
+                  Content="{loc:Tr settings.catalog_open_folder}" />
+          <Button Classes="ll-secondary"
+                  Command="{Binding ReloadRuntimeCatalogCommand}"
+                  Content="{loc:Tr settings.catalog_reload}" />
+        </WrapPanel>
+        <TextBlock Classes="ll-muted" TextWrapping="Wrap" Text="{Binding CatalogStatus}" />
       </StackPanel>
 
       <!-- Workspace Directory & Repository Links -->

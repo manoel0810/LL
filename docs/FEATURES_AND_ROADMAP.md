@@ -76,6 +76,18 @@
 - [x] Wire `CommunityToolkit.Mvvm` ViewModels with reactive preflight checks and live command preview
 - [x] Optional first-run setup wizard (`FirstRunWizardViewModel` + `FirstRunWizardPolicy`): game folder → `larp` release (latest stable suggested, installed ones just activated) → hardware-based recommended settings; dismissible at any step and reopenable from Settings
 
-### Phase 4 — Cross-Platform CI/CD & Packaging *(Next)*
+### Phase 4 — Cross-Platform CI/CD & Packaging *(Completed)*
 - [x] Add automated PR build & governance workflow across `windows-latest`, `macos-latest`, and `ubuntu-latest` (`.github/workflows/ci.yml`, [`docs/CI_CD.md`](CI_CD.md))
-- [x] Add `release` branch workflow (`release.yml`) with a version gate (blocks unchanged `<Version>`), self-contained builds for `win-x64`/`win-arm64`/`osx-arm64`/`osx-x64`/`linux-x64`/`linux-arm64` with `.sha256` manifests for LL self-updates, and an auto-generated Conventional-Commit changelog on the GitHub Release
+- [x] Add `release` branch workflow (`release.yml`) with a version gate (blocks unchanged `<Version>`), self-contained builds for `win-x64`/`win-arm64`/`linux-x64`/`linux-arm64` (macOS publishing disabled) with `.sha256` manifests for LL self-updates, and an auto-generated Conventional-Commit changelog on the GitHub Release
+
+### Phase 5 — Multi-Runtime Support (`larpcity/larp` & Extensible Runtime Catalog) *(Completed)*
+See [`docs/MULTI_RUNTIME_EVOLUTION_PLAN.md`](MULTI_RUNTIME_EVOLUTION_PLAN.md) for the full backend and frontend design specification:
+- [x] **M1** — Introduce declarative `runtimes-catalog/<id>.json` manifests (bundled `larp-amd` + `larpcity`), `RuntimeCatalog` (user override merge, hardware-based channel recommendation, local folder detection), family-based `IRuntimeAdapter` abstractions, tri-state changelog analysis and backward-compatible model evolution in `LL.Core`
+- [x] **M2** — Load the catalog from disk (bundled + `<Workspace>/runtimes-catalog/`), per-runtime install folders and shader caches, mandatory cross-checked SHA-256 (GitHub digest, `SHA256SUMS.txt`, release-notes tables), FULL and UPDATE installs that keep user files, runtime detection when importing local folders
+- [x] **M3** — Launch through each runtime's adapter: `larp-amd` unchanged, LarpCity passes only what the user changed (its `LARP_*` override the in-game F10 menu), `--card-budget` / `--lang`, `user.env`, LarpCity presets (Series X from 16 GB) and crash advice from its troubleshooting guide
+- [x] **M4** — Multi-runtime screens: runtime/channel/RC pickers with FULL/UPDATE and tri-state cache notices in Updates, runtime/channel pills on installations, capability-gated Graphics/Controls with manifest `extraOptions`, one profile per runtime, hardware × runtime warning, wizard runtime recommendation, Settings runtime catalog card, translated combo labels
+- [x] Add first-class support for [`larpcity/larp`](https://github.com/larpcity/larp) channels (`windows-nvidia`, `windows-amd`, `windows-arc`, `linux-proton`), `FULL` vs incremental `UPDATE` packages, `SHA256SUMS.txt` verification, and tri-state (`NONE`/`PARTIAL`/`FULL`) shader cache notices
+- [x] Isolate `cache/<runtimeId>/` per runtime while preserving shared `data/` saves and migrating legacy `runtimes/larp/<tag>/` installs seamlessly
+- [x] Add multi-runtime selectors, channel/RC filters, capability-gated graphics/controls, and declarative `extraOptions[]` rendering in `LL.App` without hardcoding fork logic into views
+- [x] **M1.5** — Ship English as the second official language (`locales/en-US.json` with 100% key parity to `pt-BR`, enforced by a governance test)
+- [x] **M5** — Visual validation across Dark/Light themes and multi-runtime screens (`Play`, `Updates`, `Graphics`, `Controls` with DualSense trigger strength, `Settings` catalog), fix startup-order option cache invalidation in ViewModels, disable macOS release publishing, and final doc-sync

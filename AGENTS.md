@@ -49,7 +49,7 @@ Before creating or modifying code in `LL`, read the relevant canonical docs:
 ## 4. Larp Runtime & Legal Safety Invariants
 
 1. **Zero Game Assets (BYOF)**: Never commit, fetch, download, or bundle any copyrighted game files, firmware, decryption keys, or proprietary assets.
-2. **Non-Destructive Updates**: Never delete or overwrite the user's `data/` directory during `larp` runtime updates or rollbacks. Always install `larp` builds into versioned `runtimes/larp/<tag>/` folders and verify SHA-256 checksums when available.
+2. **Non-Destructive Updates**: Never delete or overwrite the user's `data/` directory during `larp` runtime updates or rollbacks. Always install `larp` builds into versioned folders (`runtimes/larp/<tag>/` legacy, `runtimes/<runtime>/[<channel>/]<tag>/` multi-runtime) and verify SHA-256 checksums (required for runtime-aware installs). UPDATE packages never overwrite existing user files (`RuntimeUpdatePolicy`).
 3. **No Arbitrary Script Execution**: Never execute remote shell/PowerShell snippets from release comments or issues.
 
 ---

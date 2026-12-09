@@ -19,11 +19,17 @@ Instead of asking users to manually extract zip archives and copy `data/` every 
 
 ```text
 <LL_Workspace>/
+├── runtimes-catalog/              # Optional user runtime manifests (forks); override bundled ones by id
 ├── runtimes/
-│   └── larp/
-│       ├── v2026.12.06-amd-4.6/   # Extracted release (bin/, locales/, etc.)
-│       └── v2026.12.06-amd-4.5/   # Previous version kept for 1-click rollback
-├── data/                          # Persistent user saves, shader caches & settings
+│   ├── larp/                      # Legacy installs (all larp-amd), still listed and launchable
+│   │   ├── v2026.12.06-amd-4.6/   # Extracted release (bin/, locales/, etc.)
+│   │   └── v2026.12.06-amd-4.5/   # Previous version kept for 1-click rollback
+│   ├── larp-amd/amd-4.6.1/        # Single-channel runtime: runtimes/<runtime>/<tag>/ + ll-runtime.json
+│   └── larpcity/windows-amd/v1.3.0/  # Multi-channel runtime: runtimes/<runtime>/<channel>/<tag>/
+├── cache/
+│   ├── larp-amd/                  # Used only when the legacy data/cache does not exist
+│   └── larpcity/                  # LARP_CACHE_DIR for managed LarpCity installs
+├── data/                          # Persistent user saves & settings (legacy larp-amd shader cache in data/cache)
 │   ├── options.ini
 │   ├── controls.ini
 │   ├── bindings.ini
@@ -33,14 +39,27 @@ Instead of asking users to manually extract zip archives and copy `data/` every 
 
 ### Non-Destructive Update & Rollback Flow
 1. Download the selected release `.zip` from GitHub Releases into a staging temp folder.
-2. Verify file size and SHA-256 digest (when published in release assets/notes).
-3. Extract into `runtimes/larp/<tag>/`.
+2. Verify the SHA-256 digest. LL reads GitHub's own per-asset `digest` (`sha256:…`, present on every current asset), a `SHA256SUMS` / `SHA256SUMS.txt` / `<asset>.sha256` file, and checksum tables in the release notes (`<hash>  <file>` or `<file>   <HASH>`, as LarpCity publishes them). The legacy tag-only flow verifies when a digest exists; the runtime-aware flow (below) **requires** one and refuses the install when published sources disagree.
+3. Extract into `runtimes/larp/<tag>/` (legacy) or `runtimes/<runtime>/[<channel>/]<tag>/` (multi-runtime).
 4. Ensure `data/` resides outside the versioned folder (pointed via `LARP_DATA_DIR` or junction/symlinked cleanly into the active runtime directory) so **user saves and `.ini` settings are never overwritten or deleted**.
 5. Update `active-runtime.json` pointer to `<tag>`. Rollback simply switches this pointer back to a previously installed `<tag>`.
 
+### Multi-Runtime Installs (FULL and UPDATE)
+`ILarpUpdateService.InstallReleaseAsync(RuntimeInstallRequest)` installs any catalog runtime (see [`MULTI_RUNTIME_EVOLUTION_PLAN.md`](MULTI_RUNTIME_EVOLUTION_PLAN.md)):
+- The runtime's adapter picks exactly one FULL or UPDATE asset for the chosen channel (`runtime.asset_not_found` / `runtime.asset_ambiguous` / `runtime.update_not_offered` otherwise). The SHA-256 is settled **before** downloading: no published digest → `runtime.checksum_missing`; disagreeing sources → `runtime.checksum_conflict`.
+- Archives are extracted with the Zip-Slip guard; the package root is the first level (up to two wrapping folders, e.g. LarpCity's `Larp/`) holding a layout executable (`runtime.package_invalid` otherwise).
+- **FULL**: the package becomes `runtimes/<runtime>/[<channel>/]<tag>/` (the channel level only for multi-channel runtimes) with an `ll-runtime.json` marker (`runtimeId`, `channelId`, `tag`, `installMode`, package name and SHA-256). Reinstalling the same tag swaps the folder and moves the user files of the old one across.
+- **UPDATE** needs a base installation of the same runtime and channel (`runtime.update_base_required` / `_not_found` / `_mismatch`). A managed base is copied to a new versioned folder and the UPDATE laid over it, so the base stays for rollback. A local folder is updated **in place** only with explicit consent (`AllowInPlaceUpdate`, else `runtime.update_in_place_not_confirmed`); every replaced file is backed up first and restored, with added files removed, if anything fails (`runtime.update_in_place_failed`). LL writes no marker into folders it does not own.
+- Never overwritten by an UPDATE when they already exist (`RuntimeUpdatePolicy`): `data/`, `cache/`, `mods/`, `mfg/`, `bin/streamline/`, `user.ps1`, `user.env` and the manifest's `userOverrideFile`. Upstream LarpCity replaces `bin/launch.ps1` on update, and LL does the same.
+- The new installation is activated; its id (`larpcity/windows-amd/v1.3.0`, `larp-amd/amd-4.6.1`) is what `active-runtime.json` stores. Ids are validated segment by segment, so they cannot leave `runtimes/` or alias the legacy `runtimes/larp/`.
+
+### Shader Cache per Runtime
+Managed installations share the workspace `data/` (saves) but each runtime gets its own `cache/<runtime>/` (`LARP_CACHE_DIR`), so switching runtimes never invalidates another runtime's shaders. `larp-amd` keeps using the legacy `data/cache/` while that folder exists, so existing users do not recompile. Local folders keep their own `cache/` as before.
+
 ### Pre-Configured Local Installation Import
 Users who already maintain an unpacked `larp` folder (for example `larp-amd-fix-4.2`) can register its root path directly via `RegisterExternalInstallationAsync`:
-- **Package validation** (`LarpRuntimeManager.ValidateExternalPackage`): the root must contain `bin/larp.exe` (`runtime.package_missing_exe`), plus `bin/shader-replace/` and `BUILD.txt` or `options.ini` (`runtime.package_incomplete`). Picking the package's `bin/` folder is normalized to its parent; re-registering the same root reuses the existing record.
+- **Runtime detection**: the folder is matched to a catalog runtime and channel (`ll-runtime.json` → `BUILD.txt` patterns → marker files by priority → `larp-amd`) and both are stored in `external-runtimes.json`. Records written before multi-runtime (no runtime) are detected again whenever they are listed.
+- **Package validation** (`LarpRuntimeManager.ValidateExternalPackage`): the root must contain `bin/larp.exe` (`runtime.package_missing_exe`), plus the detected runtime's `requiredDirectories` and one of its `metadataFilesAny` — for `larp-amd`, `bin/shader-replace/` and `BUILD.txt` or `options.ini`; LarpCity also accepts `settings.ini` (`runtime.package_incomplete`). Picking the package's `bin/` folder is normalized to its parent; re-registering the same root reuses the existing record.
 - Detects `BUILD.txt`, `game-dir.txt`, `launcher.ini`, and `options.ini` at the installation root.
 - Hydrates LL's `LaunchProfile` from the existing `options.ini` without altering or copying over the installation's `data/` saves or `cache/` compiled shaders (`LARP_DATA_DIR` and `LARP_CACHE_DIR` continue pointing to that installation's native folders when active).
 
@@ -53,7 +72,7 @@ On every launch, before the library and installation list load, LL calls `ILarpR
 
 ### Deleting an Installation
 `ILarpRuntimeManager.DeleteInstallationAsync(id, deleteData)` backs the trash button next to the installation picker. A confirmation dialog always asks whether `data/` (saves + settings) should go too (unchecked by default):
-- **Managed** (`runtimes/larp/<tag>/`): the runtime folder is deleted (guarded to stay under `runtimes/larp/`). With `deleteData`, the shared workspace `data/` is deleted as well — it is shared by every managed version.
+- **Managed** (`runtimes/larp/<tag>/` or `runtimes/<runtime>/[<channel>/]<tag>/`): the runtime folder is deleted (guarded to stay under `runtimes/`), and channel/runtime folders left empty go with it. With `deleteData`, the shared workspace `data/` is deleted as well — it is shared by every managed version.
 - **Local folder**: LL does not own it, so it is only unregistered; the program files stay. With `deleteData`, only `<root>/data/` is deleted.
 - On Windows, deleted folders go to the **Recycle Bin** (recoverable); elsewhere they are removed. The active pointer is cleared if it targeted the deleted installation.
 
@@ -80,9 +99,20 @@ LL knows exactly one authentic title executable: SHA-256 `e95020b2fa4a721db3df59
 `LarpProcessRunner` reproduces what the upstream `series-x.cmd` / `series-s.cmd` → `launch.ps1` scripts do, because `larp.exe` itself never reads `options.ini`:
 - `<game_exe>` is always the title executable: a game folder (as stored in `game-dir.txt`) resolves to `<folder>\game_scarlett_master.exe` (`LarpConfigMapper.ResolveTitleExecutable`). Passing the folder itself made `larp` fail with exit code `1` ("Access denied (os error 5)"). On Windows LL refuses to start when that file is missing (`runner.title_not_found`).
 - Inherited `LARP_*` variables are cleared; `options.ini` is translated into `LARP_*` (`LarpOptionsEnvironmentMapper`, same defaults and mappings as the script, including `LARP_DLSS_PATH` / `LARP_FSR_PATH`, XeSS only when its SDK DLLs exist, and an empty `bin/shader-replace-none` when `shader_replace = off`); `LARP_DATA_DIR` / `LARP_CACHE_DIR` are set last.
+- Runtimes that declare `supportsUserEnvFile` (LarpCity) also read the installation's `user.env` (`KEY=VALUE`, `#` comments; only `LARP_*` names, never `LARP_DATA_DIR` / `LARP_CACHE_DIR`; up to 64 KB). Precedence: LL profile → `options.ini` → `user.env` → the folders LL manages. Ignored lines are reported in the Play output.
+- The title executable is the argument after `run`, so global options such as `--lang` may come first.
 - Working directory is the package root; stdout/stderr are written to `logs/play.log`. A non-zero exit returns a `LarpRunOutcome` whose last error line and log path are shown in the Play status.
 - The CLI preview on Play shows the exact command line and has a **Copy** button.
 - While larp runs, Play shows a green *Em execução* tag with its **PID** and streams stdout/stderr (ANSI colours stripped via `ConsoleText.StripAnsi`) into a collapsible output box holding the last 2000 lines; the complete output is always in `logs/play.log`.
+
+### Launching per Runtime
+The invocation comes from the active installation's runtime adapter (`IRuntimeAdapter.BuildInvocationPlan`):
+- **`larp-amd`** and catalog forks of it: exactly the plan above (`LarpConfigMapper`), plus any flag the manifest's capabilities declare.
+- **LarpCity**: same command line as its `series-x.cmd` / `series-s.cmd`. LarpCity reads every `LARP_*` as an override of the in-game **F10** menu (`settings.ini`), so LL sets only `LARP_DISPLAY_MODE` (as every LarpCity launcher does) and what the user changed from the default: input, HDR, exposure, light-bar colour, mods, Anti-Lag 2, MFG Unlocker, plus the LarpCity-only `LARP_UPSCALER` (DLSS / FSR / DittoSR / off; XeSS and *Auto* leave it unset), `LARP_UPSCALER_SCALE`, `LARP_FRAME_GENERATION` (`2x`–`6x`) with `LARP_FRAME_GENERATOR`, `LARP_REFLEX`, `LARP_RESOLUTION`, `LARP_DS_TOUCHPAD` / `LARP_DS_HAPTICS` / `LARP_DS_TRIGGER_STRENGTH`. Into `options.ini` it writes only `stream_budget`, the one key LarpCity documents there. Values it would not read (`config.invalid_resolution`, `config.invalid_upscaler_scale`, ...) stop the launch with the reason.
+- **Capabilities**: `--card-budget <MB>` (before the `--` that starts the title's arguments), `--lang <tag>` (global, before `run`; a fixed tag or LL's own language mapped to LarpCity's 11 languages) and the manifest's `extraOptions` (only declared `LARP_*` keys, typed values, filtered by the host's OS and GPU vendor).
+- **Presets** (`RecommendProfile`): LarpCity follows its own VRAM table (Series X from 16 GB, DLSS on RTX else FSR, Reflex on for NVIDIA); `larp-amd` keeps `SmartPresetEngine`.
+- **Crash advice** (`AnalyzeCrash`): LarpCity's troubleshooting guide — device removed/hung → `larp.exe nv-profile --mb 2048` as administrator; `no host copy` / abort → High performance GPU, Series S, `stream_budget = 2000`; `amdxc64.dll` → newest AMD package and a clean cache; breakpoint → `crashes.log` (missing `ttdb_graphics.ttpf` or a custom `resolution`); exit `78` → GPU without ray tracing.
+- LarpCity honours `LARP_DATA_DIR` / `LARP_CACHE_DIR` (its own launchers set them), so managed LarpCity installs keep saves in the workspace `data/` like `larp-amd`.
 
 ---
 

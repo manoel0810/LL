@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "id": "larp-amd",
+  "displayName": "larp-amd (iceboerg00)",
+  "badgeShort": "larp-amd",
+  "accentToken": "LlRuntimeLarpAmd",
+  "adapterFamily": "larp-amd",
+  "source": {
+    "kind": "github",
+    "owner": "iceboerg00",
+    "repository": "larp-amd",
+    "homepageUrl": "https://github.com/iceboerg00/larp-amd"
+  },
+  "channels": [
+    {
+      "id": "windows-amd",
+      "labelKey": "runtime_channel.windows_amd",
+      "os": ["Windows", "Linux"],
+      "gpuVendors": ["Amd", "Nvidia", "Intel"],
+      "fullAssetPattern": "^larp-amd.*\\.zip$",
+      "updateAssetPattern": null,
+      "checksumAssetNames": ["SHA256SUMS.txt", "SHA256SUMS"]
+    }
+  ],
+  "packageLayout": {
+    "executableRelativePaths": ["bin/larp.exe", "larp.exe"],
+    "requiredDirectories": ["bin/shader-replace"],
+    "metadataFilesAny": ["BUILD.txt", "options.ini"],
+    "userOverrideFile": null,
+    "isolatesCachePerRuntime": true
+  },
+  "detectionSignatures": {
+    "priority": 50,
+    "markerFilesAny": ["launcher.ini", "launch.ps1"],
+    "buildTextRegex": "amd[- ]fix|larp-amd|tag\\s+amd-\\d",
+    "tagRegexFromFolder": "(?:larp-)?amd(?:-fix)?-[0-9][a-z0-9.]*"
+  },
+  "changelogRules": {
+    "impactScopeRegex": "shader\\s+recompile\\**\\s*:",
+    "fullRegex": "recompile\\**\\s*:\\s*\\**\\s*yes",
+    "noneRegex": "recompile\\**\\s*:\\s*\\**\\s*no\\b",
+    "waveLanesResetRegex": "wave_lanes\\s*=\\s*32.*?back\\s+to\\s+[`\"']?(default|auto)[`\"']?"
+  },
+  "capabilities": {
+    "supportsCardBudgetFlag": false,
+    "supportsLangFlag": false,
+    "supportsIncrementalUpdate": false,
+    "supportsNvProfilePathCheck": false,
+    "supportsUserEnvFile": false,
+    "supportsLinuxNativeWrapper": false,
+    "supportsDittoSrUpscaler": false,
+    "supportsReflexModes": false,
+    "supportsFrameGenMultiplier": false,
+    "supportsDualSenseTouchpad": false,
+    "supportsDualSenseHaptics": false
+  },
+  "extraOptions": []
+}

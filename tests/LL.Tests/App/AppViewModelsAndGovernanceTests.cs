@@ -13,6 +13,7 @@ using LL.Core.Diagnostics;
 using LL.Core.Hardware;
 using LL.Core.Localization;
 using LL.Core.Presets;
+using LL.Core.Runtimes;
 using LL.Core.Saves;
 using LL.Core.Security;
 using LL.Core.Updates;
@@ -30,9 +31,23 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
 
     public void Dispose()
     {
-        if (Directory.Exists(_tempDir))
+        if (!Directory.Exists(_tempDir))
         {
-            Directory.Delete(_tempDir, recursive: true);
+            return;
+        }
+
+        // Fire-and-forget auto-saves from LauncherStateStore may still be flushing their .tmp file on Windows.
+        for (int attempt = 0; attempt < 15; attempt++)
+        {
+            try
+            {
+                Directory.Delete(_tempDir, recursive: true);
+                return;
+            }
+            catch (IOException) when (attempt < 14)
+            {
+                Thread.Sleep(40);
+            }
         }
     }
 
@@ -421,35 +436,278 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
             "4.6",
             DateTimeOffset.UtcNow,
             "**Shader recompile: yes**\nIf you had set `wave_lanes = 32`, set it back to `default`.",
-            []);
+            [new ReleaseAssetInfo("larp-amd-4.6.zip", 50L * 1024 * 1024, "https://example.invalid/larp-amd-4.6.zip", "sha256:" + new string('a', 64))]);
 
         ILarpUpdateService larpUpdater = Substitute.For<ILarpUpdateService>();
-        larpUpdater.FetchReleasesAsync(Arg.Any<CancellationToken>())
+        larpUpdater.FetchReleasesAsync(Arg.Any<RuntimeManifest>(), Arg.Any<CancellationToken>())
             .Returns(Result<IReadOnlyList<LarpReleaseInfo>>.Success([release]));
 
         ILarpRuntimeManager runtimeManager = Substitute.For<ILarpRuntimeManager>();
-        runtimeManager.GetInstalledTagsAsync(Arg.Any<CancellationToken>())
-            .Returns(Result<IReadOnlyList<string>>.Success(["amd-4.6", "amd-4.5"]));
+        runtimeManager.GetInstallationsAsync(Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<LocalLarpInstallation>>.Success(
+            [
+                ManagedInstallation("larp-amd/amd-4.6", RuntimeIds.LarpAmd, null),
+                ManagedInstallation("larpcity/windows-nvidia/v1.3.0", RuntimeIds.LarpCity, "windows-nvidia")
+            ]));
         runtimeManager.GetActiveTagAsync(Arg.Any<CancellationToken>())
-            .Returns(Result<string?>.Success("amd-4.6"));
+            .Returns(Result<string?>.Success("larp-amd/amd-4.6"));
 
         ISelfUpdateService selfUpdater = Substitute.For<ISelfUpdateService>();
         selfUpdater.CheckForUpdateAsync(Arg.Any<Version>(), Arg.Any<CancellationToken>())
             .Returns(Result<LarpReleaseInfo?>.Success(null));
 
-        LocalizationResolver localization = new();
-        WorkspacePaths paths = new(_tempDir, _tempDir);
-        LauncherStateStore state = new(Substitute.For<IConfigSerializer>(), Substitute.For<IUserSettingsStore>(), paths);
+        LocalizationResolver localization = TemplateResolver();
+        LauncherStateStore state = StateWithBundledCatalog();
 
         UpdatesViewModel vm = new(larpUpdater, runtimeManager, selfUpdater, localization, state, Substitute.For<IAppShutdown>());
         await vm.RefreshLocalStateAsync();
         await vm.CheckForUpdatesAsync();
 
-        Assert.Equal("amd-4.6", state.ActiveRuntimeTag);
+        Assert.Equal("larp-amd/amd-4.6", state.ActiveRuntimeTag);
+        Assert.Equal(RuntimeIds.LarpAmd, vm.SelectedRuntime?.Manifest.Id);
+        Assert.Equal("amd-4.6", vm.SelectedRelease?.TagName);
         Assert.True(vm.RequiresShaderRecompile);
+        Assert.True(vm.IsCacheImpactFull);
         Assert.True(vm.SuggestsWaveLanesReset);
-        Assert.Equal(2, vm.InstalledTags.Count);
+        Assert.Contains("larp-amd-4.6.zip", vm.PackageText, StringComparison.Ordinal);
+        Assert.Contains("updates.checksum_github", vm.ChecksumText, StringComparison.Ordinal);
+        Assert.False(vm.CanUseUpdatePackage); // larp-amd publishes no UPDATE package
+
+        Assert.Equal(2, vm.InstalledInstallations.Count);
+        InstallationChoice city = vm.InstalledInstallations[1];
+        Assert.True(city.IsLarpCity);
+        Assert.Equal("windows-nvidia", city.ChannelLabel); // channel id when the label key has no translation
+        Assert.False(vm.InstalledInstallations[0].HasChannel); // single-channel runtime
     }
+
+    [Fact]
+    public async Task UpdatesViewModel_LarpCity_FiltersByChannelAndRcAndOffersUpdateOverManagedBase()
+    {
+        LarpReleaseInfo stable = new(
+            "v1.3.0", "1.3.0", DateTimeOffset.UtcNow.AddDays(-2),
+            "## Shader cache impact: NONE",
+            [
+                new ReleaseAssetInfo("larp-v1.3.0-windows-FULL.zip", 900L * 1024 * 1024, "https://example.invalid/f", "sha256:" + new string('b', 64)),
+                new ReleaseAssetInfo("larp-v1.3.0-windows-UPDATE.zip", 40L * 1024 * 1024, "https://example.invalid/u", "sha256:" + new string('c', 64)),
+                new ReleaseAssetInfo("larp-v1.3.0-amd-windows-amd-FULL.zip", 900L * 1024 * 1024, "https://example.invalid/a")
+            ],
+            IsPrerelease: false,
+            RuntimeId: RuntimeIds.LarpCity);
+        LarpReleaseInfo rc = stable with { TagName = "v1.4.0-rc1", Title = "1.4.0 RC1", PublishedAt = DateTimeOffset.UtcNow, IsPrerelease = true };
+
+        ILarpUpdateService larpUpdater = Substitute.For<ILarpUpdateService>();
+        larpUpdater.FetchReleasesAsync(Arg.Any<RuntimeManifest>(), Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<LarpReleaseInfo>>.Success([rc, stable]));
+        larpUpdater.InstallReleaseAsync(Arg.Any<RuntimeInstallRequest>(), Arg.Any<IProgress<double>?>(), Arg.Any<CancellationToken>())
+            .Returns(Result<RuntimeInstallOutcome>.Failure("update.checksum_mismatch", "raw"));
+
+        ILarpRuntimeManager runtimeManager = Substitute.For<ILarpRuntimeManager>();
+        runtimeManager.GetInstallationsAsync(Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<LocalLarpInstallation>>.Success(
+                [ManagedInstallation("larpcity/windows-nvidia/v1.2.0", RuntimeIds.LarpCity, "windows-nvidia")]));
+
+        LauncherStateStore state = StateWithBundledCatalog();
+        UpdatesViewModel vm = new(larpUpdater, runtimeManager, Substitute.For<ISelfUpdateService>(), TemplateResolver(), state, Substitute.For<IAppShutdown>());
+        await vm.RefreshLocalStateAsync();
+        vm.SelectedRuntime = vm.RuntimeOptions.Single(o => o.Manifest.Id == RuntimeIds.LarpCity);
+        vm.SelectedChannel = vm.ChannelOptions.Single(o => o.Channel?.Id == "windows-nvidia");
+        await vm.CheckForUpdatesAsync();
+
+        Assert.True(vm.HasChannelChoice);
+        Assert.Equal(["v1.3.0"], vm.AvailableReleases.Select(r => r.TagName));
+        Assert.True(vm.IsCacheImpactNone);
+        Assert.True(vm.CanUseUpdatePackage);
+        Assert.Contains("larpcity/windows-nvidia/v1.2.0", vm.UpdateModeText, StringComparison.Ordinal);
+
+        vm.UseUpdatePackage = true;
+        Assert.Contains("UPDATE.zip", vm.PackageText, StringComparison.Ordinal);
+
+        vm.IncludePrereleases = true;
+        Assert.Equal(["v1.4.0-rc1", "v1.3.0"], vm.AvailableReleases.Select(r => r.TagName));
+        Assert.True(state.IncludePrereleasesFor(RuntimeIds.LarpCity));
+        Assert.Equal("windows-nvidia", state.PreferredChannelFor(RuntimeIds.LarpCity));
+
+        // The AMD channel only has a FULL package and no UPDATE base.
+        vm.SelectedChannel = vm.ChannelOptions.Single(o => o.Channel?.Id == "windows-amd");
+        Assert.False(vm.CanUseUpdatePackage);
+        Assert.True(vm.IsChecksumMissing);
+
+        vm.SelectedChannel = vm.ChannelOptions.Single(o => o.Channel?.Id == "windows-nvidia");
+        vm.SelectedRelease = vm.AvailableReleases.Single(r => r.TagName == "v1.3.0");
+        vm.UseUpdatePackage = true;
+        await vm.InstallSelectedReleaseAsync();
+        await larpUpdater.Received(1).InstallReleaseAsync(
+            Arg.Is<RuntimeInstallRequest>(r => r.Mode == RuntimeInstallMode.IncrementalUpdate && r.BaseInstallationId == "larpcity/windows-nvidia/v1.2.0" && r.Channel.Id == "windows-nvidia"),
+            Arg.Any<IProgress<double>?>(),
+            Arg.Any<CancellationToken>());
+        Assert.Contains("updates.error_checksum_mismatch", vm.StatusMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GraphicsAndControls_FollowTheActiveRuntimesCapabilitiesAndExtraOptions()
+    {
+        LauncherStateStore state = StateWithBundledCatalog();
+        await state.EnsureRuntimeCatalogAsync();
+        state.UpdateHardware(new HardwareProfile(HostOs.Windows, "CPU", 16, 32_768, 16_384, "RTX 4080", GpuVendor.Nvidia, GpuArchitecture.Unknown, 16_384, null, null, true));
+        LocalizationResolver localization = TemplateResolver();
+
+        GraphicsViewModel graphics = new(state, localization);
+        ControlsViewModel controls = new(state, localization);
+
+        // larp-amd (nothing active): none of LarpCity's settings, no DittoSR, no manifest extras.
+        Assert.True(graphics.ActiveRuntime.IsLarpAmd);
+        Assert.False(graphics.HasRuntimeSection);
+        Assert.DoesNotContain(graphics.UpscalerOptions, static o => o.Value == UpscalerMode.DittoSr);
+        Assert.False(graphics.HasExtraGraphicsOptions);
+        Assert.False(controls.ShowDualSenseHaptics);
+        Assert.Equal("SeriesX", graphics.ConsoleOptions[0].Label); // label falls back to the value when untranslated
+
+        await state.ApplyInstallationAsync(ManagedInstallation("larpcity/windows-nvidia/v1.3.0", RuntimeIds.LarpCity, "windows-nvidia"));
+
+        Assert.True(graphics.ActiveRuntime.IsLarpCity);
+        Assert.Equal("windows-nvidia", graphics.ActiveRuntime.ChannelLabel);
+        Assert.True(graphics.ShowReflex && graphics.ShowFrameGenMultiplier && graphics.ShowCardBudget && graphics.ShowResolutionAndScale && graphics.ShowRuntimeLanguage);
+        Assert.Contains(graphics.UpscalerOptions, static o => o.Value == UpscalerMode.DittoSr);
+        Assert.True(controls.ShowDualSenseTouchpad && controls.ShowDualSenseHaptics);
+
+        // extraOptions filtered by GPU vendor: NVIDIA's CVV yes, AMD's pack copies no, Linux-only WIN11 no.
+        Assert.Contains(graphics.ExtraGraphicsOptions, static o => o.Key == "LARP_CVV");
+        Assert.Contains(graphics.ExtraGraphicsOptions, static o => o.Key == "LARP_NO_TEARING");
+        Assert.DoesNotContain(graphics.ExtraGraphicsOptions, static o => o.Key == "LARP_PACK_COPIES");
+        Assert.DoesNotContain(graphics.ExtraAdvancedOptions, static o => o.Key == "LARP_WIN11");
+
+        // Only values that differ from the manifest default are kept, so the in-game menu stays in charge of the rest.
+        ExtraOptionItem noTearing = graphics.ExtraGraphicsOptions.Single(static o => o.Key == "LARP_NO_TEARING");
+        Assert.True(noTearing.IsBool);
+        noTearing.BoolValue = true;
+        Assert.Equal("1", state.Profile.ExtraEnvironmentOptions["LARP_NO_TEARING"]);
+        Assert.Same(noTearing, graphics.ExtraGraphicsOptions.Single(static o => o.Key == "LARP_NO_TEARING")); // edited in place
+        noTearing.BoolValue = false;
+        Assert.False(state.Profile.ExtraEnvironmentOptions.ContainsKey("LARP_NO_TEARING"));
+
+        graphics.SelectedReflexChoice = graphics.ReflexOptions.Single(static o => o.Value == ReflexMode.Boost);
+        graphics.SelectedFrameGenMultiplierChoice = graphics.FrameGenMultiplierOptions.Single(static o => o.Value == 3);
+        graphics.SelectedUpscalerScaleChoice = graphics.UpscalerScaleOptions.Single(static o => o.Value == "quality");
+        graphics.CardBudgetText = "6144";
+        graphics.ResolutionText = "1440p";
+        controls.SelectedTriggerStrengthChoice = controls.TriggerStrengthOptions.Single(static o => o.Value == "weak");
+        controls.DualSenseHaptics = false;
+
+        LaunchProfile profile = state.Profile;
+        Assert.Equal(ReflexMode.Boost, profile.Reflex);
+        Assert.Equal(3, profile.FrameGenMultiplier);
+        Assert.Equal("quality", profile.UpscalerScale);
+        Assert.Equal(6144, profile.CardBudgetMb);
+        Assert.Equal("1440p", profile.Resolution);
+        Assert.Equal("weak", profile.DualSenseTriggerStrength);
+        Assert.False(profile.DualSenseHaptics);
+
+        // Back to "runtime default" stores nothing.
+        graphics.SelectedReflexChoice = graphics.ReflexOptions[0];
+        Assert.Null(state.Profile.Reflex);
+
+        // Each runtime keeps its own profile: larp-amd still has its defaults.
+        await state.ApplyInstallationAsync(ManagedInstallation("larp-amd/amd-4.6", RuntimeIds.LarpAmd, null));
+        Assert.Null(state.Profile.CardBudgetMb);
+        Assert.False(graphics.HasRuntimeSection);
+        await state.ApplyInstallationAsync(ManagedInstallation("larpcity/windows-nvidia/v1.3.0", RuntimeIds.LarpCity, "windows-nvidia"));
+        Assert.Equal(6144, state.Profile.CardBudgetMb);
+        Assert.Equal("6144", graphics.CardBudgetText);
+    }
+
+    [Fact]
+    public async Task OptionChoiceViewModels_RebuildTranslatedLabelsWhenCatalogsLoadAfterConstruction()
+    {
+        // App.axaml.cs resolves MainWindowViewModel (and its child VMs) before InitializeStartupAsync calls LoadCatalogs.
+        LauncherStateStore state = StateWithBundledCatalog();
+        await state.EnsureRuntimeCatalogAsync();
+        await state.ApplyInstallationAsync(ManagedInstallation("larpcity/windows-nvidia/v1.3.0", RuntimeIds.LarpCity, "windows-nvidia"));
+
+        LocalizationResolver localization = new();
+        ControlsViewModel controls = new(state, localization);
+        GraphicsViewModel graphics = new(state, localization);
+        DiagnosticsViewModel diagnostics = new(state, Substitute.For<ILogBundler>(), localization, new WorkspacePaths(_tempDir, _tempDir));
+
+        Assert.Contains(controls.TriggerStrengthOptions, static o => o.Label.StartsWith("[missing:", StringComparison.Ordinal));
+
+        string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        Result<IReadOnlyList<LocaleCatalog>> loaded = await new LL.Infrastructure.Localization.JsonLocaleLoader(
+            new WorkspacePaths(repoRoot, _tempDir)).LoadAllAsync();
+        Assert.True(loaded.IsSuccess);
+        localization.LoadCatalogs(loaded.Value);
+
+        Assert.DoesNotContain(controls.TriggerStrengthOptions, static o => o.Label.StartsWith("[missing:", StringComparison.Ordinal));
+        Assert.DoesNotContain(controls.InputModeOptions, static o => o.Label.StartsWith("[missing:", StringComparison.Ordinal));
+        Assert.DoesNotContain(controls.PromptStyleOptions, static o => o.Label.StartsWith("[missing:", StringComparison.Ordinal));
+        Assert.DoesNotContain(graphics.UpscalerOptions, static o => o.Label.StartsWith("[missing:", StringComparison.Ordinal));
+        Assert.DoesNotContain(diagnostics.WaveWidthOptions, static o => o.Label.StartsWith("[missing:", StringComparison.Ordinal));
+        Assert.Contains(controls.TriggerStrengthOptions, static o => o.Value == "strong" && !o.Label.Contains("missing", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task SettingsViewModel_ListsCatalogRuntimesAndReloads()
+    {
+        LauncherStateStore state = StateWithBundledCatalog();
+        await state.EnsureRuntimeCatalogAsync();
+        IPlatformShell shell = Substitute.For<IPlatformShell>();
+        WorkspacePaths paths = new(_tempDir, _tempDir);
+
+        SettingsViewModel vm = new(TemplateResolver(), Substitute.For<ILocaleLoader>(), shell, state, paths);
+
+        Assert.Equal([RuntimeIds.LarpAmd, RuntimeIds.LarpCity], vm.CatalogRuntimes.Select(static r => r.Id));
+        Assert.All(vm.CatalogRuntimes, static r => Assert.True(r.IsBuiltIn));
+        Assert.Contains("windows-amd", vm.CatalogRuntimes[1].ChannelsText, StringComparison.Ordinal);
+        Assert.False(vm.HasCatalogIssues);
+
+        await vm.ReloadRuntimeCatalogAsync();
+        Assert.Contains("settings.catalog_reloaded", vm.CatalogStatus, StringComparison.Ordinal);
+
+        await vm.OpenRuntimeCatalogFolderAsync();
+        Assert.True(Directory.Exists(paths.UserRuntimeCatalogDirectory));
+        await shell.Received(1).RevealPathAsync(paths.UserRuntimeCatalogDirectory, Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>A resolver whose package/mode templates echo their arguments, so tests can read what the VM put in them.</summary>
+    private static LocalizationResolver TemplateResolver()
+    {
+        LocalizationResolver resolver = new();
+        resolver.LoadCatalogs(
+        [
+            new LocaleCatalog(
+                new LocaleDescriptor("pt-BR", "Português (Brasil)", "Portuguese (Brazil)"),
+                new Dictionary<string, string>
+                {
+                    ["updates.package_line"] = "{asset}",
+                    ["updates.mode_update"] = "UPDATE over {base}",
+                    ["updates.mode_full"] = "FULL {size}"
+                })
+        ]);
+        return resolver;
+    }
+
+    private LauncherStateStore StateWithBundledCatalog()
+    {
+        IRuntimeCatalogService catalog = Substitute.For<IRuntimeCatalogService>();
+        RuntimeCatalogLoadReport report = new(RuntimeCatalog.Create([LoadBundledManifest(RuntimeIds.LarpAmd), LoadBundledManifest(RuntimeIds.LarpCity)]), []);
+        catalog.GetCatalogAsync(Arg.Any<CancellationToken>()).Returns(report);
+        catalog.ReloadAsync(Arg.Any<CancellationToken>()).Returns(report);
+        return new LauncherStateStore(Substitute.For<IConfigSerializer>(), Substitute.For<IUserSettingsStore>(), new WorkspacePaths(_tempDir, _tempDir), catalog);
+    }
+
+    private static RuntimeManifest LoadBundledManifest(string id)
+    {
+        string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        Result<RuntimeManifest> parsed = RuntimeManifestParser.Parse(File.ReadAllText(Path.Combine(repoRoot, "runtimes-catalog", $"{id}.json")), isBuiltIn: true);
+        Assert.True(parsed.IsSuccess, parsed.Error?.Message);
+        return parsed.Value;
+    }
+
+    private LocalLarpInstallation ManagedInstallation(string id, string runtimeId, string? channelId) =>
+        new(id, id, Path.Combine(_tempDir, id), "larp.exe", Path.Combine(_tempDir, "data"), Path.Combine(_tempDir, "data", "options.ini"), true)
+        {
+            RuntimeId = runtimeId,
+            ChannelId = channelId
+        };
 
     [Fact]
     public async Task PlayViewModel_CarouselAndImportLocalLarp_NavigatesSlidesAndHydratesOptions()
@@ -486,6 +744,36 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         Assert.Equal("larp-amd-fix-4.2", state.ActiveInstallation.DisplayName);
         Assert.Equal(ConsoleProfile.SeriesS, state.Profile.Console);
         Assert.Equal(3072, state.Profile.StreamBudgetMb);
+        Assert.Contains("runtime.imported_detected", playVm.StatusMessage, StringComparison.Ordinal); // says what detection decided
+    }
+
+    [Fact]
+    public async Task PlayViewModel_WarnsWhenTheActiveChannelDoesNotFitTheHardware()
+    {
+        WorkspacePaths paths = new(Path.Combine(_tempDir, "app"), Path.Combine(_tempDir, "ws"));
+        string bundled = Path.Combine(paths.AppBaseDirectory, "runtimes-catalog");
+        Directory.CreateDirectory(bundled);
+        string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        foreach (string file in Directory.GetFiles(Path.Combine(repoRoot, "runtimes-catalog"), "*.json"))
+        {
+            File.Copy(file, Path.Combine(bundled, Path.GetFileName(file)));
+        }
+
+        using ServiceProvider provider = global::LL.App.App.BuildServiceProvider(paths);
+        PlayViewModel playVm = provider.GetRequiredService<PlayViewModel>();
+        LauncherStateStore state = provider.GetRequiredService<LauncherStateStore>();
+        await state.EnsureRuntimeCatalogAsync();
+
+        state.UpdateHardware(new HardwareProfile(HostOs.Windows, "CPU", 16, 32_768, 16_384, "RX 7800 XT", GpuVendor.Amd, GpuArchitecture.AmdRdna3, 16_384, null, null, true));
+        await state.ApplyInstallationAsync(ManagedInstallation("larpcity/windows-nvidia/v1.3.0", RuntimeIds.LarpCity, "windows-nvidia"));
+        playVm.RefreshDerivedState();
+
+        Assert.True(playVm.HasRuntimeCompatibilityWarning);
+        Assert.Contains("runtime.compat_warning_suggest", playVm.RuntimeCompatibilityWarning, StringComparison.Ordinal);
+
+        state.UpdateHardware(new HardwareProfile(HostOs.Windows, "CPU", 16, 32_768, 16_384, "RTX 4080", GpuVendor.Nvidia, GpuArchitecture.Unknown, 16_384, null, null, true));
+        playVm.RefreshDerivedState();
+        Assert.False(playVm.HasRuntimeCompatibilityWarning);
     }
 
     [AvaloniaFact]
@@ -501,13 +789,14 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
             "amd-4.6",
             DateTimeOffset.UtcNow,
             "**Shader recompile: yes**\n### Fixes\n- Fixed `wave_lanes = 32`.",
-            []);
+            [new ReleaseAssetInfo("larp-amd-4.6.zip", 1024, "https://example.invalid/larp-amd-4.6.zip", "sha256:" + new string('a', 64))]);
 
         ILarpUpdateService updater = Substitute.For<ILarpUpdateService>();
-        updater.FetchReleasesAsync(Arg.Any<CancellationToken>())
+        updater.FetchReleasesAsync(Arg.Any<RuntimeManifest>(), Arg.Any<CancellationToken>())
             .Returns(Result<IReadOnlyList<LarpReleaseInfo>>.Success([fakeRelease]));
-        updater.InstallReleaseAsync(Arg.Any<LarpReleaseInfo>(), Arg.Any<IProgress<double>?>(), Arg.Any<CancellationToken>())
-            .Returns(Result<string>.Success(Path.Combine(paths.RuntimesDirectory, "v2026.12.06-amd-4.6")));
+        LocalLarpInstallation installedRelease = new("v2026.12.06-amd-4.6", "v2026.12.06-amd-4.6", paths.WorkspaceDirectory, "larp.exe", paths.DataDirectory, Path.Combine(paths.DataDirectory, "options.ini"), true);
+        updater.InstallReleaseAsync(Arg.Any<RuntimeInstallRequest>(), Arg.Any<IProgress<double>?>(), Arg.Any<CancellationToken>())
+            .Returns(Result<RuntimeInstallOutcome>.Success(new RuntimeInstallOutcome(installedRelease, "larp-amd-4.6.zip", new string('a', 64))));
 
         ILarpRuntimeManager runtimeManager = Substitute.For<ILarpRuntimeManager>();
         int listCalls = 0;
@@ -552,7 +841,7 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
 
         // 6 default carousel slides
         Assert.Equal(6, mainVm.Play.CarouselSlides.Count);
-        Assert.Contains("0.2.2", mainVm.AppVersionTag, StringComparison.Ordinal);
+        Assert.Contains(UpdatesViewModel.CurrentAppVersion.ToString(3), mainVm.AppVersionTag, StringComparison.Ordinal);
 
         // Collapsible sidebar toggles & persists
         Assert.False(mainVm.IsSidebarCollapsed);
@@ -576,7 +865,7 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         // Auto-fetch updates triggers when navigating to Updates
         await Task.Delay(60);
         Dispatcher.UIThread.RunJobs();
-        await updater.Received(1).FetchReleasesAsync(Arg.Any<CancellationToken>());
+        await updater.Received(1).FetchReleasesAsync(Arg.Any<RuntimeManifest>(), Arg.Any<CancellationToken>());
         Assert.NotEmpty(mainVm.Updates.ChangelogBlocks);
 
         // Installing a release notifies PlayViewModel to refresh Installations automatically
@@ -616,6 +905,38 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
     }
 
     [Fact]
+    public void AppCode_EveryLiteralKeyPassedToTranslateOrSetStatusExistsInPtBr()
+    {
+        string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(repoRoot, "locales", "pt-BR.json")));
+        HashSet<string> definedKeys = doc.RootElement.EnumerateObject().Select(static p => p.Name).ToHashSet(StringComparer.Ordinal);
+
+        string[] sources = Directory.GetFiles(Path.Combine(repoRoot, "src", "LL.App"), "*.cs", SearchOption.AllDirectories)
+            .Where(static f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) &&
+                               !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .ToArray();
+        Assert.NotEmpty(sources);
+
+        List<string> missing = [];
+        int checkedKeys = 0;
+        foreach (string file in sources)
+        {
+            foreach (Match match in LiteralKeyRegex().Matches(File.ReadAllText(file)))
+            {
+                checkedKeys++;
+                string key = match.Groups["key"].Value;
+                if (!definedKeys.Contains(key))
+                {
+                    missing.Add($"{Path.GetFileName(file)}: {key}");
+                }
+            }
+        }
+
+        Assert.True(checkedKeys > 50, $"Only {checkedKeys} literal keys found in {sources.Length} files: the pattern no longer matches the code.");
+        Assert.True(missing.Count == 0, "Keys used in code but missing from locales/pt-BR.json: " + string.Join(", ", missing));
+    }
+
+    [Fact]
     public void ViewsAndPtBrCatalog_EveryTrKeyExistsAndZeroHardcodedHexColorsExistInViews()
     {
         string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
@@ -634,6 +955,9 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
 
             // Enforce Design System invariant: zero hardcoded hex colors in Views.
             Assert.DoesNotMatch(HexColorRegex(), content);
+
+            // A CheckBox label set through Content treats '_' as an access key and hides it (LARP_HDR -> LARPHDR).
+            Assert.DoesNotMatch(@"<CheckBox[^>]*Content=""\{loc:Tr", content);
 
             // Enforce i18n invariant: every {loc:Tr ...} key must exist in baseline pt-BR.json.
             foreach (Match match in TrKeyRegex().Matches(content))
@@ -677,6 +1001,9 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
 
     [GeneratedRegex(@"\{loc:Tr\s+(?<key>[a-zA-Z0-9_.-]+)\}", RegexOptions.CultureInvariant)]
     private static partial Regex TrKeyRegex();
+
+    [GeneratedRegex(@"\b(?:Translate|SetStatus)\(\s*""(?<key>[a-z0-9_]+\.[a-z0-9_.]+)""", RegexOptions.CultureInvariant)]
+    private static partial Regex LiteralKeyRegex();
 
     [Fact]
     public async Task UpdatesViewModel_SelfUpdate_StagesThenLaunchesInstallerAndShutsDown()
@@ -736,6 +1063,36 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         shutdown.DidNotReceive().RequestShutdown();
         Assert.Contains("updates.self_install_failed", vm.SelfUpdateMessage, StringComparison.Ordinal);
         Assert.True(vm.IsSelfUpdateStaged);
+    }
+
+    [Fact]
+    public async Task UpdatesViewModel_LanguageSwitch_RetranslatesStatusButKeepsRawErrors()
+    {
+        LocalizationResolver resolver = new();
+        resolver.LoadCatalogs(
+        [
+            new LocaleCatalog(
+                new LocaleDescriptor("pt-BR", "Português (Brasil)", "Portuguese (Brazil)"),
+                new Dictionary<string, string> { ["updates.status_ready"] = "Pronto", ["updates.status_fetching"] = "Consultando" }),
+            new LocaleCatalog(
+                new LocaleDescriptor("en-US", "English (United States)", "English (United States)"),
+                new Dictionary<string, string> { ["updates.status_ready"] = "Ready", ["updates.status_fetching"] = "Fetching" })
+        ]);
+        ILarpUpdateService larpUpdater = Substitute.For<ILarpUpdateService>();
+        larpUpdater.FetchReleasesAsync(Arg.Any<RuntimeManifest>(), Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<LarpReleaseInfo>>.Failure("github.offline", "GitHub offline"));
+        LauncherStateStore state = StateWithBundledCatalog();
+
+        UpdatesViewModel vm = new(larpUpdater, Substitute.For<ILarpRuntimeManager>(), Substitute.For<ISelfUpdateService>(), resolver, state, Substitute.For<IAppShutdown>());
+        Assert.Equal("Pronto", vm.StatusMessage);
+
+        resolver.SetLocale("en-US");
+        Assert.Equal("Ready", vm.StatusMessage);
+
+        await vm.CheckForUpdatesAsync();
+        Assert.Equal("GitHub offline", vm.StatusMessage);
+        resolver.SetLocale("pt-BR");
+        Assert.Equal("GitHub offline", vm.StatusMessage);
     }
 
     private FirstRunWizardViewModel CreateWizard(

@@ -1,10 +1,13 @@
 using LL.Core.Configuration;
+using LL.Core.Runtimes;
 
 namespace LL.Core.Updates;
 
 /// <summary>
 /// Represents either a launcher-managed runtime under <c>runtimes/larp/&lt;tag&gt;/</c>
 /// or an existing local installation selected by the user (e.g., <c>larp-amd-fix-4.2</c>).
+/// <see cref="RuntimeId"/>, <see cref="ChannelId"/> and <see cref="InstallMode"/> say which catalog runtime and
+/// channel it is; installs from before multi-runtime support are <c>larp-amd</c> full installs.
 /// </summary>
 public sealed record LocalLarpInstallation(
     string Id,
@@ -16,7 +19,10 @@ public sealed record LocalLarpInstallation(
     bool IsManaged,
     string? DetectedBuildInfo = null,
     string? DetectedGameDirectory = null,
-    ConsoleProfile? DetectedConsoleProfile = null);
+    ConsoleProfile? DetectedConsoleProfile = null,
+    string RuntimeId = RuntimeIds.LarpAmd,
+    string? ChannelId = null,
+    RuntimeInstallMode InstallMode = RuntimeInstallMode.Full);
 
 /// <summary>
 /// A previously known installation whose folder or <c>larp.exe</c> no longer exists on disk

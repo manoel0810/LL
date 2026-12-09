@@ -1,6 +1,7 @@
 using LL.Core.Common;
 using LL.Core.Configuration;
 using LL.Core.Hardware;
+using LL.Core.Runtimes;
 using LL.Core.Updates;
 
 namespace LL.Core.Abstractions;
@@ -66,7 +67,8 @@ public interface ILarpRuntimeManager
 }
 
 /// <summary>
-/// Fetches and installs <c>larp-amd</c> runtime releases with SHA-256 verification.
+/// Fetches and installs runtime releases with SHA-256 verification. The tag-only overloads are the legacy
+/// <c>larp-amd</c> flow (<c>runtimes/larp/&lt;tag&gt;/</c>); the runtime-aware ones work for any catalog runtime.
 /// </summary>
 public interface ILarpUpdateService
 {
@@ -76,6 +78,40 @@ public interface ILarpUpdateService
         LarpReleaseInfo release,
         IProgress<double>? progress = null,
         CancellationToken cancellationToken = default);
+
+    /// <summary>All releases of <paramref name="runtime"/>'s repository, stamped with its id. Filter per channel with <see cref="RuntimeReleaseMatcher"/>.</summary>
+    public Task<Result<IReadOnlyList<LarpReleaseInfo>>> FetchReleasesAsync(
+        RuntimeManifest runtime,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Downloads the channel's FULL or UPDATE package, requires a SHA-256 that every published source agrees on, and
+    /// installs it into <c>runtimes/&lt;runtime&gt;/[&lt;channel&gt;/]&lt;tag&gt;/</c> (or over the base installation for an
+    /// in-place update), keeping the user's files (<see cref="RuntimeUpdatePolicy"/>). Activates the result.
+    /// </summary>
+    public Task<Result<RuntimeInstallOutcome>> InstallReleaseAsync(
+        RuntimeInstallRequest request,
+        IProgress<double>? progress = null,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>A catalog file that could not be used; the rest of the catalog still loads.</summary>
+public sealed record RuntimeCatalogIssue(string FilePath, string Message);
+
+/// <summary>The merged catalog plus the files that were skipped and why.</summary>
+public sealed record RuntimeCatalogLoadReport(RuntimeCatalog Catalog, IReadOnlyList<RuntimeCatalogIssue> Issues);
+
+/// <summary>
+/// Loads the runtime catalog: bundled <c>&lt;AppDir&gt;/runtimes-catalog/*.json</c> merged with the user's
+/// <c>&lt;Workspace&gt;/runtimes-catalog/*.json</c> (same id replaces). Invalid files are reported, never fatal.
+/// </summary>
+public interface IRuntimeCatalogService
+{
+    /// <summary>The catalog, loaded on first use and cached.</summary>
+    public Task<RuntimeCatalogLoadReport> GetCatalogAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Reads the catalog folders again (after the user adds or edits a file).</summary>
+    public Task<RuntimeCatalogLoadReport> ReloadAsync(CancellationToken cancellationToken = default);
 }
 
 /// <summary>

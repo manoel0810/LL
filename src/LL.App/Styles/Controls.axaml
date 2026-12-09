@@ -409,6 +409,54 @@
     <Setter Property="Stroke" Value="{DynamicResource LlWarningFgBrush}" />
   </Style>
 
+  <!-- Runtime / channel pills (M4): runtime colour by class, channel neutral -->
+  <Style Selector="Border.ll-runtime-badge">
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusPill}" />
+    <Setter Property="Padding" Value="8,2" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Border.ll-runtime-badge.larpamd">
+    <Setter Property="Background" Value="{DynamicResource LlRuntimeLarpAmdBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LlRuntimeLarpAmdBorderBrush}" />
+  </Style>
+
+  <Style Selector="Border.ll-runtime-badge.larpamd TextBlock.ll-origin-label">
+    <Setter Property="Foreground" Value="{DynamicResource LlRuntimeLarpAmdFgBrush}" />
+  </Style>
+
+  <Style Selector="Border.ll-runtime-badge.larpcity">
+    <Setter Property="Background" Value="{DynamicResource LlRuntimeLarpCityBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LlRuntimeLarpCityBorderBrush}" />
+  </Style>
+
+  <Style Selector="Border.ll-runtime-badge.larpcity TextBlock.ll-origin-label">
+    <Setter Property="Foreground" Value="{DynamicResource LlRuntimeLarpCityFgBrush}" />
+  </Style>
+
+  <Style Selector="Border.ll-runtime-badge.custom">
+    <Setter Property="Background" Value="{DynamicResource LlRuntimeCustomBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LlRuntimeCustomBorderBrush}" />
+  </Style>
+
+  <Style Selector="Border.ll-runtime-badge.custom TextBlock.ll-origin-label">
+    <Setter Property="Foreground" Value="{DynamicResource LlRuntimeCustomFgBrush}" />
+  </Style>
+
+  <Style Selector="Border.ll-channel-badge">
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusPill}" />
+    <Setter Property="Padding" Value="8,2" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Background" Value="{DynamicResource LlRuntimeCustomBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LlRuntimeCustomBorderBrush}" />
+  </Style>
+
+  <Style Selector="Border.ll-channel-badge TextBlock.ll-origin-label">
+    <Setter Property="Foreground" Value="{DynamicResource LlRuntimeCustomFgBrush}" />
+  </Style>
+
   <Style Selector="TextBlock.ll-origin-label">
     <Setter Property="FontSize" Value="11" />
     <Setter Property="FontWeight" Value="SemiBold" />

@@ -12,16 +12,30 @@
         <TextBlock Classes="ll-muted" Text="{loc:Tr controls.subtitle}" />
       </StackPanel>
 
+      <!-- Which runtime these settings are for (each runtime keeps its own profile) -->
+      <StackPanel Orientation="Horizontal" Spacing="6">
+        <TextBlock Classes="ll-muted" VerticalAlignment="Center" Text="{loc:Tr settings_context.configuring}" />
+        <Border Classes="ll-runtime-badge"
+                Classes.larpamd="{Binding ActiveRuntime.IsLarpAmd}"
+                Classes.larpcity="{Binding ActiveRuntime.IsLarpCity}"
+                Classes.custom="{Binding ActiveRuntime.IsCustomRuntime}">
+          <TextBlock Classes="ll-origin-label" Text="{Binding ActiveRuntime.RuntimeLabel}" />
+        </Border>
+        <Border Classes="ll-channel-badge" IsVisible="{Binding ActiveRuntime.HasChannel}">
+          <TextBlock Classes="ll-origin-label" Text="{Binding ActiveRuntime.ChannelLabel}" />
+        </Border>
+      </StackPanel>
+
       <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="20" RowSpacing="16">
         <StackPanel Grid.Row="0" Grid.Column="0" Spacing="6">
           <TextBlock Classes="ll-subhead" Text="{loc:Tr controls.input_mode_label}" />
-          <ComboBox Classes="ll-combo" ItemsSource="{Binding InputModeOptions}" SelectedItem="{Binding SelectedInputMode}" />
+          <ComboBox Classes="ll-combo" ItemsSource="{Binding InputModeOptions}" SelectedItem="{Binding SelectedInputModeChoice}" />
           <TextBlock Classes="ll-muted" Text="{loc:Tr controls.input_mode_hint}" />
         </StackPanel>
 
         <StackPanel Grid.Row="0" Grid.Column="1" Spacing="6">
           <TextBlock Classes="ll-subhead" Text="{loc:Tr controls.prompts_label}" />
-          <ComboBox Classes="ll-combo" ItemsSource="{Binding PromptStyleOptions}" SelectedItem="{Binding SelectedPromptStyle}" />
+          <ComboBox Classes="ll-combo" ItemsSource="{Binding PromptStyleOptions}" SelectedItem="{Binding SelectedPromptStyleChoice}" />
           <TextBlock Classes="ll-muted" Text="{loc:Tr controls.prompts_hint}" />
         </StackPanel>
 
@@ -37,16 +51,65 @@
         </StackPanel>
 
         <StackPanel Grid.Row="2" Grid.Column="0" Spacing="8">
-          <CheckBox IsChecked="{Binding MouseInvertY}" Content="{loc:Tr controls.mouse_invert_y}" />
-          <CheckBox IsChecked="{Binding WheelScrollInvert}" Content="{loc:Tr controls.wheel_invert}" />
-          <CheckBox IsChecked="{Binding VehicleAutoCenter}" Content="{loc:Tr controls.vehicle_autocenter}" />
+          <CheckBox IsChecked="{Binding MouseInvertY}">
+            <TextBlock Text="{loc:Tr controls.mouse_invert_y}" />
+          </CheckBox>
+          <CheckBox IsChecked="{Binding WheelScrollInvert}">
+            <TextBlock Text="{loc:Tr controls.wheel_invert}" />
+          </CheckBox>
+          <CheckBox IsChecked="{Binding VehicleAutoCenter}">
+            <TextBlock Text="{loc:Tr controls.vehicle_autocenter}" />
+          </CheckBox>
         </StackPanel>
 
         <StackPanel Grid.Row="2" Grid.Column="1" Spacing="8">
-          <CheckBox IsChecked="{Binding DualSenseTriggers}" Content="{loc:Tr controls.ds_triggers}" />
-          <CheckBox IsChecked="{Binding DualSenseTriggerRumble}" Content="{loc:Tr controls.ds_rumble}" />
+          <CheckBox IsChecked="{Binding DualSenseTriggers}">
+            <TextBlock Text="{loc:Tr controls.ds_triggers}" />
+          </CheckBox>
+          <CheckBox IsChecked="{Binding DualSenseTriggerRumble}">
+            <TextBlock Text="{loc:Tr controls.ds_rumble}" />
+          </CheckBox>
+          <CheckBox IsChecked="{Binding DualSenseTouchpad}" IsVisible="{Binding ShowDualSenseTouchpad}">
+            <TextBlock Text="{loc:Tr controls.ds_touchpad}" />
+          </CheckBox>
+          <CheckBox IsChecked="{Binding DualSenseHaptics}" IsVisible="{Binding ShowDualSenseHaptics}">
+            <TextBlock Text="{loc:Tr controls.ds_haptics}" />
+          </CheckBox>
+          <StackPanel Spacing="4" IsVisible="{Binding ShowDualSenseHaptics}">
+            <TextBlock Classes="ll-subhead" Text="{loc:Tr controls.ds_trigger_strength_label}" />
+            <ComboBox Classes="ll-combo" ItemsSource="{Binding TriggerStrengthOptions}" SelectedItem="{Binding SelectedTriggerStrengthChoice}" />
+          </StackPanel>
         </StackPanel>
       </Grid>
+
+      <StackPanel Spacing="10" IsVisible="{Binding HasExtraControlsOptions}">
+        <TextBlock Classes="ll-subhead" Text="{loc:Tr controls.extra_section_title}" />
+        <ItemsControl ItemsSource="{Binding ExtraControlsOptions}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Spacing="10" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:ExtraOptionItem">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <CheckBox IsVisible="{Binding IsBool}" IsChecked="{Binding BoolValue}">
+                  <TextBlock TextWrapping="Wrap" Text="{Binding Label}" />
+                </CheckBox>
+                <StackPanel Spacing="4" IsVisible="{Binding IsEnum}">
+                  <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+                  <ComboBox Classes="ll-combo" MinWidth="200" ItemsSource="{Binding EnumValues}" SelectedItem="{Binding SelectedEnumValue}" />
+                </StackPanel>
+                <StackPanel Spacing="4" IsVisible="{Binding IsText}">
+                  <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+                  <TextBox Classes="ll-input" Text="{Binding TextValue}" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Classes="ll-mono ll-muted" VerticalAlignment="Center" Text="{Binding Key}" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
     </StackPanel>
   </Border>
 </UserControl>

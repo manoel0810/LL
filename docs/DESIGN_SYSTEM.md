@@ -63,6 +63,18 @@ All colors must be defined in `LL.App/Styles/Tokens.axaml` using Avalonia `Theme
 | **Intel Arc** | `#6CB6FF` | `#0A5FB4` | GPU badge & XeSS 2x–4x indicators |
 | **macOS / Apple** | `#C9CED8` | `#4B5160` | Host platform badge on macOS |
 
+### Runtime & Channel Badges (multi-runtime, M4)
+
+Pills that say which runtime (and channel) an installation, a settings screen or a wizard choice belongs to. Each runtime has a Bg / Border / Fg triple in `Tokens.axaml` (`LlRuntime<Name>BgBrush`, `...BorderBrush`, `...FgBrush`); the view picks it with a style class, never a colour.
+
+| Token family | Dark Bg / Border / Fg | Light Bg / Border / Fg | Class |
+|---|---|---|---|
+| `LlRuntimeLarpAmd*` | `#2A1418` / `#6A2A33` / `#FF8A8A` | `#FDECEE` / `#F3B8C0` / `#A3132B` | `Border.ll-runtime-badge.larpamd` |
+| `LlRuntimeLarpCity*` | `#1B1433` / `#43327A` / `#B3A1FF` | `#F0ECFF` / `#CFC3FF` / `#4B2FC2` | `Border.ll-runtime-badge.larpcity` |
+| `LlRuntimeCustom*` | `#1A1C26` / `#363A4C` / `#C9CED8` | `#F1F2F6` / `#D5D8E2` / `#3D4252` | `Border.ll-runtime-badge.custom` (user forks) and `Border.ll-channel-badge` (channel, always neutral) |
+
+Text inside uses `TextBlock.ll-origin-label` (11 px, SemiBold). The class comes from bindings (`Classes.larpcity="{Binding IsLarpCity}"`), so a fork added through `runtimes-catalog/*.json` gets the neutral pill without XAML changes.
+
 ---
 
 ## 3. Typography & Hierarchy
@@ -111,27 +123,38 @@ Bundled font assets in `LL.App/Assets/Fonts/` ensure identical rendering across 
    - **Running Tag** (`Border.ll-running-badge` + `Ellipse.ll-pulse-dot`): Success-palette pill *Em execução* with the larp PID in mono, shown next to the hero **Launch** CTA and in the output card header while `larp.exe` runs; the dot breathes `1 → 0.2` opacity (`1.4s`, sine, alternate, infinite).
    - **larp Output Card**: collapsible card (same accordion header, line-count pill, last line as collapsed summary) holding a `Border.ll-console` box with virtualized `SelectableTextBlock.ll-console-line` rows (mono `11.5`, no wrap, horizontal scroll, `300px` max height, auto-scroll pinned to the newest line unless the user scrolled up), plus **Copiar** / **Limpar** actions. Visible while running and after a session.
    - **Command Preview Card**: selectable monospace command line with a header **Copy** button (copy icon → *Copiado* for ~2 s).
+   - **Runtime & Channel Pills** (`Border.ll-runtime-badge` + `Border.ll-channel-badge`): every installation entry starts with its runtime (`larp-amd`, `LarpCity`, fork) and, for multi-channel runtimes, its channel (`Windows · NVIDIA`). The same pills mark the runtime a Graphics/Controls screen is configuring (*Configurando para*), the Updates installed list and the wizard's runtime choice.
+   - **Runtime Compatibility Banner** (`Border.ll-banner-warn`, below the picker): shown when the active installation's channel is not built for the detected OS/GPU (e.g. a LarpCity NVIDIA build on an AMD card), naming the channel that fits; launching stays allowed.
    - **Installation Origin Badges** (`Border.ll-origin-badge`): every picker entry shows its origin — `.managed` (Info palette + download icon, *Baixada pelo LL*) for runtimes under `runtimes/larp/<tag>/`, or `.local` (Warning palette + folder icon, *Pasta local*) for user-selected folders — followed by its trimmed root path (full path in tooltip).
    - **Releases & Notifications Cards**: Release highlights render through the same native Markdown renderer as Updates (`MarkdownDocumentParser.ParseBulletItem` + `MarkdownInlines`): bold, italic, inline code chips, and link labels — never raw `**` / `` ` `` tokens.
    - **Preflight Health Strip & Hardware Card**: Compact status pills checking Game Folder validity, RAM + Page File (`>= 11 GB`), GPU Mesh Shader support (`RX 6000+` / `RTX 2000+`), and installed `larp` version.
 2. **Graphics & Smart Presets**
    - Display mode (`Windowed`, `Borderless`, `Fullscreen`), target refresh, HDR10 (`LARP_HDR`, paper white / max nits), FPS cap, Upscaler, Frame Generation (`XeSS 2x`, `FSR 2x`, `DLSS-G`), Low Latency (`Anti-Lag 2`, `Reflex`), Stream Budget.
    - Unsupported options for the detected GPU vendor are hidden or cleanly gated with an explanation tooltip.
+   - **Capability-gated runtime section**: settings a runtime declares in its manifest (`capabilities`) appear only for it — DittoSR in the upscaler list, frame generation multiplier (2x–6x), NVIDIA Reflex (Off/On/Boost), output resolution and upscaler scale, GPU memory budget (`--card-budget`), game language (`--lang`). Every combo shows translated labels (`enum.*` keys), never enum names; "Padrão do runtime" stores nothing so the runtime (or its in-game menu) decides.
+   - **Manifest `extraOptions`**: listed under *Gráficos avançados do runtime* / *Opções avançadas do runtime* (and *Controles avançados do runtime* on Controls) as `CheckBox` (bool), `ComboBox` (enum) or `TextBox.ll-input` (int/string), with the `LARP_*` key in mono on the right; filtered by the option's `os` / `gpuVendors`. Only values that differ from the manifest default are stored.
 3. **Controls**
    - Input mode (`Auto`, `Mouse & Keyboard`, `Gamepad`), prompt icon style (`Auto`, `Xbox`, `PlayStation`, `Key Caps`), DualSense adaptive triggers/lightbar (`LARP_DS_*`), mouse sensitivity/invert, and `bindings.ini` keymap editor.
 4. **Updates & Changelogs**
-   - Automatically fetches `iceboerg00/larp-amd` and `manoel0810/LL` releases upon opening the view.
-   - Renders changelogs as rich structured Markdown typography (bold headings, bullet lists, italics, inline monospace code chips via `MarkdownDocumentParser`; brushes are bound to theme resources so Dark/Light switching repaints instantly) instead of raw Markdown text, with prominent **"Shader Recompile Required"** alerts, 1-click non-destructive installs (automatically syncing the Home installation list), and **Installed Versions / Rollback** list.
+   - Automatically fetches the selected runtime's releases and `manoel0810/LL` upon opening the view.
+   - **Runtime → channel → release** pickers: a runtime `ComboBox` (every catalog runtime), a channel `ComboBox` shown only for multi-channel runtimes whose first entry is *Automático (canal recomendado)*, and an *Incluir versões candidatas (RC)* checkbox (RC releases carry an `RC` pill). Choices are remembered per runtime. A `ll-banner-warn` appears when the chosen channel is not built for the detected hardware.
+   - **Package card** (`ll-card-soft`): the asset that will be downloaded (mono, with size), where its SHA-256 comes from (GitHub digest, `SHA256SUMS.txt`, release notes) or, in the Warning colour, that none is published and LL will refuse it; and, when the release has an UPDATE package and an LL-managed installation of the same channel exists, a FULL / UPDATE `RadioButton` pair naming that base.
+   - **Tri-state shader cache notice**: `ll-banner-ok` (cache kept), `ll-banner-warn` (partial recompile), `ll-banner-error` (full recompile, 10–30 min) or `ll-banner-info` when the notes do not say; the notes' own sentence follows untranslated.
+   - Renders changelogs as rich structured Markdown typography (bold headings, bullet lists, italics, inline monospace code chips via `MarkdownDocumentParser`; brushes are bound to theme resources so Dark/Light switching repaints instantly) instead of raw Markdown text, with prominent **"Shader Recompile Required"** alerts, 1-click non-destructive installs (automatically syncing the Home installation list), and **Installed Versions / Rollback** list showing every runtime's installations with runtime/channel pills.
 5. **First-Run Setup Wizard** (optional)
    - Shown once on a real first run (no game path, no active `larp` runtime, wizard never finished) as a `640px` modal (`Border.ll-modal.ll-wizard` over `Border.ll-modal-scrim`, `ZIndex 50`). Header: *Etapa N de 3* counter, title and a **Fechar** button; below it three `Border.ll-wizard-segment` bars (`LlTrackBrush`, `.reached` → `LlGradientAccentBrush`).
    - **Step 1 — Game folder**: `TextBox.ll-input` + *Procurar...* folder picker; `ll-banner-ok` when `game_scarlett_master.exe` is found, `ll-banner-warn` otherwise. *Continuar* stays disabled until the folder is valid.
-   - **Step 2 — larp version**: `ComboBox.ll-combo` of `iceboerg00/larp-amd` releases (newest first) labelled *Recomendada* (latest stable) and *Instalada*; the primary action reads *Instalar e continuar* or *Usar esta versão* (activate only), with an `ll-progress` bar while fetching/installing and *Tentar novamente* when offline.
-   - **Step 3 — Recommended settings**: mono hardware summary plus an `ll-card-soft` list of the `SmartPresetEngine` recommendation (console profile, display mode, upscaler, frame generation, low latency, stream budget, HDR10); *Aplicar e concluir* or *Concluir sem aplicar*.
+   - **Step 2 — larp version**: a runtime `ComboBox` (runtime + channel pills and a *Recomendado* badge) ordered by `RuntimeCatalog.RecommendRuntimes` — NVIDIA on Windows → LarpCity `windows-nvidia`; AMD on Windows → LarpCity `windows-amd` and `larp-amd` both highlighted; Intel → LarpCity `windows-arc`; Linux → LarpCity `linux-proton` — with a one-line explanation; then a `ComboBox.ll-combo` of that runtime's stable releases for the channel (newest first) labelled *Recomendada* (latest stable) and *Instalada*; the primary action reads *Instalar e continuar* or *Usar esta versão* (activate only), with an `ll-progress` bar while fetching/installing and *Tentar novamente* when offline.
+   - **Step 3 — Recommended settings**: mono hardware summary plus an `ll-card-soft` list of the active runtime adapter's recommendation (`SmartPresetEngine` for `larp-amd`, `LarpCityGuidance` for LarpCity) (console profile, display mode, upscaler, frame generation, low latency, stream budget, HDR10); *Aplicar e concluir* or *Concluir sem aplicar*.
    - Footer: *Voltar* (steps 2–3) and *Pular etapa* on every step; closing at any point keeps what was already applied and never reopens automatically. **Settings → Abrir assistente de configuração** runs it again.
 6. **Diagnostics & Problems**
    - Symptom-to-fix cards (e.g., *Device Removed `-2005270523`*, *Shader Build Crash `-1073741819`*, *FSR Flicker*, *Blue Map on 8 GB VRAM*).
    - Expert overrides (`LARP_LEAVE_OUT`, `LARP_AMD_LEAVE_OUT`, `compile_threads`, `pipeline_hold`) separated clearly with a **Reset to Defaults** action.
    - **Export Sanitized Log Zip** button wrapping `larp.exe zip-logs` + launcher diagnostics with usernames stripped.
+7. **Settings → Runtime Catalog**
+   - Lists every catalog runtime as an `ll-card-soft` row (name, id in mono, its channels) with an origin badge: *Embutido* (`ll-origin-badge.managed`) or *Seu catálogo* (`ll-origin-badge.local`) for files in `<Workspace>/runtimes-catalog/`.
+   - Files that failed to load appear in a `ll-banner-warn` with their path (mono) and the parser's message, as written.
+   - The user catalog folder in mono, with *Abrir pasta de catálogos* and *Recarregar catálogos* (`ll-secondary`) and a one-line result (*N runtimes carregados*).
 
 ---
 

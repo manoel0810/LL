@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using LL.Core.Abstractions;
 using LL.Core.Common;
+using LL.Core.Runtimes;
 using LL.Core.Updates;
 using LL.Infrastructure.System;
 
@@ -9,7 +10,9 @@ namespace LL.Infrastructure.Updates;
 public sealed record LarpRepositoryOptions(string Owner = "iceboerg00", string Repository = "larp-amd");
 
 /// <summary>
-/// Downloads, verifies, and extracts <c>larp-amd</c> runtime packages into versioned directories without touching <c>data/</c>.
+/// Downloads, verifies, and extracts runtime packages into versioned directories without touching <c>data/</c>.
+/// The tag-only methods are the legacy <c>larp-amd</c> flow (<c>runtimes/larp/&lt;tag&gt;/</c>); the runtime-aware ones
+/// serve every catalog runtime with FULL and UPDATE packages.
 /// </summary>
 public sealed class LarpUpdateService : ILarpUpdateService
 {
@@ -17,12 +20,14 @@ public sealed class LarpUpdateService : ILarpUpdateService
     private readonly ILarpRuntimeManager _runtimeManager;
     private readonly WorkspacePaths _paths;
     private readonly LarpRepositoryOptions _options;
+    private readonly RuntimeAdapterRegistry _adapters;
 
     public LarpUpdateService(
         IGitHubReleaseClient releaseClient,
         ILarpRuntimeManager runtimeManager,
         WorkspacePaths paths,
-        LarpRepositoryOptions? options = null)
+        LarpRepositoryOptions? options = null,
+        RuntimeAdapterRegistry? adapters = null)
     {
         ArgumentNullException.ThrowIfNull(releaseClient);
         ArgumentNullException.ThrowIfNull(runtimeManager);
@@ -32,10 +37,26 @@ public sealed class LarpUpdateService : ILarpUpdateService
         _runtimeManager = runtimeManager;
         _paths = paths;
         _options = options ?? new LarpRepositoryOptions();
+        _adapters = adapters ?? RuntimeAdapterRegistry.CreateDefault();
     }
 
     public Task<Result<IReadOnlyList<LarpReleaseInfo>>> FetchReleasesAsync(CancellationToken cancellationToken = default) =>
         _releaseClient.FetchReleasesAsync(_options.Owner, _options.Repository, cancellationToken);
+
+    public async Task<Result<IReadOnlyList<LarpReleaseInfo>>> FetchReleasesAsync(
+        RuntimeManifest runtime,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(runtime);
+
+        Result<IReadOnlyList<LarpReleaseInfo>> fetched = await _releaseClient
+            .FetchReleasesAsync(runtime.Source.Owner, runtime.Source.Repository, cancellationToken)
+            .ConfigureAwait(false);
+
+        return fetched.IsFailure
+            ? fetched
+            : Result<IReadOnlyList<LarpReleaseInfo>>.Success([.. fetched.Value.Select(r => r with { RuntimeId = runtime.Id })]);
+    }
 
     public async Task<Result<string>> InstallReleaseAsync(
         LarpReleaseInfo release,
@@ -121,19 +142,374 @@ public sealed class LarpUpdateService : ILarpUpdateService
         }
     }
 
+    public async Task<Result<RuntimeInstallOutcome>> InstallReleaseAsync(
+        RuntimeInstallRequest request,
+        IProgress<double>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        RuntimeManifest runtime = request.Runtime;
+        RuntimeChannelSpec channel = request.Channel;
+
+        if (runtime.FindChannel(channel.Id) is null)
+        {
+            return Result<RuntimeInstallOutcome>.Failure(
+                "runtime.unknown_channel",
+                $"Channel '{channel.Id}' is not part of runtime '{runtime.Id}'.");
+        }
+
+        Result<RuntimeAssetSelection> selected = _adapters.Resolve(runtime).SelectAssets(runtime, channel, request.Release, request.Mode);
+        if (selected.IsFailure)
+        {
+            return Result<RuntimeInstallOutcome>.Failure(selected.Error!);
+        }
+
+        LocalLarpInstallation? baseInstallation = null;
+        if (request.Mode == RuntimeInstallMode.IncrementalUpdate)
+        {
+            Result<LocalLarpInstallation> baseResult = await ResolveUpdateBaseAsync(request, cancellationToken).ConfigureAwait(false);
+            if (baseResult.IsFailure)
+            {
+                return Result<RuntimeInstallOutcome>.Failure(baseResult.Error!);
+            }
+
+            baseInstallation = baseResult.Value;
+        }
+
+        ReleaseAssetInfo package = selected.Value.Package;
+        string stagingDir = Path.Combine(_paths.StagingDirectory, Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(stagingDir);
+
+            // The expected digest is settled before the (large) download: no agreed SHA-256, no install.
+            Result<string> expected = await ResolveVerifiedDigestAsync(request.Release, package, selected.Value.ChecksumAsset, cancellationToken).ConfigureAwait(false);
+            if (expected.IsFailure)
+            {
+                return Result<RuntimeInstallOutcome>.Failure(expected.Error!);
+            }
+
+            string zipPath = Path.Combine(stagingDir, ManagedInstallationIds.ToSegment(package.Name));
+            Result download = await _releaseClient.DownloadFileAsync(package.DownloadUrl, zipPath, progress, cancellationToken).ConfigureAwait(false);
+            if (download.IsFailure)
+            {
+                return Result<RuntimeInstallOutcome>.Failure(download.Error!);
+            }
+
+            Result verify = await Sha256Verifier.VerifyFileAsync(zipPath, expected.Value, cancellationToken).ConfigureAwait(false);
+            if (verify.IsFailure)
+            {
+                return Result<RuntimeInstallOutcome>.Failure(verify.Error!);
+            }
+
+            string extractDir = Path.Combine(stagingDir, "extracted");
+            ExtractZipSafely(zipPath, extractDir);
+            string? payloadRoot = ResolvePackageRoot(extractDir, runtime.PackageLayout.ExecutableRelativePaths);
+            if (payloadRoot is null)
+            {
+                return Result<RuntimeInstallOutcome>.Failure(
+                    "runtime.package_invalid",
+                    $"'{package.Name}' does not contain {string.Join(" or ", runtime.PackageLayout.ExecutableRelativePaths)}.");
+            }
+
+            RuntimeInstallMarker marker = new(
+                runtime.Id,
+                channel.Id,
+                request.Release.TagName,
+                request.Mode,
+                DateTimeOffset.UtcNow,
+                package.Name,
+                expected.Value,
+                baseInstallation?.Id);
+
+            Result<string> installed = baseInstallation is { IsManaged: false }
+                ? ApplyInPlace(payloadRoot, baseInstallation, runtime.PackageLayout, stagingDir)
+                : await InstallManagedAsync(payloadRoot, runtime, channel, baseInstallation, marker, stagingDir, cancellationToken).ConfigureAwait(false);
+            if (installed.IsFailure)
+            {
+                return Result<RuntimeInstallOutcome>.Failure(installed.Error!);
+            }
+
+            Result activated = await _runtimeManager.ActivateTagAsync(installed.Value, cancellationToken).ConfigureAwait(false);
+            if (activated.IsFailure)
+            {
+                return Result<RuntimeInstallOutcome>.Failure(activated.Error!);
+            }
+
+            Result<IReadOnlyList<LocalLarpInstallation>> all = await _runtimeManager.GetInstallationsAsync(cancellationToken).ConfigureAwait(false);
+            LocalLarpInstallation? installation = all.IsSuccess
+                ? all.Value.FirstOrDefault(i => string.Equals(i.Id, installed.Value, StringComparison.OrdinalIgnoreCase))
+                : null;
+
+            return installation is null
+                ? Result<RuntimeInstallOutcome>.Failure("runtime.install_failed", $"Installation '{installed.Value}' is not listed after installing.")
+                : Result<RuntimeInstallOutcome>.Success(new RuntimeInstallOutcome(installation, package.Name, expected.Value));
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return Result<RuntimeInstallOutcome>.Failure("runtime.install_failed", ex.Message);
+        }
+        finally
+        {
+            TryDeleteDirectory(stagingDir);
+        }
+    }
+
+    /// <summary>An UPDATE goes on an installation of the same runtime and channel; a local folder only with explicit consent.</summary>
+    private async Task<Result<LocalLarpInstallation>> ResolveUpdateBaseAsync(RuntimeInstallRequest request, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.BaseInstallationId))
+        {
+            return Result<LocalLarpInstallation>.Failure(
+                "runtime.update_base_required",
+                "An UPDATE package needs an existing installation to update.");
+        }
+
+        Result<IReadOnlyList<LocalLarpInstallation>> all = await _runtimeManager.GetInstallationsAsync(cancellationToken).ConfigureAwait(false);
+        LocalLarpInstallation? found = all.IsSuccess
+            ? all.Value.FirstOrDefault(i => string.Equals(i.Id, request.BaseInstallationId, StringComparison.OrdinalIgnoreCase))
+            : null;
+
+        if (found is null)
+        {
+            return Result<LocalLarpInstallation>.Failure(
+                "runtime.update_base_not_found",
+                $"Installation '{request.BaseInstallationId}' was not found.");
+        }
+
+        bool sameRuntime = string.Equals(found.RuntimeId, request.Runtime.Id, StringComparison.OrdinalIgnoreCase);
+        bool sameChannel = found.ChannelId is null || string.Equals(found.ChannelId, request.Channel.Id, StringComparison.OrdinalIgnoreCase);
+        if (!sameRuntime || !sameChannel)
+        {
+            return Result<LocalLarpInstallation>.Failure(
+                "runtime.update_base_mismatch",
+                $"'{found.DisplayName}' is {found.RuntimeId}/{found.ChannelId ?? "?"}; this update is for {request.Runtime.Id}/{request.Channel.Id}.");
+        }
+
+        if (!found.IsManaged && !request.AllowInPlaceUpdate)
+        {
+            return Result<LocalLarpInstallation>.Failure(
+                "runtime.update_in_place_not_confirmed",
+                $"Updating the local folder '{found.RootPath}' changes it in place and needs your confirmation.");
+        }
+
+        return Result<LocalLarpInstallation>.Success(found);
+    }
+
+    /// <summary>
+    /// Builds the new managed folder in staging (a FULL payload as is, or a copy of the base with the UPDATE laid over
+    /// it), then swaps it into <c>runtimes/</c>. Reinstalling an existing id keeps that folder's user files.
+    /// </summary>
+    private async Task<Result<string>> InstallManagedAsync(
+        string payloadRoot,
+        RuntimeManifest runtime,
+        RuntimeChannelSpec channel,
+        LocalLarpInstallation? baseInstallation,
+        RuntimeInstallMarker marker,
+        string stagingDir,
+        CancellationToken cancellationToken)
+    {
+        string newRoot = payloadRoot;
+        if (baseInstallation is not null)
+        {
+            newRoot = Path.Combine(stagingDir, "updated");
+            CopyDirectory(baseInstallation.RootPath, newRoot);
+            OverlayDirectory(payloadRoot, newRoot, runtime.PackageLayout.UserOverrideFile, backupRoot: null, createdFiles: null);
+            if (ResolvePackageRoot(newRoot, runtime.PackageLayout.ExecutableRelativePaths) != newRoot)
+            {
+                return Result<string>.Failure("runtime.package_invalid", "The updated installation has no larp executable.");
+            }
+        }
+
+        await RuntimeInstallMarkerFile.WriteAsync(newRoot, marker, cancellationToken).ConfigureAwait(false);
+
+        string id = ManagedInstallationIds.Create(runtime, channel, marker.Tag);
+        string target = _paths.GetManagedInstallationDirectory(id)
+            ?? throw new InvalidOperationException($"Installation id '{id}' does not map to a folder.");
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+
+        if (Directory.Exists(target))
+        {
+            string previous = Path.Combine(stagingDir, "previous");
+            Directory.Move(target, previous);
+            Directory.Move(newRoot, target);
+            CarryOverUserFiles(previous, target, runtime.PackageLayout.UserOverrideFile);
+        }
+        else
+        {
+            Directory.Move(newRoot, target);
+        }
+
+        return Result<string>.Success(id);
+    }
+
+    /// <summary>
+    /// Lays an UPDATE over a local folder the user confirmed. Every file it replaces is backed up first and put back
+    /// (and every file it added removed) if anything fails, so the folder is either updated or left as it was.
+    /// </summary>
+    private static Result<string> ApplyInPlace(string payloadRoot, LocalLarpInstallation target, RuntimePackageLayout layout, string stagingDir)
+    {
+        string backupRoot = Path.Combine(stagingDir, "rollback");
+        List<string> created = [];
+        try
+        {
+            OverlayDirectory(payloadRoot, target.RootPath, layout.UserOverrideFile, backupRoot, created);
+            return Result<string>.Success(target.Id);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            foreach (string file in created)
+            {
+                TryDeleteFile(file);
+            }
+
+            if (Directory.Exists(backupRoot))
+            {
+                CopyDirectory(backupRoot, target.RootPath);
+            }
+
+            return Result<string>.Failure("runtime.update_in_place_failed", $"The update was rolled back: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Copies every payload file into <paramref name="targetRoot"/>, except user state that already exists there
+    /// (<see cref="RuntimeUpdatePolicy"/>). With <paramref name="backupRoot"/>, replaced files are copied there first.
+    /// </summary>
+    private static void OverlayDirectory(
+        string payloadRoot,
+        string targetRoot,
+        string? userOverrideFile,
+        string? backupRoot,
+        List<string>? createdFiles)
+    {
+        foreach (string source in Directory.EnumerateFiles(payloadRoot, "*", FileTreeEnumeration))
+        {
+            string relative = Path.GetRelativePath(payloadRoot, source);
+            string destination = Path.Combine(targetRoot, relative);
+            bool exists = File.Exists(destination);
+
+            if (exists && RuntimeUpdatePolicy.IsPreserved(relative, userOverrideFile))
+            {
+                continue;
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            if (exists && backupRoot is not null)
+            {
+                string backup = Path.Combine(backupRoot, relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
+                File.Copy(destination, backup, overwrite: true);
+            }
+            else if (!exists)
+            {
+                createdFiles?.Add(destination);
+            }
+
+            File.Copy(source, destination, overwrite: true);
+        }
+    }
+
+    /// <summary>Moves user state (saves, caches, own settings, BYOF files) from a replaced folder into its successor.</summary>
+    private static void CarryOverUserFiles(string previousRoot, string newRoot, string? userOverrideFile)
+    {
+        IEnumerable<string> entries = RuntimeUpdatePolicy.PreservedEntries
+            .Concat(userOverrideFile is null ? [] : [userOverrideFile])
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+
+        foreach (string entry in entries)
+        {
+            string relative = entry.Replace('\\', '/').TrimEnd('/').Replace('/', Path.DirectorySeparatorChar);
+            string from = Path.Combine(previousRoot, relative);
+            string to = Path.Combine(newRoot, relative);
+
+            if (Directory.Exists(from) && !Directory.Exists(to))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                Directory.Move(from, to);
+            }
+            else if (File.Exists(from) && !File.Exists(to))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                File.Move(from, to);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The SHA-256 the package must have. Every source that names one (GitHub's asset digest, the channel's checksum
+    /// file, the release notes' table) must agree; with no source the install is refused.
+    /// </summary>
+    private async Task<Result<string>> ResolveVerifiedDigestAsync(
+        LarpReleaseInfo release,
+        ReleaseAssetInfo package,
+        ReleaseAssetInfo? checksumAsset,
+        CancellationToken cancellationToken)
+    {
+        List<(string Source, string Digest)> digests = [];
+
+        if (ReleaseChecksums.Normalize(package.Sha256Digest) is { } assetDigest)
+        {
+            digests.Add(("GitHub", assetDigest));
+        }
+
+        if (ReleaseChecksums.Parse(release.BodyMarkdown).TryGetValue(package.Name, out string? notesDigest))
+        {
+            digests.Add(("release notes", notesDigest));
+        }
+
+        if (checksumAsset is not null)
+        {
+            Result<string> text = await _releaseClient.DownloadTextAsync(checksumAsset.DownloadUrl, cancellationToken).ConfigureAwait(false);
+            if (text.IsFailure)
+            {
+                return Result<string>.Failure(
+                    "runtime.checksum_unavailable",
+                    $"Could not read {checksumAsset.Name}: {text.Error!.Message}");
+            }
+
+            if (DigestFromChecksumFile(text.Value, checksumAsset.Name, package.Name) is { } fileDigest)
+            {
+                digests.Add((checksumAsset.Name, fileDigest));
+            }
+        }
+
+        if (digests.Count == 0)
+        {
+            return Result<string>.Failure(
+                "runtime.checksum_missing",
+                $"No SHA-256 is published for '{package.Name}', so it cannot be verified.");
+        }
+
+        string[] distinct = [.. digests.Select(static d => d.Digest).Distinct(StringComparer.Ordinal)];
+        if (distinct.Length > 1)
+        {
+            return Result<string>.Failure(
+                "runtime.checksum_conflict",
+                $"Published SHA-256 values for '{package.Name}' disagree: {string.Join("; ", digests.Select(static d => $"{d.Source} {d.Digest}"))}.");
+        }
+
+        return Result<string>.Success(distinct[0]);
+    }
+
     private async Task<string?> ResolveExpectedSha256Async(
         LarpReleaseInfo release,
         ReleaseAssetInfo archiveAsset,
         CancellationToken cancellationToken)
     {
-        if (!string.IsNullOrWhiteSpace(archiveAsset.Sha256Digest))
+        if (ReleaseChecksums.Normalize(archiveAsset.Sha256Digest) is { } digest)
         {
-            return archiveAsset.Sha256Digest;
+            return digest;
         }
 
         ReleaseAssetInfo? shaAsset = release.Assets.FirstOrDefault(a =>
             a.Name.Equals($"{archiveAsset.Name}.sha256", StringComparison.OrdinalIgnoreCase) ||
-            a.Name.Equals("SHA256SUMS", StringComparison.OrdinalIgnoreCase));
+            a.Name.Equals("SHA256SUMS", StringComparison.OrdinalIgnoreCase) ||
+            a.Name.Equals("SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase));
 
         if (shaAsset is null)
         {
@@ -141,19 +517,24 @@ public sealed class LarpUpdateService : ILarpUpdateService
         }
 
         Result<string> shaText = await _releaseClient.DownloadTextAsync(shaAsset.DownloadUrl, cancellationToken).ConfigureAwait(false);
-        if (shaText.IsFailure)
+        return shaText.IsFailure ? null : DigestFromChecksumFile(shaText.Value, shaAsset.Name, archiveAsset.Name);
+    }
+
+    /// <summary>The digest a checksum file gives for <paramref name="packageName"/>; a bare <c>&lt;package&gt;.sha256</c> may hold only the hash.</summary>
+    private static string? DigestFromChecksumFile(string text, string checksumFileName, string packageName)
+    {
+        if (ReleaseChecksums.Parse(text).TryGetValue(packageName, out string? listed))
+        {
+            return listed;
+        }
+
+        if (!checksumFileName.Equals($"{packageName}.sha256", StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
 
-        Dictionary<string, string> parsed = GitHubReleaseClient.ExtractInlineDigests(shaText.Value);
-        if (parsed.TryGetValue(archiveAsset.Name, out string? matched))
-        {
-            return matched;
-        }
-
-        string firstToken = shaText.Value.Trim().Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? string.Empty;
-        return firstToken.Length == 64 ? firstToken : null;
+        string firstToken = text.Trim().Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? string.Empty;
+        return ReleaseChecksums.Normalize(firstToken);
     }
 
     internal static void ExtractZipSafely(string zipFilePath, string destinationDirectory)
@@ -189,11 +570,70 @@ public sealed class LarpUpdateService : ILarpUpdateService
         }
     }
 
+    /// <summary>
+    /// The package root inside an extracted zip: the first level (the zip itself or up to two wrapping folders, such as
+    /// LarpCity's <c>Larp/</c>) that holds one of the layout's executables. <see langword="null"/> when none does.
+    /// </summary>
+    internal static string? ResolvePackageRoot(string extractDir, IReadOnlyList<string> executableRelativePaths)
+    {
+        string current = extractDir;
+        for (int depth = 0; depth < 3; depth++)
+        {
+            if (executableRelativePaths.Any(p => File.Exists(Path.Combine(current, p.Replace('/', Path.DirectorySeparatorChar)))))
+            {
+                return current;
+            }
+
+            string[] subDirs = Directory.GetDirectories(current);
+            if (subDirs.Length != 1 || Directory.GetFiles(current).Length != 0)
+            {
+                return null;
+            }
+
+            current = subDirs[0];
+        }
+
+        return null;
+    }
+
+    private static readonly EnumerationOptions FileTreeEnumeration = new()
+    {
+        RecurseSubdirectories = true,
+        AttributesToSkip = FileAttributes.ReparsePoint,
+        IgnoreInaccessible = false
+    };
+
+    private static void CopyDirectory(string sourceRoot, string targetRoot)
+    {
+        Directory.CreateDirectory(targetRoot);
+        foreach (string directory in Directory.EnumerateDirectories(sourceRoot, "*", FileTreeEnumeration))
+        {
+            Directory.CreateDirectory(Path.Combine(targetRoot, Path.GetRelativePath(sourceRoot, directory)));
+        }
+
+        foreach (string file in Directory.EnumerateFiles(sourceRoot, "*", FileTreeEnumeration))
+        {
+            File.Copy(file, Path.Combine(targetRoot, Path.GetRelativePath(sourceRoot, file)), overwrite: true);
+        }
+    }
+
     private static string ResolveExtractedContentRoot(string extractDir)
     {
         string[] subDirs = Directory.GetDirectories(extractDir);
         string[] files = Directory.GetFiles(extractDir);
         return subDirs.Length == 1 && files.Length == 0 ? subDirs[0] : extractDir;
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Best effort while rolling back.
+        }
     }
 
     private static void TryDeleteDirectory(string path)

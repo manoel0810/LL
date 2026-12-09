@@ -54,6 +54,34 @@
       <StackPanel Spacing="10" IsVisible="{Binding IsLarpStep}">
         <TextBlock Classes="ll-subhead" Text="{loc:Tr wizard.larp_title}" />
         <TextBlock Classes="ll-muted" TextWrapping="Wrap" Text="{loc:Tr wizard.larp_description}" />
+        <!-- Runtime for this machine (plan §6: NVIDIA → LarpCity, AMD → LarpCity or larp-amd, Linux → LarpCity) -->
+        <ComboBox Classes="ll-combo"
+                  HorizontalAlignment="Stretch"
+                  IsEnabled="{Binding !IsWorking}"
+                  IsVisible="{Binding HasRuntimeChoice}"
+                  ItemsSource="{Binding RuntimeItems}"
+                  SelectedItem="{Binding SelectedRuntimeItem}">
+          <ComboBox.ItemTemplate>
+            <DataTemplate DataType="vm:WizardRuntimeItem">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Border Classes="ll-runtime-badge"
+                        Classes.larpamd="{Binding Badge.IsLarpAmd}"
+                        Classes.larpcity="{Binding Badge.IsLarpCity}"
+                        Classes.custom="{Binding Badge.IsCustomRuntime}">
+                  <TextBlock Classes="ll-origin-label" Text="{Binding Badge.RuntimeLabel}" />
+                </Border>
+                <Border Classes="ll-channel-badge" IsVisible="{Binding Badge.HasChannel}">
+                  <TextBlock Classes="ll-origin-label" Text="{Binding Badge.ChannelLabel}" />
+                </Border>
+                <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Name}" />
+                <Border Classes="ll-origin-badge managed" IsVisible="{Binding IsHighlighted}">
+                  <TextBlock Classes="ll-origin-label" Text="{Binding Hint}" />
+                </Border>
+              </StackPanel>
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <TextBlock Classes="ll-muted" TextWrapping="Wrap" Text="{Binding RuntimeRecommendationText}" />
         <ComboBox Classes="ll-combo"
                   HorizontalAlignment="Stretch"
                   IsEnabled="{Binding !IsWorking}"

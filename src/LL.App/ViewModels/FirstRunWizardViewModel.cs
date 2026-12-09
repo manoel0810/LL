@@ -9,6 +9,7 @@ using LL.Core.Configuration;
 using LL.Core.Hardware;
 using LL.Core.Localization;
 using LL.Core.Presets;
+using LL.Core.Runtimes;
 using LL.Core.Setup;
 using LL.Core.Updates;
 
@@ -16,6 +17,12 @@ namespace LL.App.ViewModels;
 
 /// <summary>A <c>larp</c> release offered by the wizard, flagged as recommended and/or already installed.</summary>
 public sealed record WizardReleaseItem(LarpReleaseInfo Release, bool IsRecommended, bool IsInstalled, string Label);
+
+/// <summary>A runtime the wizard offers for this machine; highlighted ones are the plan's best match for the hardware.</summary>
+public sealed record WizardRuntimeItem(RuntimeRecommendation Recommendation, RuntimeBadge Badge, string Name, string Hint)
+{
+    public bool IsHighlighted => Recommendation.IsHighlighted;
+}
 
 /// <summary>One recommended setting shown on the wizard's last step.</summary>
 public sealed record WizardSettingRow(string Label, string Value);
@@ -34,6 +41,8 @@ public sealed partial class FirstRunWizardViewModel : ViewModelBase
     private readonly LauncherStateStore _state;
     private readonly UpdatesViewModel _updates;
     private LaunchProfile? _recommendedProfile;
+    private IReadOnlyList<LocalLarpInstallation> _installations = [];
+    private bool _isFillingRuntimes;
 
     public FirstRunWizardViewModel(
         ILarpUpdateService larpUpdater,
@@ -64,6 +73,30 @@ public sealed partial class FirstRunWizardViewModel : ViewModelBase
     }
 
     public ObservableCollection<WizardReleaseItem> Releases { get; } = [];
+
+    /// <summary>Catalog runtimes with a channel for this machine (empty without a catalog: the wizard keeps larp-amd's flow).</summary>
+    public ObservableCollection<WizardRuntimeItem> RuntimeItems { get; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RuntimeRecommendationText))]
+    private WizardRuntimeItem? _selectedRuntimeItem;
+
+    public bool HasRuntimeChoice => RuntimeItems.Count > 1;
+
+    public string RuntimeRecommendationText =>
+        SelectedRuntimeItem is { } item
+            ? _localization.Translate(
+                item.IsHighlighted ? "wizard.runtime_recommended" : "wizard.runtime_alternative",
+                new Dictionary<string, string> { ["runtime"] = item.Name, ["channel"] = item.Badge.ChannelLabel ?? item.Badge.RuntimeLabel })
+            : string.Empty;
+
+    partial void OnSelectedRuntimeItemChanged(WizardRuntimeItem? value)
+    {
+        if (!_isFillingRuntimes && value is not null && IsLarpStep)
+        {
+            _ = LoadReleasesSafeAsync();
+        }
+    }
 
     public ObservableCollection<WizardSettingRow> RecommendedRows { get; } = [];
 
@@ -202,17 +235,30 @@ public sealed partial class FirstRunWizardViewModel : ViewModelBase
         try
         {
             Result outcome;
+            RuntimeRecommendation? target = SelectedRuntimeItem?.Recommendation;
             if (SelectedRelease.IsInstalled)
             {
                 LarpStatus = _localization.Translate("wizard.larp_activating", Tag(release));
-                outcome = await _runtimeManager.ActivateTagAsync(release.TagName, cancellationToken).ConfigureAwait(true);
+                string installationId = target is null
+                    ? release.TagName
+                    : FindInstalled(target, release)?.Id ?? release.TagName;
+                outcome = await _runtimeManager.ActivateTagAsync(installationId, cancellationToken).ConfigureAwait(true);
             }
             else
             {
                 LarpStatus = _localization.Translate("wizard.larp_installing", Tag(release));
                 UiProgress<double> progress = new(p => InstallProgress = p * 100.0);
-                Result<string> installed = await _larpUpdater.InstallReleaseAsync(release, progress, cancellationToken).ConfigureAwait(true);
-                outcome = installed.IsSuccess ? Result.Success() : Result.Failure(installed.Error!);
+                if (target is null)
+                {
+                    Result<string> installed = await _larpUpdater.InstallReleaseAsync(release, progress, cancellationToken).ConfigureAwait(true);
+                    outcome = installed.IsSuccess ? Result.Success() : Result.Failure(installed.Error!);
+                }
+                else
+                {
+                    RuntimeInstallRequest request = new(target.Runtime, target.Channel, release, RuntimeInstallMode.Full, null);
+                    Result<RuntimeInstallOutcome> installed = await _larpUpdater.InstallReleaseAsync(request, progress, cancellationToken).ConfigureAwait(true);
+                    outcome = installed.IsSuccess ? Result.Success() : Result.Failure(installed.Error!);
+                }
             }
 
             if (outcome.IsFailure)
@@ -327,24 +373,43 @@ public sealed partial class FirstRunWizardViewModel : ViewModelBase
         LarpStatus = _localization.Translate("wizard.larp_loading");
         try
         {
-            Result<IReadOnlyList<LarpReleaseInfo>> fetched = await _larpUpdater.FetchReleasesAsync(cancellationToken).ConfigureAwait(true);
-            if (fetched.IsFailure)
+            await FillRuntimeItemsAsync(cancellationToken).ConfigureAwait(true);
+            RuntimeRecommendation? target = SelectedRuntimeItem?.Recommendation;
+
+            Result<IReadOnlyList<LarpReleaseInfo>> fetched = target is null
+                ? await _larpUpdater.FetchReleasesAsync(cancellationToken).ConfigureAwait(true)
+                : await _larpUpdater.FetchReleasesAsync(target.Runtime, cancellationToken).ConfigureAwait(true);
+            if (fetched is not { IsSuccess: true })
             {
                 LarpStatus = _localization.Translate(
                     "wizard.larp_fetch_failed",
-                    new Dictionary<string, string> { ["error"] = fetched.Error?.Message ?? string.Empty });
+                    new Dictionary<string, string> { ["error"] = fetched?.Error?.Message ?? string.Empty });
                 return;
             }
 
-            Result<IReadOnlyList<string>>? installedResult = await _runtimeManager.GetInstalledTagsAsync(cancellationToken).ConfigureAwait(true);
-            HashSet<string> installed = installedResult is { IsSuccess: true }
-                ? new HashSet<string>(installedResult.Value, StringComparer.OrdinalIgnoreCase)
-                : [];
+            // Only stable releases built for the chosen channel: the wizard is not the place for RCs.
+            IReadOnlyList<LarpReleaseInfo> offered = target is null
+                ? fetched.Value
+                : RuntimeReleaseFilter.ForChannel(target.Runtime, target.Channel, fetched.Value, includePrereleases: false);
 
-            LarpReleaseInfo? recommended = FirstRunWizardPolicy.PickRecommendedRelease(fetched.Value);
+            HashSet<string> installed = new(StringComparer.OrdinalIgnoreCase);
+            if (target is null)
+            {
+                Result<IReadOnlyList<string>>? installedResult = await _runtimeManager.GetInstalledTagsAsync(cancellationToken).ConfigureAwait(true);
+                if (installedResult is { IsSuccess: true })
+                {
+                    installed.UnionWith(installedResult.Value);
+                }
+            }
+            else
+            {
+                installed.UnionWith(offered.Where(r => FindInstalled(target, r) is not null).Select(static r => r.TagName));
+            }
+
+            LarpReleaseInfo? recommended = FirstRunWizardPolicy.PickRecommendedRelease(offered);
 
             Releases.Clear();
-            foreach (LarpReleaseInfo release in fetched.Value.OrderByDescending(static r => r.PublishedAt))
+            foreach (LarpReleaseInfo release in offered.OrderByDescending(static r => r.PublishedAt))
             {
                 bool isRecommended = ReferenceEquals(release, recommended);
                 bool isInstalled = installed.Contains(release.TagName);
@@ -387,7 +452,9 @@ public sealed partial class FirstRunWizardViewModel : ViewModelBase
             return;
         }
 
-        _recommendedProfile = _presetEngine.RecommendProfile(hardware, _state.Profile);
+        _recommendedProfile = _state.ResolveActiveRuntime() is { } runtime
+            ? runtime.Adapter.RecommendProfile(runtime.Manifest, hardware, _state.Profile)
+            : _presetEngine.RecommendProfile(hardware, _state.Profile);
         HasRecommendation = true;
         HardwareSummary = $"{hardware.GpuName} · {hardware.VramGb:0.#} GB VRAM · {hardware.CpuName}";
         FillRecommendedRows(_recommendedProfile);
@@ -399,10 +466,10 @@ public sealed partial class FirstRunWizardViewModel : ViewModelBase
         RecommendedRows.Add(new WizardSettingRow(
             _localization.Translate("graphics.console_label"),
             p.Console == ConsoleProfile.SeriesX ? "Xbox Series X" : "Xbox Series S"));
-        RecommendedRows.Add(new WizardSettingRow(_localization.Translate("graphics.display_mode_label"), p.DisplayMode.ToString()));
-        RecommendedRows.Add(new WizardSettingRow(_localization.Translate("graphics.upscaler_label"), p.Upscaler.ToString()));
-        RecommendedRows.Add(new WizardSettingRow(_localization.Translate("graphics.framegen_label"), p.FrameGeneration.ToString()));
-        RecommendedRows.Add(new WizardSettingRow(_localization.Translate("graphics.low_latency_label"), p.LowLatency.ToString()));
+        RecommendedRows.Add(new WizardSettingRow(_localization.Translate("graphics.display_mode_label"), EnumLabel("display_mode", p.DisplayMode)));
+        RecommendedRows.Add(new WizardSettingRow(_localization.Translate("graphics.upscaler_label"), EnumLabel("upscaler", p.Upscaler)));
+        RecommendedRows.Add(new WizardSettingRow(_localization.Translate("graphics.framegen_label"), EnumLabel("frame_generation", p.FrameGeneration)));
+        RecommendedRows.Add(new WizardSettingRow(_localization.Translate("graphics.low_latency_label"), EnumLabel("low_latency", p.LowLatency)));
         RecommendedRows.Add(new WizardSettingRow(
             _localization.Translate("graphics.stream_budget_label"),
             p.StreamBudgetMb is int mb
@@ -412,6 +479,10 @@ public sealed partial class FirstRunWizardViewModel : ViewModelBase
             _localization.Translate("wizard.settings_hdr"),
             _localization.Translate(p.HdrEnabled ? "wizard.yes" : "wizard.no")));
     }
+
+    private string EnumLabel<T>(string typeKey, T value)
+        where T : struct, Enum =>
+        OptionChoices.ForEnum(_localization, typeKey, [value])[0].Label;
 
     private string BuildReleaseLabel(LarpReleaseInfo release, bool isRecommended, bool isInstalled)
     {
@@ -450,7 +521,99 @@ public sealed partial class FirstRunWizardViewModel : ViewModelBase
         }
 
         SelectedRelease = Releases.FirstOrDefault(r => r.Release.TagName == selectedTag);
+
+        string? runtimeId = SelectedRuntimeItem?.Recommendation.Runtime.Id;
+        WizardRuntimeItem[] runtimes = [.. RuntimeItems.Select(item =>
+        {
+            string channel = RuntimeText.Channel(_localization, item.Recommendation.Channel);
+            return item with
+            {
+                Badge = item.Badge with { ChannelLabel = channel },
+                Hint = _localization.Translate(item.IsHighlighted ? "wizard.runtime_badge_recommended" : "wizard.runtime_badge_compatible")
+            };
+        })];
+        _isFillingRuntimes = true;
+        try
+        {
+            RuntimeItems.Clear();
+            foreach (WizardRuntimeItem item in runtimes)
+            {
+                RuntimeItems.Add(item);
+            }
+
+            SelectedRuntimeItem = RuntimeItems.FirstOrDefault(i => i.Recommendation.Runtime.Id == runtimeId);
+        }
+        finally
+        {
+            _isFillingRuntimes = false;
+        }
+
+        OnPropertyChanged(nameof(RuntimeRecommendationText));
     }
+
+    private async Task LoadReleasesSafeAsync()
+    {
+        try
+        {
+            await LoadReleasesAsync(CancellationToken.None).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LarpStatus = _localization.Translate("wizard.larp_fetch_failed", new Dictionary<string, string> { ["error"] = ex.Message });
+        }
+    }
+
+    /// <summary>Lists the catalog runtimes for this machine (detecting the hardware first if needed), best match selected.</summary>
+    private async Task FillRuntimeItemsAsync(CancellationToken cancellationToken)
+    {
+        await _state.EnsureRuntimeCatalogAsync(cancellationToken).ConfigureAwait(true);
+        if (_state.RuntimeCatalog is not { } catalog)
+        {
+            return;
+        }
+
+        if (_state.Hardware is null)
+        {
+            Result<HardwareProfile>? detected = await _hardwareDetector.DetectAsync(cancellationToken).ConfigureAwait(true);
+            if (detected is { IsSuccess: true })
+            {
+                _state.UpdateHardware(detected.Value);
+            }
+        }
+
+        Result<IReadOnlyList<LocalLarpInstallation>>? listed = await _runtimeManager.GetInstallationsAsync(cancellationToken).ConfigureAwait(true);
+        _installations = listed is { IsSuccess: true } ? listed.Value : [];
+
+        string? keepId = SelectedRuntimeItem?.Recommendation.Runtime.Id;
+        _isFillingRuntimes = true;
+        try
+        {
+            RuntimeItems.Clear();
+            foreach (RuntimeRecommendation recommendation in catalog.RecommendRuntimes(_state.Hardware))
+            {
+                string channel = RuntimeText.Channel(_localization, recommendation.Channel);
+                RuntimeBadge badge = new(recommendation.Runtime.Id, recommendation.Runtime.BadgeShort, channel);
+                string hint = _localization.Translate(recommendation.IsHighlighted ? "wizard.runtime_badge_recommended" : "wizard.runtime_badge_compatible");
+                RuntimeItems.Add(new WizardRuntimeItem(recommendation, badge, recommendation.Runtime.DisplayName, hint));
+            }
+
+            SelectedRuntimeItem = RuntimeItems.FirstOrDefault(i => i.Recommendation.Runtime.Id == keepId) ?? RuntimeItems.FirstOrDefault();
+        }
+        finally
+        {
+            _isFillingRuntimes = false;
+        }
+
+        OnPropertyChanged(nameof(HasRuntimeChoice));
+    }
+
+    /// <summary>An installation of <paramref name="release"/> for the recommended runtime and channel, if there is one.</summary>
+    private LocalLarpInstallation? FindInstalled(RuntimeRecommendation target, LarpReleaseInfo release) =>
+        _installations.FirstOrDefault(i =>
+            string.Equals(i.RuntimeId, target.Runtime.Id, StringComparison.OrdinalIgnoreCase) &&
+            (i.ChannelId is null || string.Equals(i.ChannelId, target.Channel.Id, StringComparison.OrdinalIgnoreCase)) &&
+            (string.Equals(i.Id, release.TagName, StringComparison.OrdinalIgnoreCase) ||
+             i.Id.EndsWith("/" + release.TagName, StringComparison.OrdinalIgnoreCase)));
 
     private static Dictionary<string, string> Tag(LarpReleaseInfo release) => new() { ["tag"] = release.TagName };
 }

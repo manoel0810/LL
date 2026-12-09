@@ -73,7 +73,6 @@ if (-not $hasChanges) {
 
 [void] $sb.AppendLine('### Downloads')
 [void] $sb.AppendLine("- **Windows**: ``LL-$Version-win-x64.zip`` / ``LL-$Version-win-arm64.zip``")
-[void] $sb.AppendLine("- **macOS**: ``LL-$Version-osx-arm64.zip`` (Apple Silicon) / ``LL-$Version-osx-x64.zip`` (Intel) — app sem notarização: na primeira execução use clique direito > Abrir.")
 [void] $sb.AppendLine("- **Linux**: ``LL-$Version-linux-x64.zip`` / ``LL-$Version-linux-arm64.zip`` — rode ``Packaging/linux/install-desktop.sh`` para criar o atalho.")
 [void] $sb.AppendLine('- Builds self-contained (não exigem .NET instalado). Cada pacote tem um arquivo `.sha256` usado pelo auto-updater do LL.')
 [void] $sb.AppendLine('- O LL não contém arquivos, chaves ou assets de jogos (BYOF).')

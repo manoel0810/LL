@@ -1,28 +1,36 @@
-using System.Text.RegularExpressions;
+using LL.Core.Runtimes;
 
 namespace LL.Core.Updates;
 
 /// <summary>
-/// Parses GitHub Release markdown notes from <c>iceboerg00/larp-amd</c> into structured sections and upgrade alerts.
+/// Parses GitHub Release markdown notes into structured sections and upgrade alerts. <see cref="Analyze"/> uses the
+/// <c>iceboerg00/larp-amd</c> rules; catalog runtimes go through <see cref="RuntimeChangelogAnalyzer"/>.
 /// </summary>
-public static partial class ChangelogParser
+public static class ChangelogParser
 {
-    public static ChangelogAnalysis Analyze(string? markdown)
+    /// <summary>The <c>larp-amd</c> rules; kept identical to <c>runtimes-catalog/larp-amd.json</c> (checked by a test).</summary>
+    public static RuntimeChangelogRules LarpAmdRules { get; } = new(
+        ImpactScopeRegex: @"shader\s+recompile\**\s*:",
+        FullRegex: @"recompile\**\s*:\s*\**\s*yes",
+        NoneRegex: @"recompile\**\s*:\s*\**\s*no\b",
+        WaveLanesResetRegex: @"wave_lanes\s*=\s*32.*?back\s+to\s+[`""']?(default|auto)[`""']?");
+
+    public static ChangelogAnalysis Analyze(string? markdown) =>
+        RuntimeChangelogAnalyzer.Analyze(LarpAmdRules, markdown);
+
+    /// <summary>Groups <c>- </c>/<c>* </c> bullets under their nearest <c>##</c> heading ("Highlights" before any).</summary>
+    public static IReadOnlyList<ChangelogSection> ParseSections(string? markdown)
     {
+        List<ChangelogSection> sections = [];
         if (string.IsNullOrWhiteSpace(markdown))
         {
-            return new ChangelogAnalysis(false, false, []);
+            return sections;
         }
 
-        bool requiresShaderRecompile = ShaderRecompileRegex().IsMatch(markdown);
-        bool suggestsWaveLanesReset = WaveLanesResetRegex().IsMatch(markdown);
-
-        List<ChangelogSection> sections = [];
         string? currentHeading = null;
         List<string> currentItems = [];
 
-        string[] lines = markdown.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-        foreach (string rawLine in lines)
+        foreach (string rawLine in SplitLines(markdown))
         {
             string trimmed = rawLine.Trim();
             if (trimmed.Length == 0)
@@ -46,9 +54,11 @@ public static partial class ChangelogParser
         }
 
         FlushSection(sections, currentHeading, currentItems);
-
-        return new ChangelogAnalysis(requiresShaderRecompile, suggestsWaveLanesReset, sections);
+        return sections;
     }
+
+    internal static string[] SplitLines(string markdown) =>
+        markdown.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
 
     private static void FlushSection(List<ChangelogSection> sections, string? heading, List<string> items)
     {
@@ -57,10 +67,4 @@ public static partial class ChangelogParser
             sections.Add(new ChangelogSection(heading, [.. items]));
         }
     }
-
-    [GeneratedRegex(@"shader\s+recompile\*{0,2}\s*:\s*\*{0,2}\s*yes", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex ShaderRecompileRegex();
-
-    [GeneratedRegex(@"wave_lanes\s*=\s*32.*?back\s+to\s+[`""']?(default|auto)[`""']?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex WaveLanesResetRegex();
 }

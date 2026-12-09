@@ -49,16 +49,23 @@ public sealed class HeadlessUiRenderTests
 
             // Replace network release client with deterministic offline release stub for visual verification
             ILarpUpdateService fakeUpdater = Substitute.For<ILarpUpdateService>();
-            fakeUpdater.FetchReleasesAsync(Arg.Any<CancellationToken>())
-                .Returns(Result<IReadOnlyList<LarpReleaseInfo>>.Success(
+            IReadOnlyList<LarpReleaseInfo> fakeReleases =
                 [
                     new LarpReleaseInfo(
                         "v2026.12.06-amd-4.6",
                         "amd-4.6: RX 9000 shader crash fixed, ultrawide monitors",
                         DateTimeOffset.UtcNow,
                         "**Shader recompile: yes**\n## Changelog\n### Crashes\n- **RX 9000** crash while building shaders fixed (`amdxc64.dll`).\n- Slow after respawn fixed ([#348](https://github.com/iceboerg00/larp-amd/issues/348)).\n### Display\n- *Ultrawide* monitors now keep the correct aspect ratio.",
-                        [])
-                ]));
+                        [
+                            new ReleaseAssetInfo("larp-amd-4.6.zip", 48L * 1024 * 1024, "https://example.invalid/larp-amd-4.6.zip", "sha256:" + new string('a', 64)),
+                            // Same stub answers every runtime: the wizard's AMD recommendation is LarpCity windows-amd.
+                            new ReleaseAssetInfo("larp-v4.6-windows-amd-FULL.zip", 900L * 1024 * 1024, "https://example.invalid/larp-v4.6-windows-amd-FULL.zip", "sha256:" + new string('b', 64))
+                        ])
+                ];
+            fakeUpdater.FetchReleasesAsync(Arg.Any<CancellationToken>())
+                .Returns(Result<IReadOnlyList<LarpReleaseInfo>>.Success(fakeReleases));
+            fakeUpdater.FetchReleasesAsync(Arg.Any<LL.Core.Runtimes.RuntimeManifest>(), Arg.Any<CancellationToken>())
+                .Returns(Result<IReadOnlyList<LarpReleaseInfo>>.Success(fakeReleases));
             services.AddSingleton(fakeUpdater);
 
             ISelfUpdateService fakeSelf = Substitute.For<ISelfUpdateService>();
@@ -124,6 +131,7 @@ public sealed class HeadlessUiRenderTests
 
             await mainVm.Play.VerifyInstallationsAsync();
             await mainVm.Play.RefreshInstallationsAsync();
+            await mainVm.Updates.RefreshLocalStateAsync(); // startup does this in MainWindowViewModel.InitializeAsync
             Assert.Equal(2, mainVm.Play.Installations.Count);
             Assert.Contains(mainVm.Play.Installations, static i => i.IsManaged);
             Assert.Contains(mainVm.Play.Installations, static i => !i.IsManaged);
@@ -187,7 +195,7 @@ public sealed class HeadlessUiRenderTests
             Avalonia.Controls.ComboBox? installCombo = Avalonia.VisualTree.VisualExtensions
                 .GetVisualDescendants(window)
                 .OfType<Avalonia.Controls.ComboBox>()
-                .FirstOrDefault(static c => c.ItemsSource is System.Collections.ObjectModel.ObservableCollection<LocalLarpInstallation>);
+                .FirstOrDefault(static c => c.ItemsSource is System.Collections.ObjectModel.ObservableCollection<InstallationChoice>);
             Assert.NotNull(installCombo);
             sv.Offset = new Vector(0, 300);
             installCombo.IsDropDownOpen = true;
@@ -408,6 +416,88 @@ public sealed class HeadlessUiRenderTests
             {
                 Assert.NotNull(settingsFrame);
             }
+
+            // M4: runtime catalog card (both bundled runtimes, no skipped files)
+            Assert.Equal(2, mainVm.Settings.CatalogRuntimes.Count);
+            Assert.False(mainVm.Settings.HasCatalogIssues);
+            sv.ScrollToEnd();
+            PumpFrames();
+            using (Bitmap? catalogFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(catalogFrame);
+                catalogFrame.Save(Path.Combine(scratchDir, "v11_settings_catalog.png"));
+            }
+
+            // M4: Updates for LarpCity — runtime, channel ("Automático" = windows-amd on this AMD machine), RC and package card
+            mainVm.NavigateTo(LauncherSection.Updates);
+            mainVm.Updates.SelectedRuntime = mainVm.Updates.RuntimeOptions.Single(static o => o.Manifest.Id == LL.Core.Runtimes.RuntimeIds.LarpCity);
+            await mainVm.Updates.CheckForUpdatesAsync();
+            PumpFrames();
+            Assert.True(mainVm.Updates.HasChannelChoice);
+            Assert.Equal("windows-amd", mainVm.Updates.EffectiveChannel?.Id);
+            Assert.Contains("windows-amd-FULL.zip", mainVm.Updates.PackageText, StringComparison.Ordinal);
+            Assert.Equal(2, mainVm.Updates.InstalledInstallations.Count);
+            Assert.NotNull(mainVm.Updates.SelectedInstalled);
+            using (Bitmap? cityUpdatesFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(cityUpdatesFrame);
+                cityUpdatesFrame.Save(Path.Combine(scratchDir, "v11_updates_larpcity.png"));
+            }
+
+            mainVm.NavigateTo(LauncherSection.Graphics);
+            PumpFrames();
+            using (Bitmap? graphicsFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(graphicsFrame);
+                graphicsFrame.Save(Path.Combine(scratchDir, "v11_graphics.png"));
+            }
+
+            // M5: Controls for LarpCity in pt-BR (verifies DualSense touchpad, haptics & trigger strength labels)
+            string larpCityExeDir = Path.Combine(tempWs, "runtimes", LL.Core.Runtimes.RuntimeIds.LarpCity, "windows-amd", "v1.3.0", "bin");
+            Directory.CreateDirectory(Path.Combine(larpCityExeDir, "shader-replace"));
+            await File.WriteAllTextAsync(Path.Combine(larpCityExeDir, "larp.exe"), "stub");
+            await File.WriteAllTextAsync(Path.Combine(Path.GetDirectoryName(larpCityExeDir)!, "FRAME-GENERATION.md"), "# LarpCity");
+            await state.ApplyInstallationAsync(new LocalLarpInstallation(
+                "larpcity/windows-amd/v1.3.0",
+                "v1.3.0",
+                Path.GetDirectoryName(larpCityExeDir)!,
+                Path.Combine(larpCityExeDir, "larp.exe"),
+                paths.DataDirectory,
+                Path.Combine(paths.DataDirectory, "options.ini"),
+                IsManaged: true,
+                RuntimeId: LL.Core.Runtimes.RuntimeIds.LarpCity,
+                ChannelId: "windows-amd"));
+            mainVm.NavigateTo(LauncherSection.Controls);
+            PumpFrames();
+            Assert.True(mainVm.Controls.ShowDualSenseHaptics);
+            Assert.DoesNotContain(mainVm.Controls.TriggerStrengthOptions, static o => o.Label.StartsWith("[missing:", StringComparison.Ordinal));
+            using (Bitmap? controlsFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(controlsFrame);
+                controlsFrame.Save(Path.Combine(scratchDir, "v11_controls_larpcity.png"));
+            }
+
+            // English (en-US): every section renders from the second official catalog (M1.5)
+            Assert.True(loc.SetLocale("en-US"));
+            Assert.Equal("Play", loc.Translate("nav.play"));
+            Assert.Equal(100, loc.GetCoverage("en-US").Percentage);
+            foreach (LauncherSection section in Enum.GetValues<LauncherSection>())
+            {
+                mainVm.NavigateTo(section);
+                PumpFrames();
+                using Bitmap? englishFrame = window.CaptureRenderedFrame();
+                Assert.NotNull(englishFrame);
+                englishFrame.Save(Path.Combine(scratchDir, $"v10_en_{section.ToString().ToLowerInvariant()}.png"));
+            }
+
+            wizard.Open();
+            PumpFrames();
+            using (Bitmap? englishWizardFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(englishWizardFrame);
+                englishWizardFrame.Save(Path.Combine(scratchDir, "v10_en_wizard.png"));
+            }
+            wizard.Close();
 
             window.Close();
         }
