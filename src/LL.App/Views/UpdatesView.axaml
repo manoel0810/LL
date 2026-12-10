@@ -201,11 +201,13 @@
         <Button Classes="ll-secondary"
                 HorizontalAlignment="Left"
                 IsVisible="{Binding AvailableSelfUpdate, Converter={x:Static ObjectConverters.IsNotNull}}"
+                IsEnabled="{Binding !IsBusy}"
                 Command="{Binding StageSelfUpdateCommand}"
                 Content="{loc:Tr updates.self_stage_button}" />
         <Button Classes="ll-primary"
                 HorizontalAlignment="Left"
                 IsVisible="{Binding IsSelfUpdateStaged}"
+                IsEnabled="{Binding !IsBusy}"
                 Command="{Binding InstallStagedSelfUpdateCommand}"
                 Content="{loc:Tr updates.self_install_button}" />
       </StackPanel>

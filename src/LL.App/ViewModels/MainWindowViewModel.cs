@@ -150,7 +150,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsSettingsActive));
         RefreshHeaderChrome();
 
-        if (value == LauncherSection.Updates && Updates.AvailableReleases.Count == 0 && !Updates.IsBusy)
+        if (value == LauncherSection.Updates && !Updates.HasFetchedReleases && !Updates.IsBusy)
         {
             _ = AutoFetchUpdatesSafeAsync();
         }
