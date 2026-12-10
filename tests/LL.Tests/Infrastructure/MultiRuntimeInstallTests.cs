@@ -333,14 +333,17 @@ public sealed class MultiRuntimeInstallTests : IDisposable
     }
 
     [Fact]
-    public async Task FetchReleases_UsesTheRuntimesRepositoryAndStampsItsId()
+    public async Task FetchReleases_UsesTheRuntimesForgeAndRepositoryAndStampsItsId()
     {
-        _client.FetchReleasesAsync("larpcity", "larp", Arg.Any<CancellationToken>())
+        // LarpCity moved from GitHub to its own Forgejo server (2026-12-10).
+        Assert.Equal(RuntimeSourceKind.Forgejo, _city.Source.Kind);
+        _client.FetchForgejoReleasesAsync(new Uri("https://git.larpcity.xyz/"), "larpcity", "larp", Arg.Any<CancellationToken>())
             .Returns(Result<IReadOnlyList<LarpReleaseInfo>>.Success([RuntimeTestData.LarpCityStable130 with { RuntimeId = RuntimeIds.LarpAmd }]));
 
         Result<IReadOnlyList<LarpReleaseInfo>> releases = await _updater.FetchReleasesAsync(_city);
 
         Assert.Equal(RuntimeIds.LarpCity, Assert.Single(releases.Value).RuntimeId);
+        await _client.DidNotReceive().FetchReleasesAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -529,6 +532,116 @@ public sealed class MultiRuntimeInstallTests : IDisposable
         Result<LocalLarpInstallation> registered = await _manager.RegisterExternalInstallationAsync(root);
         Assert.True(registered.IsSuccess, registered.Error?.Message);
         return registered.Value;
+    }
+
+    /// <summary>
+    /// LarpCity Neo (experimental): FULL zip with a LarpNeo/ root and sha256.txt beside it. It installs under
+    /// runtimes/larpcity-neo/ and uses the shared data/ like every other installation.
+    /// </summary>
+    [Fact]
+    public async Task Full_LarpCityNeo_InstallsAndSharesTheSaves()
+    {
+        RuntimeManifest neo = RuntimeTestData.LoadBundled(RuntimeIds.LarpCityNeo);
+        // Same top level as the real neo-t6 zip: README-NEO.txt sits beside the LarpNeo/ folder.
+        (string url, string sha) = Package("neo", new Dictionary<string, string>
+        {
+            ["README-NEO.txt"] = "readme",
+            ["LarpNeo/LarpNeo.exe"] = "frontend",
+            ["LarpNeo/bin/larp.exe"] = "neo-t6",
+            ["LarpNeo/bin/package.txt"] = "neo-t6",
+            ["LarpNeo/BUILD.txt"] = "Build: neo-t6 (d9456f1)",
+            ["LarpNeo/README-NEO.txt"] = "readme"
+        });
+        _texts["https://git.larpcity.xyz/sha256.txt"] = $"{sha}  larpcity-neo-t6-windows-nvidia-FULL.zip\nffff  LarpNeo/bin/larp.exe\n";
+        LarpReleaseInfo t6 = new("neo-t6", "Test 6", DateTimeOffset.UtcNow, string.Empty,
+            [
+                new ReleaseAssetInfo("larpcity-neo-t6-windows-nvidia-FULL.zip", 1, url),
+                new ReleaseAssetInfo("sha256.txt", 1, "https://git.larpcity.xyz/sha256.txt")
+            ],
+            RuntimeId: RuntimeIds.LarpCityNeo);
+
+        Result<RuntimeInstallOutcome> result = await _updater.InstallReleaseAsync(
+            new RuntimeInstallRequest(neo, neo.FindChannel("windows-nvidia")!, t6, RuntimeInstallMode.Full));
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal("larpcity-neo/windows-nvidia/neo-t6", result.Value.Installation.Id);
+        LocalLarpInstallation listed = Assert.Single((await _manager.GetInstallationsAsync()).Value, static i => i.RuntimeId == RuntimeIds.LarpCityNeo);
+        Assert.Equal(_paths.DataDirectory, listed.DataDirectoryPath);
+        Assert.Equal("neo-t6", await File.ReadAllTextAsync(listed.ExecutablePath));
+        Assert.Equal(Path.Combine(listed.RootPath, "bin", "larp.exe"), listed.ExecutablePath);
+        Assert.True(File.Exists(Path.Combine(listed.RootPath, "LarpNeo.exe")));
+    }
+
+    [Fact]
+    public async Task LocalFolders_UseTheSharedSavesAndKeepTheirOwnOptions()
+    {
+        LocalLarpInstallation local = await RegisterLocalCityFolderAsync("larp-v1.3.0-windows-FULL");
+
+        LocalLarpInstallation listed = Assert.Single((await _manager.GetInstallationsAsync()).Value, i => i.Id == local.Id);
+        Assert.Equal(_paths.DataDirectory, local.DataDirectoryPath);
+        Assert.Equal(_paths.DataDirectory, listed.DataDirectoryPath);
+        Assert.Equal(Path.Combine(local.RootPath, "data", "options.ini"), listed.OptionsIniPath);
+    }
+
+    [Fact]
+    public async Task AdoptLocalSaves_CopiesTheNewestLocalSavesOnceAndLeavesTheFoldersAlone()
+    {
+        LocalLarpInstallation older = await RegisterLocalCityFolderAsync("older");
+        LocalLarpInstallation newer = await RegisterLocalCityFolderAsync("newer");
+        string olderSave = await WriteLocalAsync(older, "data/7952987A/saves/slot/0", "OLD", DateTime.UtcNow.AddDays(-2));
+        string newerSave = await WriteLocalAsync(newer, "data/7952987A/saves/slot/0", "NEW", DateTime.UtcNow.AddHours(-1));
+        await WriteLocalAsync(newer, "data/7952987A/settings.ini", "fps=60", DateTime.UtcNow);
+        await WriteLocalAsync(newer, "data/cache/huge.bin", "cache", DateTime.UtcNow);
+        Directory.CreateDirectory(_paths.DataDirectory);
+        await File.WriteAllTextAsync(Path.Combine(_paths.DataDirectory, "options.ini"), "kept");
+
+        Result<AdoptedLocalSaves?> first = await _manager.AdoptLocalSavesAsync();
+        Result<AdoptedLocalSaves?> second = await _manager.AdoptLocalSavesAsync();
+
+        Assert.True(first.IsSuccess, first.Error?.Message);
+        Assert.Equal("newer", first.Value?.FolderName);
+        Assert.Equal(2, first.Value?.FileCount);
+        Assert.Null(second.Value); // the shared folder has saves now: never copied again
+        Assert.Equal("NEW", await File.ReadAllTextAsync(Path.Combine(_paths.DataDirectory, "7952987A", "saves", "slot", "0")));
+        Assert.Equal("fps=60", await File.ReadAllTextAsync(Path.Combine(_paths.DataDirectory, "7952987A", "settings.ini")));
+        Assert.Equal("kept", await File.ReadAllTextAsync(Path.Combine(_paths.DataDirectory, "options.ini")));
+        Assert.False(Directory.Exists(Path.Combine(_paths.DataDirectory, "cache")));
+        Assert.False(Directory.Exists(Path.Combine(_paths.WorkspaceDirectory, "data.adopting")));
+        Assert.Equal("OLD", await File.ReadAllTextAsync(olderSave));
+        Assert.Equal("NEW", await File.ReadAllTextAsync(newerSave));
+    }
+
+    [Fact]
+    public async Task AdoptLocalSaves_DoesNothingWithoutLocalSaves()
+    {
+        await RegisterLocalCityFolderAsync("no-saves");
+
+        Result<AdoptedLocalSaves?> result = await _manager.AdoptLocalSavesAsync();
+
+        Assert.True(result.IsSuccess);
+        Assert.Null(result.Value);
+    }
+
+    [Fact]
+    public async Task GetInstallationSize_AddsUpEveryFileInTheFolder()
+    {
+        LocalLarpInstallation local = await RegisterLocalCityFolderAsync("sized");
+        long expected = Directory.EnumerateFiles(local.RootPath, "*", SearchOption.AllDirectories).Sum(static f => new FileInfo(f).Length);
+
+        Result<long> size = await _manager.GetInstallationSizeAsync(local);
+
+        Assert.True(size.IsSuccess);
+        Assert.True(expected > 0);
+        Assert.Equal(expected, size.Value);
+    }
+
+    private static async Task<string> WriteLocalAsync(LocalLarpInstallation local, string relative, string content, DateTime writtenUtc)
+    {
+        string path = Path.Combine(local.RootPath, relative.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await File.WriteAllTextAsync(path, content);
+        File.SetLastWriteTimeUtc(path, writtenUtc);
+        return path;
     }
 
     private RuntimeInstallRequest Request(

@@ -9,7 +9,7 @@ using LL.Core.Runtimes;
 namespace LL.App.ViewModels;
 
 /// <summary>The runtime (and channel) a settings screen is configuring, shown as a pill above it.</summary>
-public sealed record RuntimeBadge(string RuntimeId, string RuntimeLabel, string? ChannelLabel)
+public sealed record RuntimeBadge(string RuntimeId, string RuntimeLabel, string? ChannelLabel, bool IsExperimental = false)
 {
     public bool HasChannel => !string.IsNullOrEmpty(ChannelLabel);
 
@@ -27,11 +27,11 @@ public sealed record RuntimeBadge(string RuntimeId, string RuntimeLabel, string?
         if (state.ActiveInstallation is { } installation)
         {
             InstallationChoice described = RuntimeText.Describe(localization, state.RuntimeCatalog, installation);
-            return new RuntimeBadge(installation.RuntimeId, described.RuntimeLabel, described.ChannelLabel);
+            return new RuntimeBadge(installation.RuntimeId, described.RuntimeLabel, described.ChannelLabel, described.IsExperimental);
         }
 
         RuntimeManifest? runtime = state.RuntimeCatalog?.Find(state.ActiveRuntimeId);
-        return new RuntimeBadge(state.ActiveRuntimeId, runtime?.BadgeShort ?? state.ActiveRuntimeId, null);
+        return new RuntimeBadge(state.ActiveRuntimeId, runtime?.BadgeShort ?? state.ActiveRuntimeId, null, runtime?.IsExperimental ?? false);
     }
 }
 

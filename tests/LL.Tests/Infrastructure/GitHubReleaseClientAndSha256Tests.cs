@@ -243,6 +243,67 @@ public sealed class GitHubReleaseClientAndSha256Tests : IDisposable
         Assert.Equal(expectedCode, result.Error?.Code);
     }
 
+    /// <summary>
+    /// git.larpcity.xyz (Forgejo 17) pages releases 50 at a time and publishes no per-asset digest; the client
+    /// reads both pages (64 releases on 2026-12-10), keeps the notes' checksum table and caches the answer.
+    /// </summary>
+    [Fact]
+    public async Task FetchForgejoReleasesAsync_ReadsBothPagesFromTheServersApi()
+    {
+        string hash = new('A', 64);
+        string Page(int from, int count) => "[" + string.Join(",", Enumerable.Range(from, count).Select(i => $$"""
+            {
+              "tag_name": "v1.{{i}}.0",
+              "name": "LarpCity v1.{{i}}.0",
+              "draft": false,
+              "prerelease": false,
+              "published_at": "2026-11-{{(i % 28) + 1:00}}T00:00:00Z",
+              "body": "larp-v1.{{i}}.0-windows-FULL.zip   {{hash}}",
+              "assets": [
+                { "id": {{i}}, "name": "larp-v1.{{i}}.0-windows-FULL.zip", "size": 10, "uuid": "x", "type": "attachment",
+                  "browser_download_url": "https://git.larpcity.xyz/larpcity/larp/releases/download/v1.{{i}}.0/larp-v1.{{i}}.0-windows-FULL.zip" }
+              ]
+            }
+            """)) + "]";
+
+        List<string> requested = [];
+        using HttpClient http = new(new StubHttpMessageHandler(request =>
+        {
+            requested.Add(request.RequestUri!.ToString());
+            return request.RequestUri!.Query switch
+            {
+                "?limit=50&page=1" => Json(Page(0, 50)),
+                "?limit=50&page=2" => Json(Page(50, 14)),
+                _ => new HttpResponseMessage(HttpStatusCode.NotFound)
+            };
+        }));
+        GitHubReleaseClient client = new(http);
+
+        Result<IReadOnlyList<LarpReleaseInfo>> result = await client.FetchForgejoReleasesAsync(new Uri("https://git.larpcity.xyz/"), "larpcity", "larp");
+        await client.FetchForgejoReleasesAsync(new Uri("https://git.larpcity.xyz"), "larpcity", "larp");
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal(64, result.Value.Count);
+        Assert.Equal(
+            ["https://git.larpcity.xyz/api/v1/repos/larpcity/larp/releases?limit=50&page=1",
+             "https://git.larpcity.xyz/api/v1/repos/larpcity/larp/releases?limit=50&page=2"],
+            requested);
+        ReleaseAssetInfo asset = result.Value.Single(r => r.TagName == "v1.3.0").Assets.Single();
+        Assert.StartsWith("https://git.larpcity.xyz/", asset.DownloadUrl, StringComparison.Ordinal);
+        Assert.NotNull(asset.Sha256Digest);
+    }
+
+    [Fact]
+    public async Task FetchForgejoReleasesAsync_RefusesPlainHttp()
+    {
+        using HttpClient http = new(new StubHttpMessageHandler(_ => throw new InvalidOperationException("no request expected")));
+
+        Result<IReadOnlyList<LarpReleaseInfo>> result = await new GitHubReleaseClient(http)
+            .FetchForgejoReleasesAsync(new Uri("http://git.larpcity.xyz/"), "larpcity", "larp");
+
+        Assert.Equal("forge.invalid_url", result.Error?.Code);
+    }
+
     private sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
     {
         public DateTimeOffset Now { get; set; } = start;

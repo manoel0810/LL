@@ -1,5 +1,6 @@
 using LL.Core.Hardware;
 using LL.Core.Runtimes;
+using LL.Core.Updates;
 using Xunit;
 
 namespace LL.Tests.Runtimes;
@@ -170,5 +171,96 @@ public sealed class RuntimeCatalogTests
         RuntimeCatalog catalog = RuntimeCatalog.Create([RuntimeTestData.LoadBundled(RuntimeIds.LarpAmd)]);
 
         Assert.Empty(catalog.RecommendRuntimes(RuntimeTestData.Hardware(HostOs.MacOs, GpuVendor.Apple)));
+    }
+
+    private static RuntimeCatalog CatalogWithNeo() =>
+        RuntimeCatalog.Create([
+            RuntimeTestData.LoadBundled(RuntimeIds.LarpAmd),
+            RuntimeTestData.LoadBundled(RuntimeIds.LarpCityNeo),
+            RuntimeTestData.LoadBundled(RuntimeIds.LarpCity)]);
+
+    [Fact]
+    public void LarpCityNeo_IsExperimentalAndListedLast()
+    {
+        RuntimeCatalog catalog = CatalogWithNeo();
+        RuntimeManifest neo = catalog.Find(RuntimeIds.LarpCityNeo)!;
+
+        Assert.True(neo.IsExperimental);
+        Assert.False(catalog.Find(RuntimeIds.LarpCity)!.IsExperimental);
+        Assert.Equal([RuntimeIds.LarpAmd, RuntimeIds.LarpCity, RuntimeIds.LarpCityNeo], catalog.Runtimes.Select(static r => r.Id));
+        Assert.Equal(RuntimeIds.LarpAmd, catalog.DefaultRuntime?.Id);
+        Assert.Equal(RuntimeSourceKind.Forgejo, neo.Source.Kind);
+        Assert.Equal("larpcity-neo", neo.Source.Repository);
+        Assert.False(neo.Capabilities.SupportsIncrementalUpdate);
+        Assert.False(neo.Capabilities.SupportsLangFlag);
+    }
+
+    [Theory]
+    [InlineData(GpuVendor.Nvidia, "windows-nvidia")]
+    [InlineData(GpuVendor.Amd, "windows-amd")]
+    public void RecommendRuntimes_ListsNeoLastAndNeverHighlightsIt(GpuVendor vendor, string neoChannel)
+    {
+        IReadOnlyList<RuntimeRecommendation> recommendations = CatalogWithNeo().RecommendRuntimes(RuntimeTestData.Hardware(HostOs.Windows, vendor));
+
+        RuntimeRecommendation last = recommendations[^1];
+        Assert.Equal(RuntimeIds.LarpCityNeo, last.Runtime.Id);
+        Assert.Equal(neoChannel, last.Channel.Id);
+        Assert.False(last.IsHighlighted);
+        Assert.Contains(recommendations, static r => r.IsHighlighted && r.Runtime.Id == RuntimeIds.LarpCity);
+    }
+
+    [Fact]
+    public void RecommendRuntimes_LeavesNeoOutWhereItHasNoBuild()
+    {
+        Assert.DoesNotContain(
+            CatalogWithNeo().RecommendRuntimes(RuntimeTestData.Hardware(HostOs.Linux, GpuVendor.Nvidia)),
+            static r => r.Runtime.Id == RuntimeIds.LarpCityNeo);
+    }
+
+    /// <summary>Asset names of neo-t6 on git.larpcity.xyz (2026-12-10): FULL only, one checksum file per build.</summary>
+    [Theory]
+    [InlineData("windows-nvidia", "larpcity-neo-t6-windows-nvidia-FULL.zip", "sha256.txt")]
+    [InlineData("windows-amd", "larpcity-neo-t6-windows-amd-FULL.zip", "sha256-amd.txt")]
+    public void LarpCityNeo_ChannelsPickTheirFullZipAndChecksumFile(string channelId, string expectedZip, string expectedChecksum)
+    {
+        RuntimeManifest neo = RuntimeTestData.LoadBundled(RuntimeIds.LarpCityNeo);
+        LarpReleaseInfo t6 = new(
+            "neo-t6", "LarpCity Neo - Test 6", DateTimeOffset.UtcNow, "**Shader cache impact: FULL (both packages).**",
+            [
+                new ReleaseAssetInfo("larpcity-neo-t6-windows-amd-FULL.zip", 1, "https://git.larpcity.xyz/a"),
+                new ReleaseAssetInfo("larpcity-neo-t6-windows-nvidia-FULL.zip", 1, "https://git.larpcity.xyz/n"),
+                new ReleaseAssetInfo("sha256-amd.txt", 1, "https://git.larpcity.xyz/sa"),
+                new ReleaseAssetInfo("sha256.txt", 1, "https://git.larpcity.xyz/sn")
+            ],
+            RuntimeId: RuntimeIds.LarpCityNeo);
+        RuntimeChannelSpec channel = neo.FindChannel(channelId)!;
+
+        Assert.True(RuntimeReleaseMatcher.IsInChannel(channel, t6, includePrereleases: false));
+        RuntimeAssetSelection selection = RuntimeReleaseMatcher.SelectAssets(channel, t6, RuntimeInstallMode.Full).Value;
+        Assert.Equal(expectedZip, selection.Package.Name);
+        Assert.Equal(expectedChecksum, RuntimeReleaseMatcher.FindChecksumAsset(channel, t6, selection.Package)?.Name);
+        Assert.True(RuntimeReleaseMatcher.SelectAssets(channel, t6, RuntimeInstallMode.IncrementalUpdate).IsFailure);
+        Assert.Equal(ShaderCacheImpact.Full, RuntimeChangelogAnalyzer.Analyze(neo.ChangelogRules, t6.BodyMarkdown).CacheImpact);
+    }
+
+    [Theory]
+    [InlineData("Build: neo-t6 (d9456f1)", new string[0])]
+    [InlineData(null, new[] { "README-NEO.txt", "bin/larp.exe" })]
+    [InlineData(null, new[] { "copy-from-larp.cmd", "bin/streamline/sl.interposer.dll", "FRAME-GENERATION.md" })]
+    public void Detect_ANeoFolderIsNotTakenForLarpCity(string? buildText, string[] paths)
+    {
+        RuntimeDetection? detection = CatalogWithNeo().Detect(new LocalPackageSnapshot("LarpNeo-neo-t6", paths, buildText));
+
+        Assert.Equal(RuntimeIds.LarpCityNeo, detection?.Runtime.Id);
+        Assert.Equal("neo-t6", detection?.Tag);
+    }
+
+    [Fact]
+    public void Detect_ARegularLarpCityFolderStaysLarpCity()
+    {
+        RuntimeDetection? detection = CatalogWithNeo().Detect(
+            new LocalPackageSnapshot("Larp", ["FRAME-GENERATION.md", "bin/larp.exe"], "LarpCity v1.3.0"));
+
+        Assert.Equal(RuntimeIds.LarpCity, detection?.Runtime.Id);
     }
 }

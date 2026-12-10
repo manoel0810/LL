@@ -8,8 +8,11 @@ public static class RuntimeIds
     /// <summary><c>iceboerg00/larp-amd</c>; also the id given to installs from before multi-runtime support.</summary>
     public const string LarpAmd = "larp-amd";
 
-    /// <summary><c>larpcity/larp</c>.</summary>
+    /// <summary><c>larpcity/larp</c> (<c>git.larpcity.xyz</c>; formerly GitHub).</summary>
     public const string LarpCity = "larpcity";
+
+    /// <summary><c>larpcity/larpcity-neo</c>: the experimental C++ edition of LarpCity (own <c>LarpNeo</c> folder).</summary>
+    public const string LarpCityNeo = "larpcity-neo";
 }
 
 /// <summary>Which adapter interprets a runtime's packages and changelogs (ADR-007, level 2).</summary>
@@ -54,8 +57,26 @@ public enum RuntimeOptionSection
     Advanced = 2
 }
 
-/// <summary>Where a runtime's releases are published. Only GitHub Releases are supported.</summary>
-public sealed record RuntimeSource(string Owner, string Repository, string? HomepageUrl = null);
+/// <summary>Which forge publishes a runtime's releases.</summary>
+public enum RuntimeSourceKind
+{
+    /// <summary>GitHub Releases (<c>api.github.com</c>).</summary>
+    GitHub = 0,
+
+    /// <summary>A Forgejo or Gitea server (<c>&lt;BaseUrl&gt;/api/v1</c>), e.g. LarpCity's <c>git.larpcity.xyz</c>.</summary>
+    Forgejo = 1
+}
+
+/// <summary>
+/// Where a runtime's releases are published: GitHub, or a Forgejo/Gitea server at <see cref="BaseUrl"/>
+/// (an https origin, required for <see cref="RuntimeSourceKind.Forgejo"/>).
+/// </summary>
+public sealed record RuntimeSource(
+    string Owner,
+    string Repository,
+    string? HomepageUrl = null,
+    RuntimeSourceKind Kind = RuntimeSourceKind.GitHub,
+    Uri? BaseUrl = null);
 
 /// <summary>
 /// One build flavour of a runtime (e.g. LarpCity <c>windows-amd</c>): which OS/GPU it targets,
@@ -147,7 +168,8 @@ public sealed record RuntimeManifest(
     RuntimeCapabilities Capabilities,
     IReadOnlyList<RuntimeExtraOption> ExtraOptions,
     string? AccentToken = null,
-    bool IsBuiltIn = false)
+    bool IsBuiltIn = false,
+    bool IsExperimental = false)
 {
     public RuntimeChannelSpec? FindChannel(string? channelId) =>
         channelId is null

@@ -667,6 +667,62 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         await shell.Received(1).RevealPathAsync(paths.UserRuntimeCatalogDirectory, Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task ExperimentalRuntime_IsMarkedInUpdatesAndSettingsAndWarnsWhenSelected()
+    {
+        ILarpRuntimeManager runtimeManager = Substitute.For<ILarpRuntimeManager>();
+        runtimeManager.GetInstallationsAsync(Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<LocalLarpInstallation>>.Success(
+                [ManagedInstallation("larpcity-neo/windows-nvidia/neo-t6", RuntimeIds.LarpCityNeo, "windows-nvidia")]));
+        LauncherStateStore state = StateWithBundledCatalog(includeNeo: true);
+        UpdatesViewModel vm = new(Substitute.For<ILarpUpdateService>(), runtimeManager, Substitute.For<ISelfUpdateService>(), new LocalizationResolver(), state, Substitute.For<IAppShutdown>());
+        await vm.RefreshLocalStateAsync();
+
+        Assert.Equal(RuntimeIds.LarpCityNeo, vm.RuntimeOptions[^1].Manifest.Id);
+        Assert.True(vm.RuntimeOptions[^1].IsExperimental);
+        Assert.False(vm.HasExperimentalWarning);
+        Assert.True(Assert.Single(vm.InstalledInstallations).IsExperimental);
+
+        vm.SelectedRuntime = vm.RuntimeOptions[^1];
+        Assert.True(vm.HasExperimentalWarning);
+        Assert.Contains("updates.experimental_warning", vm.ExperimentalWarning, StringComparison.Ordinal);
+
+        vm.SelectedRuntime = vm.RuntimeOptions[0];
+        Assert.False(vm.HasExperimentalWarning);
+
+        await state.EnsureRuntimeCatalogAsync();
+        SettingsViewModel settings = new(TemplateResolver(), Substitute.For<ILocaleLoader>(), Substitute.For<IPlatformShell>(), state, new WorkspacePaths(_tempDir, _tempDir));
+        Assert.Equal([false, false, true], settings.CatalogRuntimes.Select(static r => r.IsExperimental));
+    }
+
+    [Fact]
+    public async Task InstallationPickers_ShowEachFoldersSizeInsteadOfItsPath()
+    {
+        LocalLarpInstallation installed = ManagedInstallation("larpcity/windows-nvidia/v1.3.0", RuntimeIds.LarpCity, "windows-nvidia");
+        ILarpRuntimeManager runtimeManager = Substitute.For<ILarpRuntimeManager>();
+        runtimeManager.GetInstallationsAsync(Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<LocalLarpInstallation>>.Success([installed]));
+        runtimeManager.GetInstallationSizeAsync(installed, Arg.Any<CancellationToken>())
+            .Returns(Result<long>.Success(3L * 1024 * 1024 * 1024 / 2));
+        UpdatesViewModel vm = new(Substitute.For<ILarpUpdateService>(), runtimeManager, Substitute.For<ISelfUpdateService>(), new LocalizationResolver(), StateWithBundledCatalog(), Substitute.For<IAppShutdown>());
+
+        await vm.RefreshLocalStateAsync();
+
+        InstallationChoice choice = Assert.Single(vm.InstalledInstallations);
+        Assert.True(choice.HasSize);
+        Assert.Equal(1.5, double.Parse(choice.SizeText!.Split(' ')[0].Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture));
+        Assert.EndsWith(" GB", choice.SizeText, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(512L, "1 KB")]
+    [InlineData(5L * 1024 * 1024, "5 MB")]
+    [InlineData(2L * 1024 * 1024 * 1024, "2.0 GB")]
+    public void RuntimeText_FormatSize_PicksTheUnit(long bytes, string expected)
+    {
+        Assert.Equal(expected, RuntimeText.FormatSize(new LocalizationResolver("en-US"), bytes));
+    }
+
     /// <summary>A resolver whose package/mode templates echo their arguments, so tests can read what the VM put in them.</summary>
     private static LocalizationResolver TemplateResolver()
     {
@@ -685,10 +741,16 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         return resolver;
     }
 
-    private LauncherStateStore StateWithBundledCatalog()
+    private LauncherStateStore StateWithBundledCatalog(bool includeNeo = false)
     {
         IRuntimeCatalogService catalog = Substitute.For<IRuntimeCatalogService>();
-        RuntimeCatalogLoadReport report = new(RuntimeCatalog.Create([LoadBundledManifest(RuntimeIds.LarpAmd), LoadBundledManifest(RuntimeIds.LarpCity)]), []);
+        List<RuntimeManifest> manifests = [LoadBundledManifest(RuntimeIds.LarpAmd), LoadBundledManifest(RuntimeIds.LarpCity)];
+        if (includeNeo)
+        {
+            manifests.Insert(1, LoadBundledManifest(RuntimeIds.LarpCityNeo));
+        }
+
+        RuntimeCatalogLoadReport report = new(RuntimeCatalog.Create(manifests), []);
         catalog.GetCatalogAsync(Arg.Any<CancellationToken>()).Returns(report);
         catalog.ReloadAsync(Arg.Any<CancellationToken>()).Returns(report);
         return new LauncherStateStore(Substitute.For<IConfigSerializer>(), Substitute.For<IUserSettingsStore>(), new WorkspacePaths(_tempDir, _tempDir), catalog);

@@ -40,6 +40,16 @@ public interface ILarpRuntimeManager
 
     public Task<Result<LocalLarpInstallation?>> GetActiveInstallationAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Saves are shared by every installation. While the shared <c>data/</c> has no saves yet, copies the newest saves
+    /// found in a registered local folder's own <c>data/</c> into it (never its <c>cache/</c>); the local folder is not
+    /// changed. Null when nothing was copied.
+    /// </summary>
+    public Task<Result<AdoptedLocalSaves?>> AdoptLocalSavesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Bytes the installation's folder takes on disk (for a local folder, everything inside it).</summary>
+    public Task<Result<long>> GetInstallationSizeAsync(LocalLarpInstallation installation, CancellationToken cancellationToken = default);
+
     public Task<Result<LocalLarpInstallation>> RegisterExternalInstallationAsync(
         string rootDirectoryPath,
         CancellationToken cancellationToken = default);

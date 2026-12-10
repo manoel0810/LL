@@ -1,3 +1,6 @@
+using System.Globalization;
+using LL.Core.Abstractions;
+using LL.Core.Common;
 using LL.Core.Localization;
 using LL.Core.Runtimes;
 using LL.Core.Updates;
@@ -5,14 +8,25 @@ using LL.Core.Updates;
 namespace LL.App.ViewModels;
 
 /// <summary>A runtime from the catalog as listed in a picker.</summary>
-public sealed record RuntimeChoice(RuntimeManifest Manifest, string Label);
+public sealed record RuntimeChoice(RuntimeManifest Manifest, string Label)
+{
+    public bool IsExperimental => Manifest.IsExperimental;
+}
 
 /// <summary>A channel of the selected runtime; <see cref="Channel"/> is null for "automatic (recommended for this hardware)".</summary>
 public sealed record ChannelChoice(RuntimeChannelSpec? Channel, string Label);
 
-/// <summary>An installed runtime with the labels its badges show.</summary>
-public sealed record InstallationChoice(LocalLarpInstallation Installation, string RuntimeLabel, string? ChannelLabel)
+/// <summary>An installed runtime with the labels its badges show and the space its folder takes.</summary>
+public sealed record InstallationChoice(
+    LocalLarpInstallation Installation,
+    string RuntimeLabel,
+    string? ChannelLabel,
+    bool IsExperimental = false,
+    long? SizeBytes = null,
+    string? SizeText = null)
 {
+    public bool HasSize => !string.IsNullOrEmpty(SizeText);
+
     public string DisplayName => Installation.DisplayName;
 
     public bool IsManaged => Installation.IsManaged;
@@ -57,7 +71,11 @@ public static class RuntimeText
     }
 
     /// <summary>Runtime and channel labels of an installation; the channel is null when unknown.</summary>
-    public static InstallationChoice Describe(ILocalizationService localization, RuntimeCatalog? catalog, LocalLarpInstallation installation)
+    public static InstallationChoice Describe(
+        ILocalizationService localization,
+        RuntimeCatalog? catalog,
+        LocalLarpInstallation installation,
+        long? sizeBytes = null)
     {
         ArgumentNullException.ThrowIfNull(installation);
 
@@ -73,7 +91,58 @@ public static class RuntimeText
             channelLabel = null;
         }
 
-        return new InstallationChoice(installation, runtime?.BadgeShort ?? installation.RuntimeId, channelLabel);
+        return new InstallationChoice(
+            installation,
+            runtime?.BadgeShort ?? installation.RuntimeId,
+            channelLabel,
+            runtime?.IsExperimental ?? false,
+            sizeBytes,
+            sizeBytes is { } bytes ? FormatSize(localization, bytes) : null);
+    }
+
+    /// <summary>Disk size in the UI language's number format (KB, MB or GB).</summary>
+    public static string FormatSize(ILocalizationService localization, long bytes)
+    {
+        ArgumentNullException.ThrowIfNull(localization);
+        CultureInfo culture;
+        try
+        {
+            culture = CultureInfo.GetCultureInfo(localization.CurrentLocaleCode);
+        }
+        catch (CultureNotFoundException)
+        {
+            culture = CultureInfo.InvariantCulture;
+        }
+
+        const double Kb = 1024, Mb = Kb * 1024, Gb = Mb * 1024;
+        return bytes switch
+        {
+            >= (long)Gb => (bytes / Gb).ToString("0.0", culture) + " GB",
+            >= (long)Mb => (bytes / Mb).ToString("0", culture) + " MB",
+            _ => Math.Ceiling(bytes / Kb).ToString("0", culture) + " KB"
+        };
+    }
+
+    /// <summary>Folder sizes by installation id; installations that could not be measured are left out.</summary>
+    public static async Task<IReadOnlyDictionary<string, long>> MeasureAsync(
+        ILarpRuntimeManager runtimeManager,
+        IEnumerable<LocalLarpInstallation> installations,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(runtimeManager);
+        ArgumentNullException.ThrowIfNull(installations);
+
+        Dictionary<string, long> sizes = new(StringComparer.OrdinalIgnoreCase);
+        foreach (LocalLarpInstallation installation in installations)
+        {
+            Result<long>? size = await runtimeManager.GetInstallationSizeAsync(installation, cancellationToken).ConfigureAwait(false);
+            if (size is { IsSuccess: true })
+            {
+                sizes[installation.Id] = size.Value;
+            }
+        }
+
+        return sizes;
     }
 }
 

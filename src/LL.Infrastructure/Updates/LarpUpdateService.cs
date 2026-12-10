@@ -49,9 +49,10 @@ public sealed class LarpUpdateService : ILarpUpdateService
     {
         ArgumentNullException.ThrowIfNull(runtime);
 
-        Result<IReadOnlyList<LarpReleaseInfo>> fetched = await _releaseClient
-            .FetchReleasesAsync(runtime.Source.Owner, runtime.Source.Repository, cancellationToken)
-            .ConfigureAwait(false);
+        RuntimeSource source = runtime.Source;
+        Result<IReadOnlyList<LarpReleaseInfo>> fetched = source is { Kind: RuntimeSourceKind.Forgejo, BaseUrl: { } baseUrl }
+            ? await _releaseClient.FetchForgejoReleasesAsync(baseUrl, source.Owner, source.Repository, cancellationToken).ConfigureAwait(false)
+            : await _releaseClient.FetchReleasesAsync(source.Owner, source.Repository, cancellationToken).ConfigureAwait(false);
 
         return fetched.IsFailure
             ? fetched
@@ -573,6 +574,8 @@ public sealed class LarpUpdateService : ILarpUpdateService
     /// <summary>
     /// The package root inside an extracted zip: the first level (the zip itself or up to two wrapping folders, such as
     /// LarpCity's <c>Larp/</c>) that holds one of the layout's executables. <see langword="null"/> when none does.
+    /// A wrapping level may have loose files beside its single folder (LarpCity Neo ships <c>README-NEO.txt</c> next to
+    /// <c>LarpNeo/</c>); they are left out of the installation.
     /// </summary>
     internal static string? ResolvePackageRoot(string extractDir, IReadOnlyList<string> executableRelativePaths)
     {
@@ -585,7 +588,7 @@ public sealed class LarpUpdateService : ILarpUpdateService
             }
 
             string[] subDirs = Directory.GetDirectories(current);
-            if (subDirs.Length != 1 || Directory.GetFiles(current).Length != 0)
+            if (subDirs.Length != 1)
             {
                 return null;
             }

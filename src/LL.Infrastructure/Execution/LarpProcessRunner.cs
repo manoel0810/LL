@@ -74,6 +74,12 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
                 $"Title executable '{titleExecutable}' was not found. Select the game folder that contains {LarpConfigMapper.TitleExecutableName}.");
         }
 
+        if (_runtimeManager is not null
+            && await _runtimeManager.AdoptLocalSavesAsync(cancellationToken).ConfigureAwait(false) is { IsSuccess: true, Value: { } adopted })
+        {
+            outputLog?.Report($"[LL] Copied {adopted.FileCount} save file(s) from '{adopted.SourceDataDirectory}' into the shared saves folder '{_paths.DataDirectory}'.");
+        }
+
         IniDocument? optionsIni = await TryLoadIniAsync(layout.OptionsIniPath, cancellationToken).ConfigureAwait(false);
         string binDirectory = Path.GetDirectoryName(layout.LarpExe) ?? layout.RootPath;
         bool xessAvailable =
@@ -286,7 +292,8 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
 
         if (matched is not null && !matched.IsManaged)
         {
-            // External package: everything stays inside it, exactly like series-x.cmd (data\, cache\, logs\, options.ini).
+            // Local folder: program, cache\, logs\ and options.ini stay inside it like series-x.cmd, but the saves are the
+            // shared workspace data\ (the manager points DataDirectoryPath there) so they follow the user across runtimes.
             string? exe = File.Exists(matched.ExecutablePath) ? matched.ExecutablePath : ResolveLarpExecutable(matched.RootPath);
             if (exe is null)
             {

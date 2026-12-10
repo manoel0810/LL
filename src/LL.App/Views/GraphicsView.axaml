@@ -24,6 +24,9 @@
         <Border Classes="ll-channel-badge" IsVisible="{Binding ActiveRuntime.HasChannel}">
           <TextBlock Classes="ll-origin-label" Text="{Binding ActiveRuntime.ChannelLabel}" />
         </Border>
+        <Border Classes="ll-experimental-badge" IsVisible="{Binding ActiveRuntime.IsExperimental}">
+          <TextBlock Classes="ll-origin-label" Text="{loc:Tr runtime.badge_experimental}" />
+        </Border>
       </StackPanel>
 
       <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="20" RowSpacing="16">

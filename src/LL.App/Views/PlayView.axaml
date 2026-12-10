@@ -154,7 +154,7 @@
                         SelectedItem="{Binding SelectedInstallationChoice}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate DataType="vm:InstallationChoice">
-                    <Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="10">
+                    <Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="10" Background="Transparent" ToolTip.Tip="{Binding RootPath}">
                       <!-- Runtime and channel pills (M4) -->
                       <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
                         <Border Classes="ll-runtime-badge"
@@ -165,6 +165,9 @@
                         </Border>
                         <Border Classes="ll-channel-badge" IsVisible="{Binding HasChannel}">
                           <TextBlock Classes="ll-origin-label" Text="{Binding ChannelLabel}" />
+                        </Border>
+                        <Border Classes="ll-experimental-badge" IsVisible="{Binding IsExperimental}">
+                          <TextBlock Classes="ll-origin-label" Text="{loc:Tr runtime.badge_experimental}" />
                         </Border>
                       </StackPanel>
                       <TextBlock Grid.Column="1"
@@ -184,13 +187,13 @@
                           <TextBlock Classes="ll-origin-label" Text="{loc:Tr runtime.badge_local}" />
                         </StackPanel>
                       </Border>
+                      <!-- Space the installation's folder takes (measured in the background) -->
                       <TextBlock Grid.Column="3"
-                                 Classes="ll-mono ll-accordion-summary"
-                                 MaxWidth="240"
-                                 HorizontalAlignment="Left"
+                                 Classes="ll-tabular ll-accordion-summary"
+                                 HorizontalAlignment="Right"
                                  VerticalAlignment="Center"
-                                 ToolTip.Tip="{Binding RootPath}"
-                                 Text="{Binding RootPath}" />
+                                 IsVisible="{Binding HasSize}"
+                                 Text="{Binding SizeText}" />
                     </Grid>
                   </DataTemplate>
                 </ComboBox.ItemTemplate>

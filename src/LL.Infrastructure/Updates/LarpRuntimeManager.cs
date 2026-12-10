@@ -182,7 +182,7 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
             (string runtimeId, string? channelId) = ext.RuntimeId is { Length: > 0 } known
                 ? (known, ext.ChannelId)
                 : await DetectRuntimeAsync(ext.RootPath, cancellationToken).ConfigureAwait(false);
-            list.Add(BuildExternalModel(ext.Id, ext.RootPath, exe, runtimeId, channelId));
+            list.Add(BuildExternalModel(ext.Id, ext.RootPath, exe, runtimeId, channelId, _paths.DataDirectory));
         }
 
         return Result<IReadOnlyList<LocalLarpInstallation>>.Success(list);
@@ -207,6 +207,131 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
 
         return Result<LocalLarpInstallation?>.Success(match);
     }
+
+    public async Task<Result<AdoptedLocalSaves?>> AdoptLocalSavesAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            if (HasSaveFiles(_paths.DataDirectory))
+            {
+                return Result<AdoptedLocalSaves?>.Success(null);
+            }
+
+            List<ExternalInstallationRecord> externals = await LoadExternalRecordsAsync(cancellationToken).ConfigureAwait(false);
+            (string Source, DateTime Newest)? best = null;
+            foreach (ExternalInstallationRecord ext in externals)
+            {
+                string source = Path.Combine(ext.RootPath, "data");
+                if (!Directory.Exists(source) || Path.GetFullPath(source).Equals(Path.GetFullPath(_paths.DataDirectory), StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                DateTime? newest = SaveFiles(source).Select(static f => (DateTime?)File.GetLastWriteTimeUtc(f)).Max();
+                if (newest is { } when && (best is null || when > best.Value.Newest))
+                {
+                    best = (source, when);
+                }
+            }
+
+            if (best is not { Source: var chosen })
+            {
+                return Result<AdoptedLocalSaves?>.Success(null);
+            }
+
+            // Copy everything to a staging folder first, then move it in: a failed copy never leaves half a save behind.
+            string staging = Path.Combine(_paths.WorkspaceDirectory, "data.adopting");
+            if (Directory.Exists(staging))
+            {
+                Directory.Delete(staging, recursive: true);
+            }
+
+            List<string> copied = [];
+            foreach (string file in Directory.EnumerateFiles(chosen, "*", FileTreeEnumeration))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                string relative = Path.GetRelativePath(chosen, file);
+                if (relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0].Equals("cache", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                string staged = Path.Combine(staging, relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(staged)!);
+                File.Copy(file, staged);
+                copied.Add(relative);
+            }
+
+            foreach (string relative in copied)
+            {
+                string target = Path.Combine(_paths.DataDirectory, relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Move(Path.Combine(staging, relative), target, overwrite: true);
+            }
+
+            Directory.Delete(staging, recursive: true);
+            string folderName = GetFolderName(Path.GetDirectoryName(chosen) ?? chosen);
+            return Result<AdoptedLocalSaves?>.Success(new AdoptedLocalSaves(chosen, folderName, copied.Count));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return Result<AdoptedLocalSaves?>.Failure("saves.adopt_failed", ex.Message);
+        }
+    }
+
+    public Task<Result<long>> GetInstallationSizeAsync(LocalLarpInstallation installation, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(installation);
+        return Task.Run(
+            () =>
+            {
+                try
+                {
+                    if (!Directory.Exists(installation.RootPath))
+                    {
+                        return Result<long>.Success(0);
+                    }
+
+                    long total = 0;
+                    foreach (FileInfo file in new DirectoryInfo(installation.RootPath).EnumerateFiles("*", SizeEnumeration))
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        total += file.Length;
+                    }
+
+                    return Result<long>.Success(total);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    return Result<long>.Failure("runtime.size_failed", ex.Message);
+                }
+            },
+            cancellationToken);
+    }
+
+    private static readonly EnumerationOptions FileTreeEnumeration = new()
+    {
+        RecurseSubdirectories = true,
+        AttributesToSkip = FileAttributes.ReparsePoint
+    };
+
+    private static readonly EnumerationOptions SizeEnumeration = new()
+    {
+        RecurseSubdirectories = true,
+        AttributesToSkip = FileAttributes.ReparsePoint,
+        IgnoreInaccessible = true
+    };
+
+    /// <summary>Game saves: files under a <c>saves</c> folder (larp keeps them in <c>data/&lt;title&gt;/saves/</c>).</summary>
+    private static IEnumerable<string> SaveFiles(string dataDirectory) =>
+        Directory.Exists(dataDirectory)
+            ? Directory.EnumerateFiles(dataDirectory, "*", FileTreeEnumeration)
+                .Where(f => Path.GetRelativePath(dataDirectory, f)
+                    .Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                    .Contains("saves", StringComparer.OrdinalIgnoreCase))
+            : [];
+
+    private static bool HasSaveFiles(string dataDirectory) => SaveFiles(dataDirectory).Any();
 
     public async Task<Result<LocalLarpInstallation>> RegisterExternalInstallationAsync(
         string rootDirectoryPath,
@@ -261,7 +386,7 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
             await SaveExternalRecordsAsync(records, cancellationToken).ConfigureAwait(false);
         }
 
-        LocalLarpInstallation model = BuildExternalModel(id, fullRoot, exe, runtimeId, channelId);
+        LocalLarpInstallation model = BuildExternalModel(id, fullRoot, exe, runtimeId, channelId, _paths.DataDirectory);
         Result activateRes = await ActivateTagAsync(id, cancellationToken).ConfigureAwait(false);
         if (activateRes.IsFailure)
         {
@@ -650,14 +775,19 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
         }
     }
 
-    private static LocalLarpInstallation BuildExternalModel(string id, string rootPath, string exePath, string runtimeId, string? channelId)
+    /// <summary>
+    /// A local folder. Its saves go to the shared <paramref name="sharedDataDirectory"/> like every other installation,
+    /// so switching runtimes never leaves them behind (the folder's own <c>data/</c> is copied there once, see
+    /// <see cref="AdoptLocalSavesAsync"/>). Its <c>options.ini</c> stays where the package keeps it.
+    /// </summary>
+    private static LocalLarpInstallation BuildExternalModel(string id, string rootPath, string exePath, string runtimeId, string? channelId, string sharedDataDirectory)
     {
         string folderName = GetFolderName(rootPath);
 
-        string dataDir = Path.Combine(rootPath, "data");
+        string dataDir = sharedDataDirectory;
         string optionsIni = File.Exists(Path.Combine(rootPath, "options.ini"))
             ? Path.Combine(rootPath, "options.ini")
-            : Path.Combine(dataDir, "options.ini");
+            : Path.Combine(rootPath, "data", "options.ini");
 
         string? buildInfo = TryReadFirstLine(Path.Combine(rootPath, "BUILD.txt"));
         string? gameDir = TryReadFirstLine(Path.Combine(rootPath, "game-dir.txt"));

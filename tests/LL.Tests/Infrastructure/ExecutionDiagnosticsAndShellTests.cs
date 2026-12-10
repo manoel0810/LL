@@ -100,7 +100,7 @@ public sealed class ExecutionDiagnosticsAndShellTests : IDisposable
     }
 
     [Fact]
-    public async Task LarpProcessRunner_ExternalPackage_MirrorsUpstreamLaunchScript()
+    public async Task LarpProcessRunner_ExternalPackage_MirrorsUpstreamLaunchScriptWithSharedSaves()
     {
         WorkspacePaths paths = new(Path.Combine(_tempDir, "app"), Path.Combine(_tempDir, "ws"));
         string root = Path.Combine(_tempDir, "larp-amd-fix-4.2");
@@ -134,7 +134,7 @@ public sealed class ExecutionDiagnosticsAndShellTests : IDisposable
 
         Assert.NotNull(capturedSpec);
         IReadOnlyDictionary<string, string> env = capturedSpec.EnvironmentVariables!;
-        Assert.Equal(Path.Combine(root, "data"), env["LARP_DATA_DIR"]);
+        Assert.Equal(paths.DataDirectory, env["LARP_DATA_DIR"]); // saves are shared by every runtime
         Assert.Equal(Path.Combine(root, "cache"), env["LARP_CACHE_DIR"]);
         Assert.Equal("60", env["LARP_FRAME_RATE"]);
         Assert.Equal("1", env["LARP_D3D12_DRED"]);

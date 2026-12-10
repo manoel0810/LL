@@ -506,7 +506,13 @@ public sealed partial class PlayViewModel : ViewModelBase
             .ConfigureAwait(false);
 
         _missingInstallations = pruned is { IsSuccess: true } ? pruned.Value : [];
+
+        // Saves are shared by every runtime: the first time, bring a local folder's saves into the shared folder.
+        Result<AdoptedLocalSaves?>? adopted = await _runtimeManager.AdoptLocalSavesAsync(cancellationToken).ConfigureAwait(false);
+        _adoptedSaves = adopted is { IsSuccess: true } ? adopted.Value : null;
     }
+
+    private AdoptedLocalSaves? _adoptedSaves;
 
     [RelayCommand]
     public async Task RefreshInstallationsAsync(CancellationToken cancellationToken = default)
@@ -515,6 +521,10 @@ public sealed partial class PlayViewModel : ViewModelBase
         Result<IReadOnlyList<LocalLarpInstallation>>? allRes = await _runtimeManager
             .GetInstallationsAsync(cancellationToken)
             .ConfigureAwait(false);
+
+        IReadOnlyDictionary<string, long> sizes = allRes is { IsSuccess: true }
+            ? await RuntimeText.MeasureAsync(_runtimeManager, allRes.Value, cancellationToken).ConfigureAwait(false)
+            : new Dictionary<string, long>();
 
         Result<LocalLarpInstallation?>? activeRes = await _runtimeManager
             .GetActiveInstallationAsync(cancellationToken)
@@ -532,7 +542,8 @@ public sealed partial class PlayViewModel : ViewModelBase
                     foreach (LocalLarpInstallation inst in allRes.Value)
                     {
                         Installations.Add(inst);
-                        InstallationChoices.Add(RuntimeText.Describe(_localization, _state.RuntimeCatalog, inst));
+                        InstallationChoices.Add(RuntimeText.Describe(
+                            _localization, _state.RuntimeCatalog, inst, sizes.TryGetValue(inst.Id, out long size) ? size : null));
                     }
                 }
 
@@ -580,7 +591,7 @@ public sealed partial class PlayViewModel : ViewModelBase
             new Dictionary<string, string> { ["name"] = target.DisplayName, ["path"] = target.RootPath });
         DeleteDataLabel = _localization.Translate(
             target.IsManaged ? "runtime.delete_data_managed" : "runtime.delete_data_local",
-            new Dictionary<string, string> { ["path"] = target.DataDirectoryPath });
+            new Dictionary<string, string> { ["path"] = target.IsManaged ? target.DataDirectoryPath : Path.Combine(target.RootPath, "data") });
         IsDeleteDialogOpen = true;
     }
 
@@ -1298,6 +1309,20 @@ public sealed partial class PlayViewModel : ViewModelBase
                     new Dictionary<string, string> { ["tag"] = _latestSelfRelease.TagName }),
                 PreflightSeverity.Info,
                 LauncherSection.Updates));
+        }
+
+        if (_adoptedSaves is { } adoptedSaves)
+        {
+            Notifications.Add(new HomeNotificationItem(
+                _localization.Translate(
+                    "home.notif_saves_adopted",
+                    new Dictionary<string, string>
+                    {
+                        ["name"] = adoptedSaves.FolderName,
+                        ["count"] = adoptedSaves.FileCount.ToString(CultureInfo.InvariantCulture)
+                    }),
+                PreflightSeverity.Info,
+                LauncherSection.Play));
         }
 
         foreach (MissingLarpInstallation missing in _missingInstallations)

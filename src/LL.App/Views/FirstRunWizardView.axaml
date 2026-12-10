@@ -73,6 +73,9 @@
                 <Border Classes="ll-channel-badge" IsVisible="{Binding Badge.HasChannel}">
                   <TextBlock Classes="ll-origin-label" Text="{Binding Badge.ChannelLabel}" />
                 </Border>
+                <Border Classes="ll-experimental-badge" IsVisible="{Binding Badge.IsExperimental}">
+                  <TextBlock Classes="ll-origin-label" Text="{loc:Tr runtime.badge_experimental}" />
+                </Border>
                 <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Name}" />
                 <Border Classes="ll-origin-badge managed" IsVisible="{Binding IsHighlighted}">
                   <TextBlock Classes="ll-origin-label" Text="{Binding Hint}" />

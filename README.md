@@ -1,113 +1,101 @@
 # LL — Larp Launcher
 
-**Modern, cross-platform `.NET` launcher, smart configurator, and dual updater for the `larp` Xbox Series X|S compatibility layer ([iceboerg00/larp-amd](https://github.com/iceboerg00/larp-amd)).**
+**A desktop launcher, configurator and updater for the `larp` family of Xbox Series X|S compatibility layers: [larp-amd](https://github.com/iceboerg00/larp-amd), [LarpCity](https://git.larpcity.xyz/larpcity/larp) and the experimental [LarpCity Neo](https://git.larpcity.xyz/larpcity/larpcity-neo).**
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![CI](https://github.com/manoel0810/LL/actions/workflows/ci.yml/badge.svg)](https://github.com/manoel0810/LL/actions/workflows/ci.yml)
-[![Platform](https://img.shields.io/badge/.NET-10%20LTS%20%7C%20Win%20%E2%80%A2%20macOS%20%E2%80%A2%20Linux-7a5cff)](#architecture--tech-stack)
-[![UI Framework](https://img.shields.io/badge/UI-Avalonia%2011-ff2e7e)](#visual-design-system)
-[![Target Runtime](https://img.shields.io/badge/Target-iceboerg00%2Flarp--amd-ff8a3d)](https://github.com/iceboerg00/larp-amd)
+[![Platform](https://img.shields.io/badge/.NET%2010-Windows%20%E2%80%A2%20Linux-7a5cff)](#download)
+[![UI Framework](https://img.shields.io/badge/UI-Avalonia%2011-ff2e7e)](docs/DESIGN_SYSTEM.md)
 
-> **Bring Your Own Files (BYOF) Notice**
-> **LL (Larp Launcher)** contains **no game files, firmware, decryption keys, or copyrighted assets**. You must supply your own locally unpacked title files. LL is an independent open-source project and is not affiliated with or endorsed by any game developer, publisher, or console manufacturer.
-
----
-
-## Overview
-
-Running and keeping `larp-amd` up to date involves managing versioned builds, preserving `data/` saves across updates, tuning `options.ini` / `controls.ini` / `LARP_*` environment variables for your specific GPU (AMD RDNA 2/3/4, NVIDIA RTX, Intel Arc), and diagnosing shader or VRAM issues.
-
-**LL** replaces manual folder juggling and ad-hoc scripts with a clean, telemetry-driven desktop application inspired visually by **[4lwayz/portwatch-vi](https://github.com/4lwayz/portwatch-vi)**.
+> **Bring Your Own Files (BYOF)**
+> LL contains **no game files, firmware, decryption keys or copyrighted assets**, and never downloads any. You point it at your own locally unpacked title. LL is an independent open-source project, not affiliated with or endorsed by any game developer, publisher or console manufacturer.
 
 ---
 
-## Key Features
+## What it does
 
-- **Smart Hardware Presets**: Probes GPU vendor/architecture, VRAM, RAM, and page file headroom to automatically recommend `Series X` (12 GB+ VRAM) or `Series S` (8–10 GB VRAM) profiles, Anti-Lag 2 / XeSS / FSR defaults, and proactive low-memory warnings.
-- **Larp Runtime Updater & Rollback**: Fetches releases from `iceboerg00/larp-amd`, renders Markdown changelogs with **Shader Recompile** and workaround deprecation badges, verifies SHA-256 digests, installs into isolated `runtimes/larp/<tag>/` directories, and preserves your `data/` saves with 1-click rollback.
-- **Launcher Self-Updater**: Checks `manoel0810/LL` GitHub Releases for cross-platform launcher updates with changelog previews and verified atomic updates.
-- **Visual Configurator (`options.ini`, `bindings.ini`, `LARP_*`)**: Clean UI controls with plain-language descriptions, hidden unsupported vendor options, and live CLI preview.
-- **Crash Advisor & Sanitized Log Bundler**: Maps common exit codes (such as `-2005270523` device removed or `-1073741819` shader build faults) to actionable fixes and generates username-stripped bug-report `.zip` archives.
-- **Extensible Multi-Language Support (i18n)**: Launches initially in **Português - Brasil (`pt-BR`)** and loads external UTF-8 `locales/<bcp47>.json` catalogs dynamically at startup with deterministic fallback and instant live switching—new or partial translations can be added gradually without modifying or recompiling source code.
-- **Cross-Platform Desktop Build**: Compiles and runs natively on **Windows**, **macOS**, and **Linux** via `.NET 10` and **Avalonia UI 11**.
+Running a `larp` build by hand means picking the right package for your GPU, verifying it, keeping your saves safe across updates, and tuning `options.ini`, `controls.ini` and `LARP_*` variables. LL does that from one window:
 
----
+- **Several runtimes, one launcher.** Install, switch between and launch builds of different `larp` forks side by side. Each installation lives in its own folder, and each runtime has its own shader cache and its own settings profile.
+- **Verified installs and updates.** Lists the releases of each runtime and channel (stable, or with release candidates). Every package is checked against a SHA-256 before anything is installed: the server's digest, `SHA256SUMS.txt` / `sha256.txt`, or the checksum table in the release notes. LarpCity's incremental `UPDATE` packages keep your files.
+- **Changelogs that tell you what matters.** Release notes are rendered in the app, with a notice when an update invalidates the shader cache (none, partial or full).
+- **Saves that follow you.** Every runtime and every local folder uses the same `data/` folder, so switching runtimes or updating never loses your progress. The first time, LL copies the newest saves from your local folders into it (they are left untouched). Save backups are built in, and LL takes one automatically before every restore.
+- **Settings without editing files.** Graphics, controls and DualSense options, shown only when the selected runtime supports them, with a live preview of the command LL will run.
+- **Hardware-aware defaults.** Detects your GPU, VRAM and RAM, recommends a runtime and channel, and suggests Series X or Series S presets.
+- **Diagnostics.** Explains common crash codes and builds a log bundle with your user name and paths removed.
+- **Self-update.** LL updates itself from its GitHub Releases, verified by SHA-256.
+- **Languages.** Portuguese (Brazil) and English, from plain JSON files in `locales/`. New translations need no code changes.
 
-## Visual Design System
+## Supported runtimes
 
-Inspired by **[4lwayz/portwatch-vi](https://github.com/4lwayz/portwatch-vi)**, LL pairs clean, high-contrast surfaces with a signature **Vice / Sunset** accent gradient (`#7A5CFF` → `#FF2E7E` → `#FF8A3D`), `22px` card radii, `14px` controls, `Inter Tight` / `Inter` / `JetBrains Mono` typography (`tabular-nums`), and instant **Dark / Light / System** theme switching.
+| Runtime | Source | Channels | Notes |
+|---|---|---|---|
+| **larp-amd** | [iceboerg00/larp-amd](https://github.com/iceboerg00/larp-amd) (GitHub) | Windows | The original runtime and LL's default. |
+| **LarpCity** | [larpcity/larp](https://git.larpcity.xyz/larpcity/larp) (Forgejo) | Windows NVIDIA, Windows AMD, Windows Arc, Linux (Proton) | `FULL` and incremental `UPDATE` packages; Arc is release-candidate only for now. |
+| **LarpCity Neo** *(Experimental)* | [larpcity/larpcity-neo](https://git.larpcity.xyz/larpcity/larpcity-neo) (Forgejo) | Windows NVIDIA, Windows AMD | Test builds of a rewrite: `FULL` only, English only, fewer options. Never recommended by default. |
 
-Full token definitions live in [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md).
+Runtimes are described by JSON manifests in [`runtimes-catalog/`](runtimes-catalog/). Drop your own manifest in `<workspace>/runtimes-catalog/` to add a fork or override a bundled one, without rebuilding LL. The format is documented in [`docs/MULTI_RUNTIME_EVOLUTION_PLAN.md`](docs/MULTI_RUNTIME_EVOLUTION_PLAN.md).
 
----
+### Experimental runtimes
 
-## Architecture & Tech Stack
+A runtime marked experimental (currently LarpCity Neo) shows an **Experimental** badge everywhere it appears and a warning in Updates. It installs into its own folder and never changes your other installations, but it plays with the same saves as everything else, so back up your saves (Play → save backups) before trying it.
 
-LL follows a concise, strictly layered **Clean Modular Architecture** designed for effortless maintenance:
+## Download
 
-```text
-LL.App (Avalonia UI 11 + CommunityToolkit.Mvvm + DI)
-  ├──▶ LL.Infrastructure (GitHub Releases, SHA-256, OS Hardware Probes, Process/Log Runner)
-  └──▶ LL.Core (Pure Domain, Result<T>, SmartPresetEngine, Ini/Changelog Parsers, Contracts)
+Get the latest build from [GitHub Releases](https://github.com/manoel0810/LL/releases). Each release has self-contained zips for **`win-x64`**, **`win-arm64`**, **`linux-x64`** and **`linux-arm64`**, each with a `.sha256` file. No .NET install is needed. macOS builds are paused.
+
+Unzip anywhere and run `LL.App` (`LL.App.exe` on Windows). Each installation in the picker shows how much disk space its folder takes. The first-run wizard asks for your game folder, suggests a runtime for your hardware and applies recommended settings. You can skip it and reopen it from Settings.
+
+### Where LL keeps its files
+
+Everything lives in the workspace folder, outside the app folder, so updating LL never touches it: `%LOCALAPPDATA%\LL` on Windows, `~/.local/share/LL` on Linux.
+
+| Folder | Contents |
+|---|---|
+| `runtimes/<runtime>/<channel>/<tag>/` | Installed runtime builds (legacy larp-amd installs stay in `runtimes/larp/<tag>/`) |
+| `data/` | Saves, shared by every runtime and local folder (plus `options.ini` of downloaded runtimes) |
+| `cache/<runtime>/` | Shader cache, one per runtime (runtimes can't reuse each other's cache; local folders keep their own `cache/`) |
+| `backups/saves/` | Save backups |
+| `logs/` | Game output logs |
+| `runtimes-catalog/`, `locales/` | Your own runtime manifests and translations |
+
+## Building from source
+
+Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+
+```bash
+dotnet build LL.slnx
+dotnet test
+dotnet run --project src/LL.App
+
+# Self-contained build for one platform
+dotnet publish src/LL.App -c Release -r win-x64 --self-contained
 ```
 
-- **Runtime**: `.NET 10` (`net10.0`)
-- **UI**: `Avalonia UI 11.x` + `CommunityToolkit.Mvvm`
-- **Testing**: `xUnit` + `NSubstitute` (`tests/LL.Tests`)
+The solution has three layers: `LL.Core` (pure .NET domain logic, no I/O), `LL.Infrastructure` (releases, downloads, verification, hardware probes, process launching) and `LL.App` (Avalonia 11 + CommunityToolkit.Mvvm), plus `LL.Tests` (xUnit, NSubstitute and headless UI tests).
 
-### Canonical Documentation
+## Documentation
 
 | Document | Purpose |
 |---|---|
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 3-layer solution design, dependency rules, cross-platform strategy, ADRs |
-| [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) | PortWatch VI color tokens, Dark/Light themes, typography, screen anatomy |
-| [`docs/FEATURES_AND_ROADMAP.md`](docs/FEATURES_AND_ROADMAP.md) | Feature specifications and phased implementation roadmap |
-| [`docs/LARP_INTEGRATION.md`](docs/LARP_INTEGRATION.md) | `iceboerg00/larp-amd` CLI, `LARP_*` env vars, INI schema, `data/` preservation |
-| [`docs/LOCALIZATION.md`](docs/LOCALIZATION.md) | Zero-code-change JSON i18n schema, fallback chain, and translator workflow |
-| [`docs/CODING_STANDARDS.md`](docs/CODING_STANDARDS.md) | C#/.NET conventions, MVVM rules, `Result<T>`, testing & Git rules |
-| [`docs/CI_CD.md`](docs/CI_CD.md) | Cross-platform GitHub Actions PR build/lint pipeline and release packaging |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Layers, dependency rules, cross-platform strategy, design decisions |
+| [`docs/MULTI_RUNTIME_EVOLUTION_PLAN.md`](docs/MULTI_RUNTIME_EVOLUTION_PLAN.md) | Runtime catalog, manifest format, install and verification rules |
+| [`docs/LARP_INTEGRATION.md`](docs/LARP_INTEGRATION.md) | `larp` CLI, `LARP_*` variables, INI files, save preservation |
+| [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) | Colors, themes, typography and screen anatomy |
+| [`docs/LOCALIZATION.md`](docs/LOCALIZATION.md) | Translation file format, fallback and translator workflow |
+| [`docs/FEATURES_AND_ROADMAP.md`](docs/FEATURES_AND_ROADMAP.md) | Features and roadmap |
+| [`docs/CODING_STANDARDS.md`](docs/CODING_STANDARDS.md) | C#/.NET conventions, MVVM rules, testing and Git |
+| [`docs/CI_CD.md`](docs/CI_CD.md) | PR checks and release packaging |
 
----
-
-## AI-First Governance & Rules
-
-To guarantee every human contributor and AI coding assistant adheres strictly to the project's architecture, palette, and safety invariants, explicit rules are maintained across all major AI tools:
-
-- [`AGENTS.md`](AGENTS.md) — Canonical AI engineering handbook
-- [`CLAUDE.md`](CLAUDE.md) — Rules for Claude / Claude Code
-- [`.antigravity/rules/ll-standards.md`](.antigravity/rules/ll-standards.md) — Antigravity workspace rules
-- [`.cursor/rules/ll-standards.mdc`](.cursor/rules/ll-standards.mdc) — Cursor always-apply rules
-- [`.github/copilot-instructions.md`](.github/copilot-instructions.md) — GitHub Copilot instructions
-
----
-
-## Planned Cross-Platform Build Commands
-
-Once the Phase 1–3 `.NET` projects are scaffolded under `src/` and `tests/`:
-
-```bash
-# Restore, build, and run deterministic unit tests (Windows, macOS, Linux)
-dotnet test
-
-# Run the desktop launcher
-dotnet run --project src/LL.App
-
-# Publish self-contained builds per OS
-dotnet publish src/LL.App -c Release -r win-x64 --self-contained
-dotnet publish src/LL.App -c Release -r osx-arm64 --self-contained
-dotnet publish src/LL.App -c Release -r linux-x64 --self-contained
-```
-
----
+Contributor and AI-assistant rules are in [`AGENTS.md`](AGENTS.md), [`CLAUDE.md`](CLAUDE.md), [`.cursor/rules/`](.cursor/rules/), [`.antigravity/rules/`](.antigravity/rules/) and [`.github/copilot-instructions.md`](.github/copilot-instructions.md).
 
 ## Credits
 
-- **[iceboerg00/larp-amd](https://github.com/iceboerg00/larp-amd)** — Upstream compatibility layer and AMD/NVIDIA/Intel fixes (`GPL-3.0-or-later`).
-- **[4lwayz/portwatch-vi](https://github.com/4lwayz/portwatch-vi)** — Visual design inspiration and modern telemetry UI aesthetic.
-- **larp** & **VIctory** contributors — Foundational Xbox Series compatibility layer work.
-
----
+- **[iceboerg00/larp-amd](https://github.com/iceboerg00/larp-amd)**: compatibility layer with AMD/NVIDIA/Intel fixes (`GPL-3.0-or-later`).
+- **[LarpCity](https://git.larpcity.xyz/larpcity)**: the LarpCity and LarpCity Neo runtimes.
+- **larp** and **VIctory** contributors: the original Xbox Series compatibility layer work.
+- **[4lwayz/portwatch-vi](https://github.com/4lwayz/portwatch-vi)**: visual design inspiration.
 
 ## License
 
-Licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)**. See [`LICENSE`](LICENSE) for the full license text.
+Licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)**. See [`LICENSE`](LICENSE).

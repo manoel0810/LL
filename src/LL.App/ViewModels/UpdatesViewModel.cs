@@ -221,6 +221,8 @@ public sealed partial class UpdatesViewModel : ViewModelBase
 
     partial void OnSelectedRuntimeChanged(RuntimeChoice? value)
     {
+        OnPropertyChanged(nameof(ExperimentalWarning));
+        OnPropertyChanged(nameof(HasExperimentalWarning));
         if (_isSyncing || value is null)
         {
             return;
@@ -253,6 +255,14 @@ public sealed partial class UpdatesViewModel : ViewModelBase
             _ = CheckForUpdatesSafeAsync();
         }
     }
+
+    /// <summary>Warning shown while an experimental runtime (LarpCity Neo) is selected; empty otherwise.</summary>
+    public string ExperimentalWarning =>
+        SelectedRuntime?.Manifest is { IsExperimental: true } runtime
+            ? _localization.Translate("updates.experimental_warning", new Dictionary<string, string> { ["runtime"] = runtime.DisplayName })
+            : string.Empty;
+
+    public bool HasExperimentalWarning => SelectedRuntime?.Manifest.IsExperimental == true;
 
     /// <summary>True once a release fetch for the selected runtime succeeded (the Updates tab then skips its automatic check).</summary>
     public bool HasFetchedReleases =>
@@ -349,10 +359,12 @@ public sealed partial class UpdatesViewModel : ViewModelBase
             _state.UpdateActiveRuntimeTag(activeTag.Value);
         }
 
+        IReadOnlyDictionary<string, long> sizes = await RuntimeText.MeasureAsync(_runtimeManager, _installations, cancellationToken).ConfigureAwait(true);
         InstalledInstallations.Clear();
         foreach (LocalLarpInstallation installation in _installations)
         {
-            InstalledInstallations.Add(RuntimeText.Describe(_localization, _state.RuntimeCatalog, installation));
+            InstalledInstallations.Add(RuntimeText.Describe(
+                _localization, _state.RuntimeCatalog, installation, sizes.TryGetValue(installation.Id, out long size) ? size : null));
         }
 
         string? activeId = active?.Id ?? (activeTag is { IsSuccess: true } ? activeTag.Value : null);
@@ -475,7 +487,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
             }
             else
             {
-                ShowInstallError(result?.Error, channel);
+                ShowInstallError(result?.Error, runtime, channel);
             }
         }
         finally
@@ -829,7 +841,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
             .OrderByDescending(i => string.Equals(i.Id, _state.ActiveInstallation?.Id, StringComparison.OrdinalIgnoreCase))
             .FirstOrDefault();
 
-    private void ShowInstallError(Error? error, RuntimeChannelSpec channel)
+    private void ShowInstallError(Error? error, RuntimeManifest runtime, RuntimeChannelSpec channel)
     {
         string? key = error?.Code switch
         {
@@ -838,6 +850,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
             "update.checksum_mismatch" => "updates.error_checksum_mismatch",
             "runtime.asset_not_found" or "runtime.asset_ambiguous" => "updates.error_asset_not_found",
             "runtime.update_base_not_found" or "runtime.update_base_mismatch" or "runtime.update_base_required" => "updates.error_update_base",
+            "runtime.package_invalid" => "updates.error_package_invalid",
             _ => null
         };
 
@@ -847,25 +860,14 @@ public sealed partial class UpdatesViewModel : ViewModelBase
             return;
         }
 
-        SetStatus(key, new Dictionary<string, string> { ["channel"] = RuntimeText.Channel(_localization, channel) });
+        SetStatus(key, new Dictionary<string, string>
+        {
+            ["channel"] = RuntimeText.Channel(_localization, channel),
+            ["executable"] = string.Join(" / ", runtime.PackageLayout.ExecutableRelativePaths)
+        });
     }
 
-    private string FormatSize(long bytes)
-    {
-        CultureInfo culture;
-        try
-        {
-            culture = CultureInfo.GetCultureInfo(_localization.CurrentLocaleCode);
-        }
-        catch (CultureNotFoundException)
-        {
-            culture = CultureInfo.InvariantCulture;
-        }
-
-        return bytes <= 0
-            ? "?"
-            : string.Format(culture, "{0:0.#} MB", bytes / (1024.0 * 1024.0));
-    }
+    private string FormatSize(long bytes) => bytes <= 0 ? "?" : RuntimeText.FormatSize(_localization, bytes);
 
     private string SelfUpdateStatusText()
     {
@@ -914,6 +916,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
 
     private void RefreshLocalizedFields()
     {
+        OnPropertyChanged(nameof(ExperimentalWarning));
         if (_statusKey is not null)
         {
             StatusMessage = _localization.Translate(_statusKey, _statusArgs);
@@ -936,7 +939,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         for (int i = 0; i < InstalledInstallations.Count; i++)
         {
             InstallationChoice item = InstalledInstallations[i];
-            InstallationChoice relabelled = RuntimeText.Describe(_localization, _state.RuntimeCatalog, item.Installation);
+            InstallationChoice relabelled = RuntimeText.Describe(_localization, _state.RuntimeCatalog, item.Installation, item.SizeBytes);
             bool wasSelected = ReferenceEquals(SelectedInstalled, item);
             InstalledInstallations[i] = relabelled;
             if (wasSelected)
