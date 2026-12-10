@@ -76,6 +76,7 @@ public sealed partial class LauncherStateStore : ObservableObject
     [ObservableProperty]
     private bool _sidebarCollapsed;
 
+
     [ObservableProperty]
     private bool _firstRunWizardCompleted;
 

@@ -536,10 +536,10 @@ public sealed class MultiRuntimeInstallTests : IDisposable
 
     /// <summary>
     /// LarpCity Neo (experimental): FULL zip with a LarpNeo/ root and sha256.txt beside it. It installs under
-    /// runtimes/larpcity-neo/ and keeps its saves in data-runtimes/larpcity-neo/, not in the shared data/.
+    /// runtimes/larpcity-neo/ and uses the shared data/ like every other installation.
     /// </summary>
     [Fact]
-    public async Task Full_LarpCityNeo_InstallsWithItsOwnSavesFolder()
+    public async Task Full_LarpCityNeo_InstallsAndSharesTheSaves()
     {
         RuntimeManifest neo = RuntimeTestData.LoadBundled(RuntimeIds.LarpCityNeo);
         // Same top level as the real neo-t6 zip: README-NEO.txt sits beside the LarpNeo/ folder.
@@ -566,40 +566,82 @@ public sealed class MultiRuntimeInstallTests : IDisposable
         Assert.True(result.IsSuccess, result.Error?.Message);
         Assert.Equal("larpcity-neo/windows-nvidia/neo-t6", result.Value.Installation.Id);
         LocalLarpInstallation listed = Assert.Single((await _manager.GetInstallationsAsync()).Value, static i => i.RuntimeId == RuntimeIds.LarpCityNeo);
-        Assert.Equal(_paths.GetRuntimeDataDirectory(RuntimeIds.LarpCityNeo, isolated: true), listed.DataDirectoryPath);
-        Assert.NotEqual(_paths.DataDirectory, listed.DataDirectoryPath);
-        Assert.Equal(Path.Combine(listed.DataDirectoryPath, "options.ini"), listed.OptionsIniPath);
+        Assert.Equal(_paths.DataDirectory, listed.DataDirectoryPath);
         Assert.Equal("neo-t6", await File.ReadAllTextAsync(listed.ExecutablePath));
         Assert.Equal(Path.Combine(listed.RootPath, "bin", "larp.exe"), listed.ExecutablePath);
         Assert.True(File.Exists(Path.Combine(listed.RootPath, "LarpNeo.exe")));
     }
 
     [Fact]
-    public async Task SeedSeparateDataDirectory_CopiesSharedSavesOnceAndNeverTouchesThem()
+    public async Task LocalFolders_UseTheSharedSavesAndKeepTheirOwnOptions()
     {
-        string shared = _paths.DataDirectory;
-        Directory.CreateDirectory(Path.Combine(shared, "saves"));
-        Directory.CreateDirectory(Path.Combine(shared, "cache"));
-        await File.WriteAllTextAsync(Path.Combine(shared, "saves", "slot1.sav"), "MY SAVE");
-        await File.WriteAllTextAsync(Path.Combine(shared, "settings.ini"), "fps=60");
-        await File.WriteAllTextAsync(Path.Combine(shared, "cache", "big.bin"), "legacy cache");
-        string target = _paths.GetRuntimeDataDirectory(RuntimeIds.LarpCityNeo, isolated: true);
+        LocalLarpInstallation local = await RegisterLocalCityFolderAsync("larp-v1.3.0-windows-FULL");
 
-        string? first = LarpProcessRunner.SeedSeparateDataDirectory(shared, _paths.RuntimeDataRootDirectory, target, RuntimeIds.LarpCityNeo);
-        await File.WriteAllTextAsync(Path.Combine(target, "saves", "slot1.sav"), "NEO WROTE THIS");
-        string? second = LarpProcessRunner.SeedSeparateDataDirectory(shared, _paths.RuntimeDataRootDirectory, target, RuntimeIds.LarpCityNeo);
+        LocalLarpInstallation listed = Assert.Single((await _manager.GetInstallationsAsync()).Value, i => i.Id == local.Id);
+        Assert.Equal(_paths.DataDirectory, local.DataDirectoryPath);
+        Assert.Equal(_paths.DataDirectory, listed.DataDirectoryPath);
+        Assert.Equal(Path.Combine(local.RootPath, "data", "options.ini"), listed.OptionsIniPath);
+    }
 
-        Assert.Contains("copied 2 file(s)", first, StringComparison.Ordinal);
-        Assert.Null(second);
-        Assert.Equal("fps=60", await File.ReadAllTextAsync(Path.Combine(target, "settings.ini")));
-        Assert.False(Directory.Exists(Path.Combine(target, "cache")));
-        Assert.Equal("MY SAVE", await File.ReadAllTextAsync(Path.Combine(shared, "saves", "slot1.sav")));
-        Assert.False(Directory.Exists(target + ".seeding"));
+    [Fact]
+    public async Task AdoptLocalSaves_CopiesTheNewestLocalSavesOnceAndLeavesTheFoldersAlone()
+    {
+        LocalLarpInstallation older = await RegisterLocalCityFolderAsync("older");
+        LocalLarpInstallation newer = await RegisterLocalCityFolderAsync("newer");
+        string olderSave = await WriteLocalAsync(older, "data/7952987A/saves/slot/0", "OLD", DateTime.UtcNow.AddDays(-2));
+        string newerSave = await WriteLocalAsync(newer, "data/7952987A/saves/slot/0", "NEW", DateTime.UtcNow.AddHours(-1));
+        await WriteLocalAsync(newer, "data/7952987A/settings.ini", "fps=60", DateTime.UtcNow);
+        await WriteLocalAsync(newer, "data/cache/huge.bin", "cache", DateTime.UtcNow);
+        Directory.CreateDirectory(_paths.DataDirectory);
+        await File.WriteAllTextAsync(Path.Combine(_paths.DataDirectory, "options.ini"), "kept");
 
-        // Only folders under data-runtimes/ are ever seeded (the shared folder or a stray path are left alone).
-        Assert.Null(LarpProcessRunner.SeedSeparateDataDirectory(shared, _paths.RuntimeDataRootDirectory, shared, RuntimeIds.LarpAmd));
-        Assert.Null(LarpProcessRunner.SeedSeparateDataDirectory(shared, _paths.RuntimeDataRootDirectory, Path.Combine(_tempDir, "elsewhere"), RuntimeIds.LarpAmd));
-        Assert.False(Directory.Exists(Path.Combine(_tempDir, "elsewhere")));
+        Result<AdoptedLocalSaves?> first = await _manager.AdoptLocalSavesAsync();
+        Result<AdoptedLocalSaves?> second = await _manager.AdoptLocalSavesAsync();
+
+        Assert.True(first.IsSuccess, first.Error?.Message);
+        Assert.Equal("newer", first.Value?.FolderName);
+        Assert.Equal(2, first.Value?.FileCount);
+        Assert.Null(second.Value); // the shared folder has saves now: never copied again
+        Assert.Equal("NEW", await File.ReadAllTextAsync(Path.Combine(_paths.DataDirectory, "7952987A", "saves", "slot", "0")));
+        Assert.Equal("fps=60", await File.ReadAllTextAsync(Path.Combine(_paths.DataDirectory, "7952987A", "settings.ini")));
+        Assert.Equal("kept", await File.ReadAllTextAsync(Path.Combine(_paths.DataDirectory, "options.ini")));
+        Assert.False(Directory.Exists(Path.Combine(_paths.DataDirectory, "cache")));
+        Assert.False(Directory.Exists(Path.Combine(_paths.WorkspaceDirectory, "data.adopting")));
+        Assert.Equal("OLD", await File.ReadAllTextAsync(olderSave));
+        Assert.Equal("NEW", await File.ReadAllTextAsync(newerSave));
+    }
+
+    [Fact]
+    public async Task AdoptLocalSaves_DoesNothingWithoutLocalSaves()
+    {
+        await RegisterLocalCityFolderAsync("no-saves");
+
+        Result<AdoptedLocalSaves?> result = await _manager.AdoptLocalSavesAsync();
+
+        Assert.True(result.IsSuccess);
+        Assert.Null(result.Value);
+    }
+
+    [Fact]
+    public async Task GetInstallationSize_AddsUpEveryFileInTheFolder()
+    {
+        LocalLarpInstallation local = await RegisterLocalCityFolderAsync("sized");
+        long expected = Directory.EnumerateFiles(local.RootPath, "*", SearchOption.AllDirectories).Sum(static f => new FileInfo(f).Length);
+
+        Result<long> size = await _manager.GetInstallationSizeAsync(local);
+
+        Assert.True(size.IsSuccess);
+        Assert.True(expected > 0);
+        Assert.Equal(expected, size.Value);
+    }
+
+    private static async Task<string> WriteLocalAsync(LocalLarpInstallation local, string relative, string content, DateTime writtenUtc)
+    {
+        string path = Path.Combine(local.RootPath, relative.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await File.WriteAllTextAsync(path, content);
+        File.SetLastWriteTimeUtc(path, writtenUtc);
+        return path;
     }
 
     private RuntimeInstallRequest Request(

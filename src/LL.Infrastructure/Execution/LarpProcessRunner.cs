@@ -74,9 +74,10 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
                 $"Title executable '{titleExecutable}' was not found. Select the game folder that contains {LarpConfigMapper.TitleExecutableName}.");
         }
 
-        if (SeedSeparateDataDirectory(_paths.DataDirectory, _paths.RuntimeDataRootDirectory, layout.DataDirectory, layout.RuntimeId) is { } seeded)
+        if (_runtimeManager is not null
+            && await _runtimeManager.AdoptLocalSavesAsync(cancellationToken).ConfigureAwait(false) is { IsSuccess: true, Value: { } adopted })
         {
-            outputLog?.Report($"[LL] {seeded}");
+            outputLog?.Report($"[LL] Copied {adopted.FileCount} save file(s) from '{adopted.SourceDataDirectory}' into the shared saves folder '{_paths.DataDirectory}'.");
         }
 
         IniDocument? optionsIni = await TryLoadIniAsync(layout.OptionsIniPath, cancellationToken).ConfigureAwait(false);
@@ -291,7 +292,8 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
 
         if (matched is not null && !matched.IsManaged)
         {
-            // External package: everything stays inside it, exactly like series-x.cmd (data\, cache\, logs\, options.ini).
+            // Local folder: program, cache\, logs\ and options.ini stay inside it like series-x.cmd, but the saves are the
+            // shared workspace data\ (the manager points DataDirectoryPath there) so they follow the user across runtimes.
             string? exe = File.Exists(matched.ExecutablePath) ? matched.ExecutablePath : ResolveLarpExecutable(matched.RootPath);
             if (exe is null)
             {
@@ -325,64 +327,14 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
             ? Path.GetDirectoryName(managedBin) ?? runtimeDir
             : managedBin;
 
-        // A runtime that keeps its saves apart (LarpCity Neo) gets data-runtimes/<runtime>/ from the manager.
-        string dataDirectory = string.IsNullOrWhiteSpace(matched?.DataDirectoryPath) ? _paths.DataDirectory : matched.DataDirectoryPath;
         return new LaunchLayout(
             managedExe,
             managedRoot,
-            dataDirectory,
+            _paths.DataDirectory,
             _paths.GetRuntimeCacheDirectory(matched?.RuntimeId ?? RuntimeIds.LarpAmd),
             _paths.LogsDirectory,
-            matched?.OptionsIniPath ?? Path.Combine(dataDirectory, "options.ini"),
+            matched?.OptionsIniPath ?? Path.Combine(_paths.DataDirectory, "options.ini"),
             matched?.RuntimeId ?? RuntimeIds.LarpAmd);
-    }
-
-    /// <summary>
-    /// First launch of a runtime with its own saves folder: copies the shared <c>data/</c> into it (never the legacy
-    /// <c>data/cache</c>), the way LarpCity Neo's <c>copy-from-larp.cmd</c> copies a Larp folder's saves and settings.
-    /// The shared folder is only read. Returns a line for the output log, or null when nothing was copied.
-    /// </summary>
-    public static string? SeedSeparateDataDirectory(string sharedDataDirectory, string runtimeDataRoot, string targetDataDirectory, string runtimeId)
-    {
-        string shared = Path.GetFullPath(sharedDataDirectory);
-        string target = Path.GetFullPath(targetDataDirectory);
-        string root = Path.GetFullPath(runtimeDataRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        if (string.Equals(shared.TrimEnd(Path.DirectorySeparatorChar), target.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase)
-            || !target.StartsWith(root, StringComparison.OrdinalIgnoreCase)
-            || Directory.Exists(target)
-            || !Directory.Exists(shared))
-        {
-            return null;
-        }
-
-        string staging = target + ".seeding";
-        if (Directory.Exists(staging))
-        {
-            Directory.Delete(staging, recursive: true);
-        }
-
-        int copied = 0;
-        foreach (string file in Directory.EnumerateFiles(shared, "*", SearchOption.AllDirectories))
-        {
-            string relative = Path.GetRelativePath(shared, file);
-            if (relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0].Equals("cache", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            string destination = Path.Combine(staging, relative);
-            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-            File.Copy(file, destination);
-            copied++;
-        }
-
-        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-        if (Directory.Exists(staging))
-        {
-            Directory.Move(staging, target);
-        }
-
-        return $"Separate saves folder for {runtimeId}: copied {copied} file(s) from '{shared}' to '{target}'. The shared folder was not changed.";
     }
 
     private static async Task<IniDocument?> TryLoadIniAsync(string path, CancellationToken cancellationToken)

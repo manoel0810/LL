@@ -189,6 +189,7 @@
                       <TextBlock Classes="ll-origin-label" Text="{loc:Tr runtime.badge_experimental}" />
                     </Border>
                     <TextBlock Classes="ll-tabular" VerticalAlignment="Center" Text="{Binding DisplayName}" />
+                    <TextBlock Classes="ll-tabular ll-muted" VerticalAlignment="Center" IsVisible="{Binding HasSize}" Text="{Binding SizeText}" />
                   </StackPanel>
                 </DataTemplate>
               </ComboBox.ItemTemplate>

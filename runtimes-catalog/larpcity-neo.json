@@ -33,8 +33,7 @@
   "packageLayout": {
     "executableRelativePaths": ["bin/larp.exe"],
     "metadataFilesAny": ["BUILD.txt", "options.ini", "settings.ini"],
-    "isolatesCachePerRuntime": true,
-    "isolatesDataPerRuntime": true
+    "isolatesCachePerRuntime": true
   },
   "detectionSignatures": {
     "priority": 110,

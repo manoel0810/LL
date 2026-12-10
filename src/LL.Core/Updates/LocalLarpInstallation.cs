@@ -43,3 +43,6 @@ public enum MissingInstallationReason
     /// <summary>The folder exists but is not a complete larp package (e.g. the <c>bin\</c> subfolder was registered).</summary>
     InvalidPackage = 1
 }
+
+/// <summary>Saves of a local folder copied once into the shared <c>data/</c> (the folder itself is left as it was).</summary>
+public sealed record AdoptedLocalSaves(string SourceDataDirectory, string FolderName, int FileCount);

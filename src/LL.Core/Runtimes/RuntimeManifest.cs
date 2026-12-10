@@ -102,8 +102,7 @@ public sealed record RuntimePackageLayout(
     IReadOnlyList<string> RequiredDirectories,
     IReadOnlyList<string> MetadataFilesAny,
     string? UserOverrideFile = null,
-    bool IsolatesCachePerRuntime = true,
-    bool IsolatesDataPerRuntime = false);
+    bool IsolatesCachePerRuntime = true);
 
 /// <summary>How to recognise a local folder of this runtime that the user imported.</summary>
 public sealed record RuntimeDetectionSignatures(

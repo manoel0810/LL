@@ -180,7 +180,7 @@ public sealed class RuntimeCatalogTests
             RuntimeTestData.LoadBundled(RuntimeIds.LarpCity)]);
 
     [Fact]
-    public void LarpCityNeo_IsExperimentalListedLastAndKeepsItsOwnSaves()
+    public void LarpCityNeo_IsExperimentalAndListedLast()
     {
         RuntimeCatalog catalog = CatalogWithNeo();
         RuntimeManifest neo = catalog.Find(RuntimeIds.LarpCityNeo)!;
@@ -189,8 +189,6 @@ public sealed class RuntimeCatalogTests
         Assert.False(catalog.Find(RuntimeIds.LarpCity)!.IsExperimental);
         Assert.Equal([RuntimeIds.LarpAmd, RuntimeIds.LarpCity, RuntimeIds.LarpCityNeo], catalog.Runtimes.Select(static r => r.Id));
         Assert.Equal(RuntimeIds.LarpAmd, catalog.DefaultRuntime?.Id);
-        Assert.True(neo.PackageLayout.IsolatesDataPerRuntime);
-        Assert.False(catalog.Find(RuntimeIds.LarpCity)!.PackageLayout.IsolatesDataPerRuntime);
         Assert.Equal(RuntimeSourceKind.Forgejo, neo.Source.Kind);
         Assert.Equal("larpcity-neo", neo.Source.Repository);
         Assert.False(neo.Capabilities.SupportsIncrementalUpdate);

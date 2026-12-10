@@ -359,10 +359,12 @@ public sealed partial class UpdatesViewModel : ViewModelBase
             _state.UpdateActiveRuntimeTag(activeTag.Value);
         }
 
+        IReadOnlyDictionary<string, long> sizes = await RuntimeText.MeasureAsync(_runtimeManager, _installations, cancellationToken).ConfigureAwait(true);
         InstalledInstallations.Clear();
         foreach (LocalLarpInstallation installation in _installations)
         {
-            InstalledInstallations.Add(RuntimeText.Describe(_localization, _state.RuntimeCatalog, installation));
+            InstalledInstallations.Add(RuntimeText.Describe(
+                _localization, _state.RuntimeCatalog, installation, sizes.TryGetValue(installation.Id, out long size) ? size : null));
         }
 
         string? activeId = active?.Id ?? (activeTag is { IsSuccess: true } ? activeTag.Value : null);
@@ -865,22 +867,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         });
     }
 
-    private string FormatSize(long bytes)
-    {
-        CultureInfo culture;
-        try
-        {
-            culture = CultureInfo.GetCultureInfo(_localization.CurrentLocaleCode);
-        }
-        catch (CultureNotFoundException)
-        {
-            culture = CultureInfo.InvariantCulture;
-        }
-
-        return bytes <= 0
-            ? "?"
-            : string.Format(culture, "{0:0.#} MB", bytes / (1024.0 * 1024.0));
-    }
+    private string FormatSize(long bytes) => bytes <= 0 ? "?" : RuntimeText.FormatSize(_localization, bytes);
 
     private string SelfUpdateStatusText()
     {
@@ -952,7 +939,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         for (int i = 0; i < InstalledInstallations.Count; i++)
         {
             InstallationChoice item = InstalledInstallations[i];
-            InstallationChoice relabelled = RuntimeText.Describe(_localization, _state.RuntimeCatalog, item.Installation);
+            InstallationChoice relabelled = RuntimeText.Describe(_localization, _state.RuntimeCatalog, item.Installation, item.SizeBytes);
             bool wasSelected = ReferenceEquals(SelectedInstalled, item);
             InstalledInstallations[i] = relabelled;
             if (wasSelected)

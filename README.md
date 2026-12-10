@@ -19,7 +19,7 @@ Running a `larp` build by hand means picking the right package for your GPU, ver
 - **Several runtimes, one launcher.** Install, switch between and launch builds of different `larp` forks side by side. Each installation lives in its own folder, and each runtime has its own shader cache and its own settings profile.
 - **Verified installs and updates.** Lists the releases of each runtime and channel (stable, or with release candidates). Every package is checked against a SHA-256 before anything is installed: the server's digest, `SHA256SUMS.txt` / `sha256.txt`, or the checksum table in the release notes. LarpCity's incremental `UPDATE` packages keep your files.
 - **Changelogs that tell you what matters.** Release notes are rendered in the app, with a notice when an update invalidates the shader cache (none, partial or full).
-- **Saves kept safe.** Saves stay in a shared `data/` folder that survives updates and runtime switches, with save backups (LL also takes one automatically before every restore). Experimental runtimes get a separate copy of your saves instead (see below).
+- **Saves that follow you.** Every runtime and every local folder uses the same `data/` folder, so switching runtimes or updating never loses your progress. The first time, LL copies the newest saves from your local folders into it (they are left untouched). Save backups are built in, and LL takes one automatically before every restore.
 - **Settings without editing files.** Graphics, controls and DualSense options, shown only when the selected runtime supports them, with a live preview of the command LL will run.
 - **Hardware-aware defaults.** Detects your GPU, VRAM and RAM, recommends a runtime and channel, and suggests Series X or Series S presets.
 - **Diagnostics.** Explains common crash codes and builds a log bundle with your user name and paths removed.
@@ -38,13 +38,13 @@ Runtimes are described by JSON manifests in [`runtimes-catalog/`](runtimes-catal
 
 ### Experimental runtimes
 
-A runtime marked experimental (currently LarpCity Neo) shows an **Experimental** badge everywhere it appears and a warning in Updates. It installs into its own folder and never changes your other installations. Its saves are kept apart in `data-runtimes/<runtime>/`: the first time you launch it, LL copies your shared saves there, and the shared `data/` folder is never written to.
+A runtime marked experimental (currently LarpCity Neo) shows an **Experimental** badge everywhere it appears and a warning in Updates. It installs into its own folder and never changes your other installations, but it plays with the same saves as everything else, so back up your saves (Play → save backups) before trying it.
 
 ## Download
 
 Get the latest build from [GitHub Releases](https://github.com/manoel0810/LL/releases). Each release has self-contained zips for **`win-x64`**, **`win-arm64`**, **`linux-x64`** and **`linux-arm64`**, each with a `.sha256` file. No .NET install is needed. macOS builds are paused.
 
-Unzip anywhere and run `LL.App` (`LL.App.exe` on Windows). The first-run wizard asks for your game folder, suggests a runtime for your hardware and applies recommended settings. You can skip it and reopen it from Settings.
+Unzip anywhere and run `LL.App` (`LL.App.exe` on Windows). Each installation in the picker shows how much disk space its folder takes. The first-run wizard asks for your game folder, suggests a runtime for your hardware and applies recommended settings. You can skip it and reopen it from Settings.
 
 ### Where LL keeps its files
 
@@ -53,9 +53,8 @@ Everything lives in the workspace folder, outside the app folder, so updating LL
 | Folder | Contents |
 |---|---|
 | `runtimes/<runtime>/<channel>/<tag>/` | Installed runtime builds (legacy larp-amd installs stay in `runtimes/larp/<tag>/`) |
-| `data/` | Shared saves and `options.ini` |
-| `data-runtimes/<runtime>/` | Saves of runtimes that keep them apart (experimental runtimes) |
-| `cache/<runtime>/` | Shader cache, one per runtime |
+| `data/` | Saves, shared by every runtime and local folder (plus `options.ini` of downloaded runtimes) |
+| `cache/<runtime>/` | Shader cache, one per runtime (runtimes can't reuse each other's cache; local folders keep their own `cache/`) |
 | `backups/saves/` | Save backups |
 | `logs/` | Game output logs |
 | `runtimes-catalog/`, `locales/` | Your own runtime manifests and translations |

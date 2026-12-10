@@ -24,16 +24,6 @@ public sealed record WorkspacePaths(string AppBaseDirectory, string WorkspaceDir
     /// <summary>Shader caches of managed installations, one folder per runtime so runtimes never invalidate each other.</summary>
     public string CacheRootDirectory => Path.Combine(WorkspaceDirectory, "cache");
 
-    /// <summary>Saves of runtimes that must not share <c>data/</c> (manifest <c>isolatesDataPerRuntime</c>, e.g. LarpCity Neo).</summary>
-    public string RuntimeDataRootDirectory => Path.Combine(WorkspaceDirectory, "data-runtimes");
-
-    /// <summary>The shared <c>data/</c>, or <c>data-runtimes/&lt;runtime&gt;/</c> for a runtime that keeps its saves apart.</summary>
-    public string GetRuntimeDataDirectory(string runtimeId, bool isolated)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(runtimeId);
-        return isolated ? Path.Combine(RuntimeDataRootDirectory, ManagedInstallationIds.ToSegment(runtimeId)) : DataDirectory;
-    }
-
     /// <summary>The legacy shared cache, still used by <c>larp-amd</c> while it exists (moving it would force a full recompile).</summary>
     public string LegacyCacheDirectory => Path.Combine(DataDirectory, "cache");
 

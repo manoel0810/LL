@@ -51,6 +51,13 @@
         <TextBlock Classes="ll-muted" Text="{loc:Tr settings.theme_hint}" />
       </StackPanel>
 
+      <!-- Saves are shared by every runtime; each runtime keeps its own shader cache -->
+      <StackPanel Spacing="6">
+        <TextBlock Classes="ll-subhead" Text="{loc:Tr settings.storage_title}" />
+        <TextBlock Classes="ll-muted" TextWrapping="Wrap" Text="{loc:Tr settings.saves_shared_hint}" />
+        <TextBlock Classes="ll-muted" TextWrapping="Wrap" Text="{loc:Tr settings.shader_cache_hint}" />
+      </StackPanel>
+
       <!-- Compatibility Wrapper (macOS / Linux) -->
       <StackPanel Spacing="6">
         <TextBlock Classes="ll-subhead" Text="{loc:Tr settings.wrapper_label}" />
