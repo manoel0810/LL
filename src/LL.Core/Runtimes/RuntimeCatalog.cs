@@ -52,7 +52,8 @@ public sealed class RuntimeCatalog
     public IReadOnlyList<RuntimeManifest> Runtimes { get; }
 
     /// <summary><c>larp-amd</c> when present (the runtime of pre-catalog installs), otherwise the first runtime.</summary>
-    public RuntimeManifest? DefaultRuntime => Find(RuntimeIds.LarpAmd) ?? Runtimes.FirstOrDefault();
+    public RuntimeManifest? DefaultRuntime =>
+        Find(RuntimeIds.LarpAmd) ?? Runtimes.FirstOrDefault(static r => !r.IsExperimental) ?? Runtimes.FirstOrDefault();
 
     public static RuntimeCatalog Create(IEnumerable<RuntimeManifest> bundled, IEnumerable<RuntimeManifest>? userManifests = null)
     {
@@ -95,7 +96,9 @@ public sealed class RuntimeCatalog
         }
 
         merged.AddRange(userOnly.OrderBy(static m => m.DisplayName, StringComparer.CurrentCultureIgnoreCase));
-        return new RuntimeCatalog(merged);
+
+        // Experimental runtimes (LarpCity Neo) come after the supported ones everywhere the catalog is listed.
+        return new RuntimeCatalog([.. merged.OrderBy(static m => m.IsExperimental)]);
     }
 
     public RuntimeManifest? Find(string? runtimeId) =>
@@ -170,19 +173,22 @@ public sealed class RuntimeCatalog
         }
 
         bool knownVendor = hardware is not null && hardware.GpuVendor != GpuVendor.Unknown;
-        int best = candidates.Min(static c => c.Specificity);
+
+        // An experimental runtime is listed (last) but never recommended.
+        int best = candidates.Where(static c => !c.Item.Runtime.IsExperimental).Select(static c => c.Specificity).DefaultIfEmpty(-1).Min();
         RuntimeManifest? fallback = DefaultRuntime;
         bool amdOnWindows = hardware is { GpuVendor: GpuVendor.Amd, Os: HostOs.Windows };
 
         return [.. candidates
             .Select(c => c.Item with
             {
-                IsHighlighted = knownVendor
+                IsHighlighted = !c.Item.Runtime.IsExperimental && (knownVendor
                     ? c.Specificity == best || (amdOnWindows && c.Item.Runtime.AdapterFamily == RuntimeAdapterFamily.LarpAmd)
-                    : ReferenceEquals(c.Item.Runtime, fallback) || (fallback is null && c.Order == candidates[0].Order)
+                    : ReferenceEquals(c.Item.Runtime, fallback) || (fallback is null && c.Order == candidates[0].Order))
             })
             .Select((item, index) => (item, index))
             .OrderByDescending(static x => x.item.IsHighlighted)
+            .ThenBy(static x => x.item.Runtime.IsExperimental)
             .ThenBy(x => candidates[x.index].Specificity)
             .ThenBy(x => candidates[x.index].Order)
             .Select(static x => x.item)];

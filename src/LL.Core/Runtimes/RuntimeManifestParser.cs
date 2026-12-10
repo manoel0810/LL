@@ -101,7 +101,8 @@ public static partial class RuntimeManifestParser
             dto.Capabilities ?? RuntimeCapabilities.None,
             extraOptions,
             dto.AccentToken,
-            isBuiltIn);
+            isBuiltIn,
+            dto.Experimental ?? false);
     }
 
     private static RuntimeSource MapSource(SourceDto? dto, List<string> errors)
@@ -258,7 +259,8 @@ public static partial class RuntimeManifestParser
             dto.RequiredDirectories ?? [],
             dto.MetadataFilesAny ?? [],
             NullIfBlank(dto.UserOverrideFile),
-            dto.IsolatesCachePerRuntime ?? true);
+            dto.IsolatesCachePerRuntime ?? true,
+            dto.IsolatesDataPerRuntime ?? false);
     }
 
     private static RuntimeDetectionSignatures MapDetection(DetectionDto? dto, List<string> errors)
@@ -482,6 +484,7 @@ public static partial class RuntimeManifestParser
         public ChangelogRulesDto? ChangelogRules { get; set; }
         public RuntimeCapabilities? Capabilities { get; set; }
         public List<ExtraOptionDto>? ExtraOptions { get; set; }
+        public bool? Experimental { get; set; }
     }
 
     private sealed class SourceDto
@@ -513,6 +516,7 @@ public static partial class RuntimeManifestParser
         public List<string>? MetadataFilesAny { get; set; }
         public string? UserOverrideFile { get; set; }
         public bool? IsolatesCachePerRuntime { get; set; }
+        public bool? IsolatesDataPerRuntime { get; set; }
     }
 
     private sealed class DetectionDto

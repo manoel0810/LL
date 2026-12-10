@@ -166,6 +166,9 @@
                         <Border Classes="ll-channel-badge" IsVisible="{Binding HasChannel}">
                           <TextBlock Classes="ll-origin-label" Text="{Binding ChannelLabel}" />
                         </Border>
+                        <Border Classes="ll-experimental-badge" IsVisible="{Binding IsExperimental}">
+                          <TextBlock Classes="ll-origin-label" Text="{loc:Tr runtime.badge_experimental}" />
+                        </Border>
                       </StackPanel>
                       <TextBlock Grid.Column="1"
                                  VerticalAlignment="Center"

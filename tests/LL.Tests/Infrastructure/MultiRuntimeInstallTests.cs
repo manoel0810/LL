@@ -534,6 +534,74 @@ public sealed class MultiRuntimeInstallTests : IDisposable
         return registered.Value;
     }
 
+    /// <summary>
+    /// LarpCity Neo (experimental): FULL zip with a LarpNeo/ root and sha256.txt beside it. It installs under
+    /// runtimes/larpcity-neo/ and keeps its saves in data-runtimes/larpcity-neo/, not in the shared data/.
+    /// </summary>
+    [Fact]
+    public async Task Full_LarpCityNeo_InstallsWithItsOwnSavesFolder()
+    {
+        RuntimeManifest neo = RuntimeTestData.LoadBundled(RuntimeIds.LarpCityNeo);
+        // Same top level as the real neo-t6 zip: README-NEO.txt sits beside the LarpNeo/ folder.
+        (string url, string sha) = Package("neo", new Dictionary<string, string>
+        {
+            ["README-NEO.txt"] = "readme",
+            ["LarpNeo/LarpNeo.exe"] = "frontend",
+            ["LarpNeo/bin/larp.exe"] = "neo-t6",
+            ["LarpNeo/bin/package.txt"] = "neo-t6",
+            ["LarpNeo/BUILD.txt"] = "Build: neo-t6 (d9456f1)",
+            ["LarpNeo/README-NEO.txt"] = "readme"
+        });
+        _texts["https://git.larpcity.xyz/sha256.txt"] = $"{sha}  larpcity-neo-t6-windows-nvidia-FULL.zip\nffff  LarpNeo/bin/larp.exe\n";
+        LarpReleaseInfo t6 = new("neo-t6", "Test 6", DateTimeOffset.UtcNow, string.Empty,
+            [
+                new ReleaseAssetInfo("larpcity-neo-t6-windows-nvidia-FULL.zip", 1, url),
+                new ReleaseAssetInfo("sha256.txt", 1, "https://git.larpcity.xyz/sha256.txt")
+            ],
+            RuntimeId: RuntimeIds.LarpCityNeo);
+
+        Result<RuntimeInstallOutcome> result = await _updater.InstallReleaseAsync(
+            new RuntimeInstallRequest(neo, neo.FindChannel("windows-nvidia")!, t6, RuntimeInstallMode.Full));
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal("larpcity-neo/windows-nvidia/neo-t6", result.Value.Installation.Id);
+        LocalLarpInstallation listed = Assert.Single((await _manager.GetInstallationsAsync()).Value, static i => i.RuntimeId == RuntimeIds.LarpCityNeo);
+        Assert.Equal(_paths.GetRuntimeDataDirectory(RuntimeIds.LarpCityNeo, isolated: true), listed.DataDirectoryPath);
+        Assert.NotEqual(_paths.DataDirectory, listed.DataDirectoryPath);
+        Assert.Equal(Path.Combine(listed.DataDirectoryPath, "options.ini"), listed.OptionsIniPath);
+        Assert.Equal("neo-t6", await File.ReadAllTextAsync(listed.ExecutablePath));
+        Assert.Equal(Path.Combine(listed.RootPath, "bin", "larp.exe"), listed.ExecutablePath);
+        Assert.True(File.Exists(Path.Combine(listed.RootPath, "LarpNeo.exe")));
+    }
+
+    [Fact]
+    public async Task SeedSeparateDataDirectory_CopiesSharedSavesOnceAndNeverTouchesThem()
+    {
+        string shared = _paths.DataDirectory;
+        Directory.CreateDirectory(Path.Combine(shared, "saves"));
+        Directory.CreateDirectory(Path.Combine(shared, "cache"));
+        await File.WriteAllTextAsync(Path.Combine(shared, "saves", "slot1.sav"), "MY SAVE");
+        await File.WriteAllTextAsync(Path.Combine(shared, "settings.ini"), "fps=60");
+        await File.WriteAllTextAsync(Path.Combine(shared, "cache", "big.bin"), "legacy cache");
+        string target = _paths.GetRuntimeDataDirectory(RuntimeIds.LarpCityNeo, isolated: true);
+
+        string? first = LarpProcessRunner.SeedSeparateDataDirectory(shared, _paths.RuntimeDataRootDirectory, target, RuntimeIds.LarpCityNeo);
+        await File.WriteAllTextAsync(Path.Combine(target, "saves", "slot1.sav"), "NEO WROTE THIS");
+        string? second = LarpProcessRunner.SeedSeparateDataDirectory(shared, _paths.RuntimeDataRootDirectory, target, RuntimeIds.LarpCityNeo);
+
+        Assert.Contains("copied 2 file(s)", first, StringComparison.Ordinal);
+        Assert.Null(second);
+        Assert.Equal("fps=60", await File.ReadAllTextAsync(Path.Combine(target, "settings.ini")));
+        Assert.False(Directory.Exists(Path.Combine(target, "cache")));
+        Assert.Equal("MY SAVE", await File.ReadAllTextAsync(Path.Combine(shared, "saves", "slot1.sav")));
+        Assert.False(Directory.Exists(target + ".seeding"));
+
+        // Only folders under data-runtimes/ are ever seeded (the shared folder or a stray path are left alone).
+        Assert.Null(LarpProcessRunner.SeedSeparateDataDirectory(shared, _paths.RuntimeDataRootDirectory, shared, RuntimeIds.LarpAmd));
+        Assert.Null(LarpProcessRunner.SeedSeparateDataDirectory(shared, _paths.RuntimeDataRootDirectory, Path.Combine(_tempDir, "elsewhere"), RuntimeIds.LarpAmd));
+        Assert.False(Directory.Exists(Path.Combine(_tempDir, "elsewhere")));
+    }
+
     private RuntimeInstallRequest Request(
         LarpReleaseInfo release,
         string channelId,

@@ -444,6 +444,20 @@
     <Setter Property="Foreground" Value="{DynamicResource LlRuntimeCustomFgBrush}" />
   </Style>
 
+  <!-- Experimental runtime (manifest "experimental": true, e.g. LarpCity Neo): Warning palette -->
+  <Style Selector="Border.ll-experimental-badge">
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusPill}" />
+    <Setter Property="Padding" Value="8,2" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Background" Value="{DynamicResource LlWarningBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LlWarningBorderBrush}" />
+  </Style>
+
+  <Style Selector="Border.ll-experimental-badge TextBlock.ll-origin-label">
+    <Setter Property="Foreground" Value="{DynamicResource LlWarningFgBrush}" />
+  </Style>
+
   <Style Selector="Border.ll-channel-badge">
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusPill}" />

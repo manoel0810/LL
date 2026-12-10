@@ -74,6 +74,7 @@ public sealed class RuntimeManifestParserTests
     [Theory]
     [InlineData(RuntimeIds.LarpAmd, RuntimeAdapterFamily.LarpAmd, 1)]
     [InlineData(RuntimeIds.LarpCity, RuntimeAdapterFamily.LarpCity, 4)]
+    [InlineData(RuntimeIds.LarpCityNeo, RuntimeAdapterFamily.LarpCity, 2)]
     public void BundledCatalogFiles_AreValid(string id, RuntimeAdapterFamily family, int channelCount)
     {
         RuntimeManifest manifest = RuntimeTestData.LoadBundled(id);

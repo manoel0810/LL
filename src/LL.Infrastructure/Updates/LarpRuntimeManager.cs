@@ -167,7 +167,8 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
             }
         }
 
-        list.AddRange(EnumerateManagedRuntimeInstallations());
+        HashSet<string> isolatedData = await RuntimesWithIsolatedDataAsync(cancellationToken).ConfigureAwait(false);
+        list.AddRange(EnumerateManagedRuntimeInstallations(isolatedData));
 
         List<ExternalInstallationRecord> externals = await LoadExternalRecordsAsync(cancellationToken).ConfigureAwait(false);
         foreach (ExternalInstallationRecord ext in externals)
@@ -484,7 +485,19 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
         _paths.GetManagedInstallationDirectory(installationId) is { } root && Directory.Exists(root);
 
     /// <summary>Installations LL created in the multi-runtime layout: every folder below <c>runtimes/</c> with an <c>ll-runtime.json</c>.</summary>
-    private IEnumerable<LocalLarpInstallation> EnumerateManagedRuntimeInstallations()
+    private async Task<HashSet<string>> RuntimesWithIsolatedDataAsync(CancellationToken cancellationToken)
+    {
+        HashSet<string> ids = new(StringComparer.OrdinalIgnoreCase);
+        if (_catalog is not null)
+        {
+            RuntimeCatalog catalog = (await _catalog.GetCatalogAsync(cancellationToken).ConfigureAwait(false)).Catalog;
+            ids.UnionWith(catalog.Runtimes.Where(static r => r.PackageLayout.IsolatesDataPerRuntime).Select(static r => r.Id));
+        }
+
+        return ids;
+    }
+
+    private IEnumerable<LocalLarpInstallation> EnumerateManagedRuntimeInstallations(IReadOnlySet<string> isolatedData)
     {
         if (!Directory.Exists(_paths.RuntimesRootDirectory))
         {
@@ -513,13 +526,14 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
                     continue;
                 }
 
+                string dataDirectory = _paths.GetRuntimeDataDirectory(marker.RuntimeId, isolatedData.Contains(marker.RuntimeId));
                 yield return new LocalLarpInstallation(
                     id,
                     marker.Tag,
                     root,
                     ResolveExecutableInRoot(root) ?? Path.Combine(root, "bin", "larp.exe"),
-                    _paths.DataDirectory,
-                    Path.Combine(_paths.DataDirectory, "options.ini"),
+                    dataDirectory,
+                    Path.Combine(dataDirectory, "options.ini"),
                     IsManaged: true,
                     DetectedBuildInfo: TryReadFirstLine(Path.Combine(root, "BUILD.txt")) ?? marker.Tag,
                     RuntimeId: marker.RuntimeId,

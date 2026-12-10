@@ -76,6 +76,9 @@
                     <StackPanel Orientation="Horizontal" Spacing="8">
                       <TextBlock FontWeight="SemiBold" VerticalAlignment="Center" Text="{Binding DisplayName}" />
                       <TextBlock Classes="ll-mono ll-muted" VerticalAlignment="Center" Text="{Binding Id}" />
+                      <Border Classes="ll-experimental-badge" IsVisible="{Binding IsExperimental}">
+                        <TextBlock Classes="ll-origin-label" Text="{loc:Tr runtime.badge_experimental}" />
+                      </Border>
                     </StackPanel>
                     <TextBlock Classes="ll-muted" TextWrapping="Wrap" Text="{Binding ChannelsText}" />
                   </StackPanel>

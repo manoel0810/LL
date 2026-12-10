@@ -25,8 +25,18 @@
             <ComboBox Classes="ll-combo"
                       MinWidth="240"
                       ItemsSource="{Binding RuntimeOptions}"
-                      SelectedItem="{Binding SelectedRuntime}"
-                      DisplayMemberBinding="{Binding Label}" />
+                      SelectedItem="{Binding SelectedRuntime}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate DataType="vm:RuntimeChoice">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock VerticalAlignment="Center" Text="{Binding Label}" />
+                    <Border Classes="ll-experimental-badge" IsVisible="{Binding IsExperimental}">
+                      <TextBlock Classes="ll-origin-label" Text="{loc:Tr runtime.badge_experimental}" />
+                    </Border>
+                  </StackPanel>
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
           </StackPanel>
           <StackPanel Margin="0,0,12,8" Spacing="4" IsVisible="{Binding HasChannelChoice}">
             <TextBlock Classes="ll-muted" Text="{loc:Tr updates.channel_label}" />
@@ -44,6 +54,9 @@
           </CheckBox>
         </WrapPanel>
 
+        <Border Classes="ll-banner-warn" IsVisible="{Binding HasExperimentalWarning}">
+          <TextBlock Foreground="{DynamicResource LlWarningFgBrush}" TextWrapping="Wrap" Text="{Binding ExperimentalWarning}" />
+        </Border>
         <TextBlock Classes="ll-muted" TextWrapping="Wrap" Text="{Binding ChannelHint}" />
         <Border Classes="ll-banner-warn" IsVisible="{Binding HasChannelWarning}">
           <TextBlock Foreground="{DynamicResource LlWarningFgBrush}" TextWrapping="Wrap" Text="{Binding ChannelWarning}" />
@@ -171,6 +184,9 @@
                     </Border>
                     <Border Classes="ll-channel-badge" IsVisible="{Binding HasChannel}">
                       <TextBlock Classes="ll-origin-label" Text="{Binding ChannelLabel}" />
+                    </Border>
+                    <Border Classes="ll-experimental-badge" IsVisible="{Binding IsExperimental}">
+                      <TextBlock Classes="ll-origin-label" Text="{loc:Tr runtime.badge_experimental}" />
                     </Border>
                     <TextBlock Classes="ll-tabular" VerticalAlignment="Center" Text="{Binding DisplayName}" />
                   </StackPanel>

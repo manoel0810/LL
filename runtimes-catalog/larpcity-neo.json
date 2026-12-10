@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "larpcity-neo",
+  "displayName": "LarpCity Neo",
+  "badgeShort": "Neo",
+  "adapterFamily": "larpcity",
+  "experimental": true,
+  "source": {
+    "kind": "forgejo",
+    "baseUrl": "https://git.larpcity.xyz",
+    "owner": "larpcity",
+    "repository": "larpcity-neo",
+    "homepageUrl": "https://git.larpcity.xyz/larpcity/larpcity-neo"
+  },
+  "channels": [
+    {
+      "id": "windows-nvidia",
+      "labelKey": "runtime_channel.windows_nvidia",
+      "os": ["Windows"],
+      "gpuVendors": ["Nvidia"],
+      "fullAssetPattern": "^larpcity-neo-t\\d+-windows-nvidia-FULL\\.zip$",
+      "checksumAssetNames": ["sha256.txt"]
+    },
+    {
+      "id": "windows-amd",
+      "labelKey": "runtime_channel.windows_amd",
+      "os": ["Windows"],
+      "gpuVendors": ["Amd"],
+      "fullAssetPattern": "^larpcity-neo-t\\d+-windows-amd-FULL\\.zip$",
+      "checksumAssetNames": ["sha256-amd.txt"]
+    }
+  ],
+  "packageLayout": {
+    "executableRelativePaths": ["bin/larp.exe"],
+    "metadataFilesAny": ["BUILD.txt", "options.ini", "settings.ini"],
+    "isolatesCachePerRuntime": true,
+    "isolatesDataPerRuntime": true
+  },
+  "detectionSignatures": {
+    "priority": 110,
+    "markerFilesAny": ["README-NEO.txt", "copy-from-larp.cmd", "bin/package.txt"],
+    "buildTextRegex": "(?i)\\bneo-t\\d+\\b|LarpCity Neo",
+    "tagRegexFromFolder": "neo-t\\d+"
+  },
+  "changelogRules": {
+    "impactScopeRegex": "shader\\s+cache\\s+impact\\s*:",
+    "impactSectionHeadingRegex": "^#{2,4}\\s*shader\\s+cache\\s+impact",
+    "fullRegex": "\\bFULL\\b",
+    "partialRegex": "\\bPARTIAL\\b|re-?translat|\\d[\\d,]*\\s+of\\s+\\d[\\d,]*\\s+programs|pipelines?\\s+(?:are\\s+)?rebuilt",
+    "noneRegex": "\\bNONE\\b|touch(?:es)?\\s+no\\s+shader"
+  },
+  "capabilities": {
+    "supportsCardBudgetFlag": true,
+    "supportsLangFlag": false,
+    "supportsIncrementalUpdate": false,
+    "supportsNvProfilePathCheck": true,
+    "supportsUserEnvFile": false,
+    "supportsLinuxNativeWrapper": false,
+    "supportsDittoSrUpscaler": false,
+    "supportsReflexModes": false,
+    "supportsFrameGenMultiplier": false,
+    "supportsDualSenseTouchpad": false,
+    "supportsDualSenseHaptics": false
+  }
+}

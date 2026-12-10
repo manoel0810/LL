@@ -592,7 +592,7 @@ public sealed partial class FirstRunWizardViewModel : ViewModelBase
             foreach (RuntimeRecommendation recommendation in catalog.RecommendRuntimes(_state.Hardware))
             {
                 string channel = RuntimeText.Channel(_localization, recommendation.Channel);
-                RuntimeBadge badge = new(recommendation.Runtime.Id, recommendation.Runtime.BadgeShort, channel);
+                RuntimeBadge badge = new(recommendation.Runtime.Id, recommendation.Runtime.BadgeShort, channel, recommendation.Runtime.IsExperimental);
                 string hint = _localization.Translate(recommendation.IsHighlighted ? "wizard.runtime_badge_recommended" : "wizard.runtime_badge_compatible");
                 RuntimeItems.Add(new WizardRuntimeItem(recommendation, badge, recommendation.Runtime.DisplayName, hint));
             }

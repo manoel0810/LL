@@ -20,7 +20,7 @@ public sealed record LocaleOption(string Code, string DisplayLabel);
 public sealed record ThemeOption(ThemeModePreference Preference, string LocalizationKey, string DisplayName);
 
 /// <summary>A runtime of the catalog as listed in Settings: where it comes from and which channels it offers.</summary>
-public sealed record RuntimeCatalogEntry(string DisplayName, string Id, bool IsBuiltIn, string OriginLabel, string ChannelsText);
+public sealed record RuntimeCatalogEntry(string DisplayName, string Id, bool IsBuiltIn, string OriginLabel, string ChannelsText, bool IsExperimental = false);
 
 /// <summary>
 /// ViewModel for launcher language selection (external <c>locales/*.json</c>), persistent theme switching, and workspace paths.
@@ -214,7 +214,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
                 runtime.Id,
                 runtime.IsBuiltIn,
                 _localization.Translate(runtime.IsBuiltIn ? "settings.catalog_builtin" : "settings.catalog_user"),
-                string.Join(", ", runtime.Channels.Select(c => RuntimeText.Channel(_localization, c)))));
+                string.Join(", ", runtime.Channels.Select(c => RuntimeText.Channel(_localization, c))),
+                runtime.IsExperimental));
         }
 
         CatalogIssues.Clear();

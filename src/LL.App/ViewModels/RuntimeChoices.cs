@@ -5,13 +5,16 @@ using LL.Core.Updates;
 namespace LL.App.ViewModels;
 
 /// <summary>A runtime from the catalog as listed in a picker.</summary>
-public sealed record RuntimeChoice(RuntimeManifest Manifest, string Label);
+public sealed record RuntimeChoice(RuntimeManifest Manifest, string Label)
+{
+    public bool IsExperimental => Manifest.IsExperimental;
+}
 
 /// <summary>A channel of the selected runtime; <see cref="Channel"/> is null for "automatic (recommended for this hardware)".</summary>
 public sealed record ChannelChoice(RuntimeChannelSpec? Channel, string Label);
 
 /// <summary>An installed runtime with the labels its badges show.</summary>
-public sealed record InstallationChoice(LocalLarpInstallation Installation, string RuntimeLabel, string? ChannelLabel)
+public sealed record InstallationChoice(LocalLarpInstallation Installation, string RuntimeLabel, string? ChannelLabel, bool IsExperimental = false)
 {
     public string DisplayName => Installation.DisplayName;
 
@@ -73,7 +76,7 @@ public static class RuntimeText
             channelLabel = null;
         }
 
-        return new InstallationChoice(installation, runtime?.BadgeShort ?? installation.RuntimeId, channelLabel);
+        return new InstallationChoice(installation, runtime?.BadgeShort ?? installation.RuntimeId, channelLabel, runtime?.IsExperimental ?? false);
     }
 }
 

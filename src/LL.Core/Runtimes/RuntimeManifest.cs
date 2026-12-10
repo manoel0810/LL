@@ -10,6 +10,9 @@ public static class RuntimeIds
 
     /// <summary><c>larpcity/larp</c> (<c>git.larpcity.xyz</c>; formerly GitHub).</summary>
     public const string LarpCity = "larpcity";
+
+    /// <summary><c>larpcity/larpcity-neo</c>: the experimental C++ edition of LarpCity (own <c>LarpNeo</c> folder).</summary>
+    public const string LarpCityNeo = "larpcity-neo";
 }
 
 /// <summary>Which adapter interprets a runtime's packages and changelogs (ADR-007, level 2).</summary>
@@ -99,7 +102,8 @@ public sealed record RuntimePackageLayout(
     IReadOnlyList<string> RequiredDirectories,
     IReadOnlyList<string> MetadataFilesAny,
     string? UserOverrideFile = null,
-    bool IsolatesCachePerRuntime = true);
+    bool IsolatesCachePerRuntime = true,
+    bool IsolatesDataPerRuntime = false);
 
 /// <summary>How to recognise a local folder of this runtime that the user imported.</summary>
 public sealed record RuntimeDetectionSignatures(
@@ -165,7 +169,8 @@ public sealed record RuntimeManifest(
     RuntimeCapabilities Capabilities,
     IReadOnlyList<RuntimeExtraOption> ExtraOptions,
     string? AccentToken = null,
-    bool IsBuiltIn = false)
+    bool IsBuiltIn = false,
+    bool IsExperimental = false)
 {
     public RuntimeChannelSpec? FindChannel(string? channelId) =>
         channelId is null
