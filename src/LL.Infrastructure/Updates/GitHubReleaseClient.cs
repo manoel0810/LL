@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using LL.Core.Common;
@@ -27,14 +29,29 @@ public interface IGitHubReleaseClient
 /// <summary>
 /// Lightweight GitHub Releases REST API client using <see cref="HttpClient"/>.
 /// </summary>
+/// <remarks>
+/// LL calls the API anonymously (60 requests per hour per IP), so successful release lists are cached for
+/// <see cref="CacheLifetime"/>. Some repositories (e.g. <c>larpcity/larp</c>) return an empty list from
+/// <c>/releases</c> while their releases still resolve one by one; the client then reads them through
+/// <c>/tags</c> and <c>/releases/tags/{tag}</c>.
+/// </remarks>
 public sealed class GitHubReleaseClient : IGitHubReleaseClient
 {
-    private readonly HttpClient _httpClient;
+    public static readonly TimeSpan CacheLifetime = TimeSpan.FromMinutes(10);
 
-    public GitHubReleaseClient(HttpClient httpClient)
+    internal const int ListPageSize = 30;
+    internal const int MaxTagProbes = 24;
+    private const int ProbeConcurrency = 4;
+
+    private readonly HttpClient _httpClient;
+    private readonly TimeProvider _time;
+    private readonly ConcurrentDictionary<string, CachedReleases> _cache = new(StringComparer.OrdinalIgnoreCase);
+
+    public GitHubReleaseClient(HttpClient httpClient, TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(httpClient);
         _httpClient = httpClient;
+        _time = timeProvider ?? TimeProvider.System;
     }
 
     public async Task<Result<IReadOnlyList<LarpReleaseInfo>>> FetchReleasesAsync(
@@ -45,81 +62,50 @@ public sealed class GitHubReleaseClient : IGitHubReleaseClient
         ArgumentException.ThrowIfNullOrWhiteSpace(owner);
         ArgumentException.ThrowIfNullOrWhiteSpace(repository);
 
-        string url = $"https://api.github.com/repos/{owner.Trim()}/{repository.Trim()}/releases?per_page=15";
+        string repoKey = $"{owner.Trim()}/{repository.Trim()}";
+        DateTimeOffset now = _time.GetUtcNow();
+        if (_cache.TryGetValue(repoKey, out CachedReleases? cached) && now - cached.FetchedAt < CacheLifetime)
+        {
+            return Result<IReadOnlyList<LarpReleaseInfo>>.Success(cached.Releases);
+        }
+
+        string api = $"https://api.github.com/repos/{repoKey}";
 
         try
         {
-            using HttpRequestMessage request = new(HttpMethod.Get, url);
-            request.Headers.UserAgent.Add(new ProductInfoHeaderValue("LL-LarpLauncher", "1.0"));
-            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
-
-            using HttpResponseMessage response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode)
+            Result<JsonDocument?> listResult = await GetJsonAsync($"{api}/releases?per_page={ListPageSize}", notFoundIsEmpty: false, cancellationToken)
+                .ConfigureAwait(false);
+            if (listResult.IsFailure)
             {
-                return Result<IReadOnlyList<LarpReleaseInfo>>.Failure(
-                    "github.http_error",
-                    $"GitHub Releases returned HTTP {(int)response.StatusCode} ({response.ReasonPhrase}).");
+                return Result<IReadOnlyList<LarpReleaseInfo>>.Failure(listResult.Error!);
             }
 
-            await using Stream stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-            using JsonDocument doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
-
-            if (doc.RootElement.ValueKind != JsonValueKind.Array)
+            List<LarpReleaseInfo> releases;
+            using (JsonDocument doc = listResult.Value!)
             {
-                return Result<IReadOnlyList<LarpReleaseInfo>>.Failure(
-                    "github.invalid_payload",
-                    "Expected JSON array from GitHub Releases API.");
-            }
-
-            List<LarpReleaseInfo> releases = [];
-            foreach (JsonElement item in doc.RootElement.EnumerateArray())
-            {
-                if (item.TryGetProperty("draft", out JsonElement draftEl) && draftEl.ValueKind == JsonValueKind.True)
+                if (doc.RootElement.ValueKind != JsonValueKind.Array)
                 {
-                    continue;
+                    return Result<IReadOnlyList<LarpReleaseInfo>>.Failure(
+                        "github.invalid_payload",
+                        "Expected JSON array from GitHub Releases API.");
                 }
 
-                string tag = GetString(item, "tag_name") ?? string.Empty;
-                if (string.IsNullOrWhiteSpace(tag))
+                bool listIsEmpty = doc.RootElement.GetArrayLength() == 0;
+                releases = [.. doc.RootElement.EnumerateArray().Select(ParseRelease).OfType<LarpReleaseInfo>()];
+
+                if (listIsEmpty)
                 {
-                    continue;
-                }
-
-                string title = GetString(item, "name") ?? tag;
-                string body = GetString(item, "body") ?? string.Empty;
-                bool prerelease = item.TryGetProperty("prerelease", out JsonElement preEl) && preEl.ValueKind == JsonValueKind.True;
-                DateTimeOffset publishedAt = item.TryGetProperty("published_at", out JsonElement pubEl) &&
-                                             pubEl.ValueKind == JsonValueKind.String &&
-                                             DateTimeOffset.TryParse(pubEl.GetString(), out DateTimeOffset parsedDate)
-                    ? parsedDate
-                    : DateTimeOffset.MinValue;
-
-                Dictionary<string, string> bodyDigests = ExtractInlineDigests(body);
-                List<ReleaseAssetInfo> assets = [];
-
-                if (item.TryGetProperty("assets", out JsonElement assetsEl) && assetsEl.ValueKind == JsonValueKind.Array)
-                {
-                    foreach (JsonElement assetEl in assetsEl.EnumerateArray())
+                    Result<List<LarpReleaseInfo>> byTag = await FetchReleasesByTagAsync(api, cancellationToken).ConfigureAwait(false);
+                    if (byTag.IsFailure)
                     {
-                        string? assetName = GetString(assetEl, "name");
-                        string? downloadUrl = GetString(assetEl, "browser_download_url");
-                        long size = assetEl.TryGetProperty("size", out JsonElement sizeEl) && sizeEl.TryGetInt64(out long s)
-                            ? s
-                            : 0;
-
-                        if (!string.IsNullOrWhiteSpace(assetName) && !string.IsNullOrWhiteSpace(downloadUrl))
-                        {
-                            // GitHub's own "digest" (sha256:<hex>, computed at upload) wins over a digest quoted in the notes.
-                            bodyDigests.TryGetValue(assetName, out string? bodyDigest);
-                            string? digest = ReleaseChecksums.Normalize(GetString(assetEl, "digest")) ?? bodyDigest;
-                            assets.Add(new ReleaseAssetInfo(assetName, size, downloadUrl, digest));
-                        }
+                        return Result<IReadOnlyList<LarpReleaseInfo>>.Failure(byTag.Error!);
                     }
-                }
 
-                releases.Add(new LarpReleaseInfo(tag, title, publishedAt, body, assets, prerelease));
+                    releases = byTag.Value;
+                }
             }
 
+            _cache[repoKey] = new CachedReleases(now, releases);
             return Result<IReadOnlyList<LarpReleaseInfo>>.Success(releases);
         }
         catch (OperationCanceledException)
@@ -131,6 +117,149 @@ public sealed class GitHubReleaseClient : IGitHubReleaseClient
             return Result<IReadOnlyList<LarpReleaseInfo>>.Failure("github.request_failed", ex.Message);
         }
     }
+
+    /// <summary>Reads releases one tag at a time (newest tags first, plus <c>/releases/latest</c>), skipping tags without a release.</summary>
+    private async Task<Result<List<LarpReleaseInfo>>> FetchReleasesByTagAsync(string api, CancellationToken cancellationToken)
+    {
+        Result<JsonDocument?> tagsResult = await GetJsonAsync($"{api}/tags?per_page={MaxTagProbes}", notFoundIsEmpty: false, cancellationToken)
+            .ConfigureAwait(false);
+        if (tagsResult.IsFailure)
+        {
+            return Result<List<LarpReleaseInfo>>.Failure(tagsResult.Error!);
+        }
+
+        List<string> urls = [$"{api}/releases/latest"];
+        using (JsonDocument tagsDoc = tagsResult.Value!)
+        {
+            if (tagsDoc.RootElement.ValueKind == JsonValueKind.Array)
+            {
+                urls.AddRange(tagsDoc.RootElement.EnumerateArray()
+                    .Select(t => GetString(t, "name"))
+                    .Where(static name => !string.IsNullOrWhiteSpace(name))
+                    .Take(MaxTagProbes)
+                    .Select(name => $"{api}/releases/tags/{Uri.EscapeDataString(name!)}"));
+            }
+        }
+
+        using SemaphoreSlim gate = new(ProbeConcurrency);
+        Result<LarpReleaseInfo?>[] probes = await Task.WhenAll(urls.Select(async url =>
+        {
+            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                Result<JsonDocument?> one = await GetJsonAsync(url, notFoundIsEmpty: true, cancellationToken).ConfigureAwait(false);
+                if (one.IsFailure)
+                {
+                    return Result<LarpReleaseInfo?>.Failure(one.Error!);
+                }
+
+                using JsonDocument? doc = one.Value;
+                return Result<LarpReleaseInfo?>.Success(doc is null ? null : ParseRelease(doc.RootElement));
+            }
+            finally
+            {
+                gate.Release();
+            }
+        })).ConfigureAwait(false);
+
+        List<LarpReleaseInfo> found = [.. probes
+            .Where(static r => r.IsSuccess)
+            .Select(static r => r.Value)
+            .OfType<LarpReleaseInfo>()
+            .DistinctBy(static r => r.TagName, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(static r => r.PublishedAt)];
+
+        Error? firstError = probes.FirstOrDefault(static r => r.IsFailure)?.Error;
+        return found.Count == 0 && firstError is not null
+            ? Result<List<LarpReleaseInfo>>.Failure(firstError)
+            : Result<List<LarpReleaseInfo>>.Success(found);
+    }
+
+    private async Task<Result<JsonDocument?>> GetJsonAsync(string url, bool notFoundIsEmpty, CancellationToken cancellationToken)
+    {
+        using HttpRequestMessage request = new(HttpMethod.Get, url);
+        request.Headers.UserAgent.Add(new ProductInfoHeaderValue("LL-LarpLauncher", "1.0"));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+
+        using HttpResponseMessage response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        if (notFoundIsEmpty && response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return Result<JsonDocument?>.Success(null);
+        }
+
+        if (!response.IsSuccessStatusCode)
+        {
+            return Result<JsonDocument?>.Failure(HttpError(response));
+        }
+
+        await using Stream stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        JsonDocument doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+        return Result<JsonDocument?>.Success(doc);
+    }
+
+    /// <summary>GitHub answers 403 with <c>X-RateLimit-Remaining: 0</c> (or 429) once the anonymous hourly budget is spent.</summary>
+    internal static Error HttpError(HttpResponseMessage response)
+    {
+        bool rateLimited = response.StatusCode == HttpStatusCode.TooManyRequests ||
+                           (response.StatusCode == HttpStatusCode.Forbidden &&
+                            response.Headers.TryGetValues("X-RateLimit-Remaining", out IEnumerable<string>? remaining) &&
+                            remaining.FirstOrDefault() == "0");
+
+        return rateLimited
+            ? new Error("github.rate_limited", $"GitHub API rate limit reached (HTTP {(int)response.StatusCode}).")
+            : new Error("github.http_error", $"GitHub Releases returned HTTP {(int)response.StatusCode} ({response.ReasonPhrase}).");
+    }
+
+    private static LarpReleaseInfo? ParseRelease(JsonElement item)
+    {
+        if (item.ValueKind != JsonValueKind.Object ||
+            (item.TryGetProperty("draft", out JsonElement draftEl) && draftEl.ValueKind == JsonValueKind.True))
+        {
+            return null;
+        }
+
+        string tag = GetString(item, "tag_name") ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(tag))
+        {
+            return null;
+        }
+
+        string title = GetString(item, "name") ?? tag;
+        string body = GetString(item, "body") ?? string.Empty;
+        bool prerelease = item.TryGetProperty("prerelease", out JsonElement preEl) && preEl.ValueKind == JsonValueKind.True;
+        DateTimeOffset publishedAt = item.TryGetProperty("published_at", out JsonElement pubEl) &&
+                                     pubEl.ValueKind == JsonValueKind.String &&
+                                     DateTimeOffset.TryParse(pubEl.GetString(), out DateTimeOffset parsedDate)
+            ? parsedDate
+            : DateTimeOffset.MinValue;
+
+        Dictionary<string, string> bodyDigests = ExtractInlineDigests(body);
+        List<ReleaseAssetInfo> assets = [];
+
+        if (item.TryGetProperty("assets", out JsonElement assetsEl) && assetsEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement assetEl in assetsEl.EnumerateArray())
+            {
+                string? assetName = GetString(assetEl, "name");
+                string? downloadUrl = GetString(assetEl, "browser_download_url");
+                long size = assetEl.TryGetProperty("size", out JsonElement sizeEl) && sizeEl.TryGetInt64(out long s)
+                    ? s
+                    : 0;
+
+                if (!string.IsNullOrWhiteSpace(assetName) && !string.IsNullOrWhiteSpace(downloadUrl))
+                {
+                    // GitHub's own "digest" (sha256:<hex>, computed at upload) wins over a digest quoted in the notes.
+                    bodyDigests.TryGetValue(assetName, out string? bodyDigest);
+                    string? digest = ReleaseChecksums.Normalize(GetString(assetEl, "digest")) ?? bodyDigest;
+                    assets.Add(new ReleaseAssetInfo(assetName, size, downloadUrl, digest));
+                }
+            }
+        }
+
+        return new LarpReleaseInfo(tag, title, publishedAt, body, assets, prerelease);
+    }
+
+    private sealed record CachedReleases(DateTimeOffset FetchedAt, IReadOnlyList<LarpReleaseInfo> Releases);
 
     public async Task<Result> DownloadFileAsync(
         string downloadUrl,

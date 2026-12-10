@@ -29,6 +29,9 @@ public sealed partial class UpdatesViewModel : ViewModelBase
     // Releases fetched for _fetchedRuntimeId; the visible list is this filtered by channel and RC choice.
     private IReadOnlyList<LarpReleaseInfo> _fetchedReleases = [];
     private string? _fetchedRuntimeId;
+    private bool _selfUpdateChecked;
+    private bool _hasCheckedOnce;
+    private Error? _selfUpdateCheckError;
     private IReadOnlyList<LocalLarpInstallation> _installations = [];
     private LocalLarpInstallation? _updateBase;
     private bool _isSyncing;
@@ -57,9 +60,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
 
         _statusKey = "updates.status_ready";
         _statusMessage = _localization.Translate(_statusKey);
-        _selfUpdateMessage = _localization.Translate(
-            "updates.self_up_to_date",
-            new Dictionary<string, string> { ["version"] = CurrentAppVersion.ToString(3) });
+        _selfUpdateMessage = SelfUpdateStatusText();
 
         _localization.CurrentLocaleChanged += (_, _) => RefreshLocalizedFields();
         _state.InstallationsChanged += (_, _) => _ = RefreshLocalStateSafeAsync();
@@ -237,13 +238,37 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         }
 
         SavePreferences();
-        if (!string.Equals(_fetchedRuntimeId, value.Manifest.Id, StringComparison.OrdinalIgnoreCase))
+        bool needsFetch = !string.Equals(_fetchedRuntimeId, value.Manifest.Id, StringComparison.OrdinalIgnoreCase);
+        if (needsFetch)
         {
             _fetchedReleases = [];
             _fetchedRuntimeId = null;
         }
 
         ApplyReleaseFilter();
+
+        // Releases are fetched per runtime: picking another one loads its list (the client caches recent answers).
+        if (needsFetch && _hasCheckedOnce && !IsBusy)
+        {
+            _ = CheckForUpdatesSafeAsync();
+        }
+    }
+
+    /// <summary>True once a release fetch for the selected runtime succeeded (the Updates tab then skips its automatic check).</summary>
+    public bool HasFetchedReleases =>
+        _fetchedRuntimeId is not null &&
+        string.Equals(_fetchedRuntimeId, SelectedRuntime?.Manifest.Id, StringComparison.OrdinalIgnoreCase);
+
+    private async Task CheckForUpdatesSafeAsync()
+    {
+        try
+        {
+            await CheckForUpdatesAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            SetRawStatus(ex.Message);
+        }
     }
 
     partial void OnSelectedChannelChanged(ChannelChoice? value)
@@ -363,6 +388,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         }
 
         IsBusy = true;
+        _hasCheckedOnce = true;
         try
         {
             await _state.EnsureRuntimeCatalogAsync(cancellationToken).ConfigureAwait(true);
@@ -380,8 +406,12 @@ public sealed partial class UpdatesViewModel : ViewModelBase
                 {
                     _fetchedReleases = larpRes.Value;
                     _fetchedRuntimeId = runtime.Id;
+                    SetStatus("updates.status_ready");
                     ApplyReleaseFilter();
-                    SetStatus(AvailableReleases.Count == 0 ? "updates.status_no_releases" : "updates.status_ready");
+                }
+                else if (larpRes?.Error?.Code == "github.rate_limited")
+                {
+                    SetStatus("updates.error_rate_limited");
                 }
                 else
                 {
@@ -390,10 +420,19 @@ public sealed partial class UpdatesViewModel : ViewModelBase
             }
 
             Result<LarpReleaseInfo?>? selfRes = await _selfUpdater.CheckForUpdateAsync(CurrentAppVersion, cancellationToken).ConfigureAwait(true);
-            if (selfRes is { IsSuccess: true })
+            if (selfRes is not null)
             {
-                AvailableSelfUpdate = selfRes.Value;
-                SelfUpdateMessage = SelfUpdateStatusText();
+                _selfUpdateChecked = true;
+                _selfUpdateCheckError = selfRes.IsFailure ? selfRes.Error : null;
+                if (selfRes.IsSuccess)
+                {
+                    AvailableSelfUpdate = selfRes.Value;
+                }
+
+                if (!IsSelfUpdateStaged)
+                {
+                    SelfUpdateMessage = SelfUpdateStatusText();
+                }
             }
         }
         finally
@@ -601,6 +640,8 @@ public sealed partial class UpdatesViewModel : ViewModelBase
             {
                 AvailableReleases.Add(release);
             }
+
+            RefreshReleaseCountStatus(runtime, channel);
         }
 
         LarpReleaseInfo? next = AvailableReleases.FirstOrDefault(r => r.TagName == keepTag) ?? AvailableReleases.FirstOrDefault();
@@ -612,6 +653,28 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         else
         {
             SelectedRelease = next;
+        }
+    }
+
+    /// <summary>After a fetch, says whether the channel has releases, or only RCs (e.g. LarpCity's Arc channel).</summary>
+    private void RefreshReleaseCountStatus(RuntimeManifest runtime, RuntimeChannelSpec channel)
+    {
+        if (_statusKey is not ("updates.status_ready" or "updates.status_no_releases" or "updates.status_only_prereleases"))
+        {
+            return;
+        }
+
+        if (AvailableReleases.Count > 0)
+        {
+            SetStatus("updates.status_ready");
+        }
+        else if (!IncludePrereleases && RuntimeReleaseFilter.ForChannel(runtime, channel, _fetchedReleases, includePrereleases: true).Count > 0)
+        {
+            SetStatus("updates.status_only_prereleases");
+        }
+        else
+        {
+            SetStatus("updates.status_no_releases");
         }
     }
 
@@ -804,18 +867,31 @@ public sealed partial class UpdatesViewModel : ViewModelBase
             : string.Format(culture, "{0:0.#} MB", bytes / (1024.0 * 1024.0));
     }
 
-    private string SelfUpdateStatusText() =>
-        AvailableSelfUpdate is not null
-            ? _localization.Translate(
+    private string SelfUpdateStatusText()
+    {
+        Dictionary<string, string> version = new() { ["version"] = CurrentAppVersion.ToString(3) };
+        if (AvailableSelfUpdate is not null)
+        {
+            return _localization.Translate(
                 "updates.self_available",
                 new Dictionary<string, string>
                 {
                     ["tag"] = AvailableSelfUpdate.TagName,
                     ["title"] = AvailableSelfUpdate.Title
-                })
-            : _localization.Translate(
-                "updates.self_up_to_date",
-                new Dictionary<string, string> { ["version"] = CurrentAppVersion.ToString(3) });
+                });
+        }
+
+        // Never claim "up to date" without an answer from GitHub: a failed check says so.
+        return _selfUpdateCheckError switch
+        {
+            { Code: "github.rate_limited" } => _localization.Translate("updates.self_check_rate_limited", version),
+            { } error => _localization.Translate(
+                "updates.self_check_failed",
+                new Dictionary<string, string> { ["version"] = version["version"], ["error"] = error.Message }),
+            null when !_selfUpdateChecked => _localization.Translate("updates.self_not_checked", version),
+            null => _localization.Translate("updates.self_up_to_date", version)
+        };
+    }
 
     private string InstallFailedMessage(string? error) =>
         _localization.Translate(

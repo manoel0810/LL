@@ -1066,6 +1066,87 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdatesViewModel_FailedChecks_SayWhyInsteadOfClaimingUpToDate()
+    {
+        ILarpUpdateService larpUpdater = Substitute.For<ILarpUpdateService>();
+        larpUpdater.FetchReleasesAsync(Arg.Any<RuntimeManifest>(), Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<LarpReleaseInfo>>.Failure("github.rate_limited", "raw"));
+        ISelfUpdateService selfUpdater = Substitute.For<ISelfUpdateService>();
+        selfUpdater.CheckForUpdateAsync(Arg.Any<Version>(), Arg.Any<CancellationToken>())
+            .Returns(Result<LarpReleaseInfo?>.Failure("github.rate_limited", "raw"));
+
+        UpdatesViewModel vm = new(larpUpdater, Substitute.For<ILarpRuntimeManager>(), selfUpdater, new LocalizationResolver(), StateWithBundledCatalog(), Substitute.For<IAppShutdown>());
+        Assert.Contains("updates.self_not_checked", vm.SelfUpdateMessage, StringComparison.Ordinal);
+
+        await vm.CheckForUpdatesAsync();
+        Assert.Contains("updates.error_rate_limited", vm.StatusMessage, StringComparison.Ordinal);
+        Assert.Contains("updates.self_check_rate_limited", vm.SelfUpdateMessage, StringComparison.Ordinal);
+        Assert.False(vm.HasFetchedReleases);
+
+        selfUpdater.CheckForUpdateAsync(Arg.Any<Version>(), Arg.Any<CancellationToken>())
+            .Returns(Result<LarpReleaseInfo?>.Failure("github.http_error", "HTTP 500"));
+        await vm.CheckForUpdatesAsync();
+        Assert.Contains("updates.self_check_failed", vm.SelfUpdateMessage, StringComparison.Ordinal);
+
+        selfUpdater.CheckForUpdateAsync(Arg.Any<Version>(), Arg.Any<CancellationToken>())
+            .Returns(Result<LarpReleaseInfo?>.Success(null));
+        await vm.CheckForUpdatesAsync();
+        Assert.Contains("updates.self_up_to_date", vm.SelfUpdateMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UpdatesViewModel_SwitchingRuntimeFetchesItsReleasesAndExplainsRcOnlyChannels()
+    {
+        // LarpCity's Arc channel has only RCs (v1.3.1-arc-rc.3); v1.3.0 ships NVIDIA, AMD and Linux packages.
+        LarpReleaseInfo stable = new(
+            "v1.3.0", "1.3.0", DateTimeOffset.UtcNow.AddDays(-3), string.Empty,
+            [
+                new ReleaseAssetInfo("larp-v1.3.0-windows-FULL.zip", 1, "https://example.invalid/n", "sha256:" + new string('a', 64)),
+                new ReleaseAssetInfo("larp-v1.3.0-amd-windows-amd-FULL.zip", 1, "https://example.invalid/a", "sha256:" + new string('b', 64)),
+                new ReleaseAssetInfo("larp-v1.3.0-linux-linux-FULL.zip", 1, "https://example.invalid/l", "sha256:" + new string('c', 64))
+            ]);
+        LarpReleaseInfo arcRc = new(
+            "v1.3.1-arc-rc.3", "Arc RC", DateTimeOffset.UtcNow, string.Empty,
+            [new ReleaseAssetInfo("larp-v1.3.1-arc-rc.3-windows-arc-FULL.zip", 1, "https://example.invalid/r", "sha256:" + new string('e', 64))],
+            IsPrerelease: true);
+
+        ILarpUpdateService larpUpdater = Substitute.For<ILarpUpdateService>();
+        larpUpdater.FetchReleasesAsync(Arg.Any<RuntimeManifest>(), Arg.Any<CancellationToken>())
+            .Returns(call => call.Arg<RuntimeManifest>().Id == RuntimeIds.LarpCity
+                ? Result<IReadOnlyList<LarpReleaseInfo>>.Success([arcRc, stable])
+                : Result<IReadOnlyList<LarpReleaseInfo>>.Success([]));
+
+        ILarpRuntimeManager runtimeManager = Substitute.For<ILarpRuntimeManager>();
+        runtimeManager.GetInstallationsAsync(Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<LocalLarpInstallation>>.Success([]));
+        UpdatesViewModel vm = new(larpUpdater, runtimeManager, Substitute.For<ISelfUpdateService>(), new LocalizationResolver(), StateWithBundledCatalog(), Substitute.For<IAppShutdown>());
+        await vm.RefreshLocalStateAsync();
+        vm.SelectedRuntime = vm.RuntimeOptions.Single(o => o.Manifest.Id == RuntimeIds.LarpAmd);
+        await vm.CheckForUpdatesAsync();
+
+        vm.SelectedRuntime = vm.RuntimeOptions.Single(o => o.Manifest.Id == RuntimeIds.LarpCity);
+        for (int i = 0; i < 50 && (vm.IsBusy || !vm.HasFetchedReleases); i++)
+        {
+            await Task.Delay(20);
+        }
+
+        await larpUpdater.Received(1).FetchReleasesAsync(Arg.Is<RuntimeManifest>(m => m.Id == RuntimeIds.LarpCity), Arg.Any<CancellationToken>());
+        Assert.True(vm.HasFetchedReleases);
+
+        vm.SelectedChannel = vm.ChannelOptions.Single(o => o.Channel?.Id == "windows-nvidia");
+        Assert.Equal(["v1.3.0"], vm.AvailableReleases.Select(r => r.TagName));
+        Assert.Contains("updates.status_ready", vm.StatusMessage, StringComparison.Ordinal);
+
+        vm.SelectedChannel = vm.ChannelOptions.Single(o => o.Channel?.Id == "windows-arc");
+        Assert.Empty(vm.AvailableReleases);
+        Assert.Contains("updates.status_only_prereleases", vm.StatusMessage, StringComparison.Ordinal);
+
+        vm.IncludePrereleases = true;
+        Assert.Equal(["v1.3.1-arc-rc.3"], vm.AvailableReleases.Select(r => r.TagName));
+        Assert.Contains("updates.status_ready", vm.StatusMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task UpdatesViewModel_LanguageSwitch_RetranslatesStatusButKeepsRawErrors()
     {
         LocalizationResolver resolver = new();

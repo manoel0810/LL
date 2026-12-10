@@ -523,6 +523,11 @@ Baseada na documentação oficial do LarpCity (`docs/environment-variables.md`, 
 - [x] Governança nova: toda chave literal passada a `Translate`/`SetStatus` no `LL.App` precisa existir no `pt-BR.json` (pegou uma chave que eu tinha removido por engano). Paridade pt-BR ↔ en-US mantida.
 - [x] Testes: 12 novos (313 no total) — Atualizações (filtro por canal/RC, FULL/UPDATE sobre base gerenciada, erro de checksum), Gráficos/Controles por capacidade e `extraOptions`, perfis por runtime, Configurações, aviso de compatibilidade, recomendação de runtime. Mutações propositais (gravar valores padrão, aviso sempre vazio, chave removida) derrubam os testes. Capturas headless novas: `v11_updates_larpcity.png`, `v11_graphics.png`, `v11_settings_catalog.png`.
 
+**Correções depois da M4 (2026-12-09)**
+- O GitHub responde `[]` em `GET /repos/larpcity/larp/releases` embora as 60 releases existam e abram uma a uma (`/releases/tags/{tag}`, `/releases/latest`). O LarpCity aparecia sem nenhuma versão em todos os canais. O `GitHubReleaseClient` agora cai para `/tags` + `/releases/tags/{tag}` quando a lista vem vazia e guarda listas por 10 minutos, porque essa leitura custa ~26 das 60 consultas anônimas por hora.
+- Trocar de runtime em Atualizações busca as versões dele; o acesso automático à aba só repete a busca se ainda não houve sucesso para o runtime selecionado (antes repetia sempre que a lista estava vazia, gastando a cota).
+- Verificação do LL que falha (inclusive por limite do GitHub) aparece no cartão em vez de "O LL está atualizado".
+
 **Ficou fora da M4**
 - Checagem `nv-profile` no Diagnóstico (`supportsNvProfilePathCheck`): precisa de elevação (UAC) e de confirmar os argumentos do `nv-profile` no pacote do LarpCity. Também não incluí `RuntimeId`/`ChannelId` no pacote de logs.
 - Modal "Adicionar fork do GitHub" (opcional no §6): hoje o fork entra copiando um `.json` para a pasta aberta pelo cartão e recarregando.

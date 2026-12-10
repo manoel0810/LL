@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text;
 using LL.Core.Common;
@@ -140,6 +141,113 @@ public sealed class GitHubReleaseClientAndSha256Tests : IDisposable
 
         Assert.True(result.IsSuccess);
         Assert.Equal(content, await File.ReadAllBytesAsync(dest));
+    }
+
+    private static string ReleaseJson(string tag, string publishedAt, bool prerelease = false) => $$"""
+        {
+          "tag_name": "{{tag}}",
+          "name": "{{tag}}",
+          "draft": false,
+          "prerelease": {{(prerelease ? "true" : "false")}},
+          "published_at": "{{publishedAt}}",
+          "body": "",
+          "assets": [
+            { "name": "larp-{{tag}}-windows-FULL.zip", "size": 10, "browser_download_url": "https://example.invalid/{{tag}}.zip", "digest": "sha256:{{new string('d', 64)}}" }
+          ]
+        }
+        """;
+
+    private static HttpResponseMessage Json(string json) =>
+        new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+
+    /// <summary>
+    /// larpcity/larp answers <c>[]</c> on <c>/releases</c> although its releases resolve by tag (seen on 2026-12-09):
+    /// the client reads them through <c>/tags</c>, skips tags without a release and keeps <c>/releases/latest</c> once.
+    /// </summary>
+    [Fact]
+    public async Task FetchReleasesAsync_EmptyReleaseList_FallsBackToReleasesByTag()
+    {
+        List<string> requested = [];
+        using HttpClient http = new(new StubHttpMessageHandler(request =>
+        {
+            string path = request.RequestUri!.PathAndQuery;
+            lock (requested)
+            {
+                requested.Add(path);
+            }
+
+            return path switch
+            {
+                "/repos/larpcity/larp/releases?per_page=30" => Json("[]"),
+                "/repos/larpcity/larp/tags?per_page=24" => Json("""[{ "name": "v2026.12.05-enhanced" }, { "name": "v1.3.1-rc.3" }, { "name": "v1.3.0" }]"""),
+                "/repos/larpcity/larp/releases/latest" => Json(ReleaseJson("v1.3.0", "2026-12-01T00:00:00Z")),
+                "/repos/larpcity/larp/releases/tags/v1.3.0" => Json(ReleaseJson("v1.3.0", "2026-12-01T00:00:00Z")),
+                "/repos/larpcity/larp/releases/tags/v1.3.1-rc.3" => Json(ReleaseJson("v1.3.1-rc.3", "2026-12-08T00:00:00Z", prerelease: true)),
+                _ => new HttpResponseMessage(HttpStatusCode.NotFound)
+            };
+        }));
+
+        GitHubReleaseClient client = new(http);
+        Result<IReadOnlyList<LarpReleaseInfo>> result = await client.FetchReleasesAsync("larpcity", "larp");
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal(["v1.3.1-rc.3", "v1.3.0"], result.Value.Select(r => r.TagName));
+        Assert.True(result.Value[0].IsPrerelease);
+        Assert.NotNull(result.Value[1].Assets.Single().Sha256Digest);
+        Assert.Contains("/repos/larpcity/larp/releases/tags/v2026.12.05-enhanced", requested);
+    }
+
+    [Fact]
+    public async Task FetchReleasesAsync_CachesSuccessfulListsForTenMinutes()
+    {
+        int calls = 0;
+        using HttpClient http = new(new StubHttpMessageHandler(_ =>
+        {
+            Interlocked.Increment(ref calls);
+            return Json($"[{ReleaseJson("v1.0.0", "2026-12-01T00:00:00Z")}]");
+        }));
+        ManualTimeProvider time = new(DateTimeOffset.Parse("2026-12-09T12:00:00Z", CultureInfo.InvariantCulture));
+        GitHubReleaseClient client = new(http, time);
+
+        await client.FetchReleasesAsync("manoel0810", "LL");
+        time.Now += TimeSpan.FromMinutes(9);
+        Result<IReadOnlyList<LarpReleaseInfo>> cached = await client.FetchReleasesAsync("manoel0810", "LL");
+        Assert.Equal(1, calls);
+        Assert.Equal("v1.0.0", cached.Value.Single().TagName);
+
+        time.Now += TimeSpan.FromMinutes(2);
+        await client.FetchReleasesAsync("manoel0810", "LL");
+        Assert.Equal(2, calls);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden, "0", "github.rate_limited")]
+    [InlineData((HttpStatusCode)429, null, "github.rate_limited")]
+    [InlineData(HttpStatusCode.Forbidden, null, "github.http_error")]
+    [InlineData(HttpStatusCode.InternalServerError, null, "github.http_error")]
+    public async Task FetchReleasesAsync_ReportsRateLimitSeparately(HttpStatusCode status, string? remaining, string expectedCode)
+    {
+        using HttpClient http = new(new StubHttpMessageHandler(_ =>
+        {
+            HttpResponseMessage response = new(status);
+            if (remaining is not null)
+            {
+                response.Headers.Add("X-RateLimit-Remaining", remaining);
+            }
+
+            return response;
+        }));
+
+        Result<IReadOnlyList<LarpReleaseInfo>> result = await new GitHubReleaseClient(http).FetchReleasesAsync("larpcity", "larp");
+
+        Assert.Equal(expectedCode, result.Error?.Code);
+    }
+
+    private sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = start;
+
+        public override DateTimeOffset GetUtcNow() => Now;
     }
 
     private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
