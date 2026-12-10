@@ -23,6 +23,55 @@ public sealed class RuntimeManifestParserTests
         """;
 
     [Theory]
+    [InlineData("forgejo", "https://git.example.org", "https://git.example.org/")]
+    [InlineData("gitea", "https://git.example.org/", "https://git.example.org/")]
+    [InlineData("Forgejo", "https://git.example.org:8443", "https://git.example.org:8443/")]
+    public void Parse_ForgejoSource_KeepsTheServersOrigin(string kind, string baseUrl, string expected)
+    {
+        string json = MinimalValid.Replace(
+            "\"source\": { \"kind\": \"github\",",
+            $"\"source\": {{ \"kind\": \"{kind}\", \"baseUrl\": \"{baseUrl}\",",
+            StringComparison.Ordinal);
+
+        Result<RuntimeManifest> parsed = RuntimeManifestParser.Parse(json);
+
+        Assert.True(parsed.IsSuccess, parsed.Error?.Message);
+        Assert.Equal(RuntimeSourceKind.Forgejo, parsed.Value.Source.Kind);
+        Assert.Equal(new Uri(expected), parsed.Value.Source.BaseUrl);
+    }
+
+    [Theory]
+    [InlineData("forgejo", null)]
+    [InlineData("forgejo", "http://git.example.org")]
+    [InlineData("forgejo", "https://git.example.org/api/v1")]
+    [InlineData("forgejo", "https://user:pw@git.example.org")]
+    [InlineData("forgejo", "https://git.example.org/?x=1")]
+    [InlineData("github", "https://git.example.org")]
+    public void Parse_ForgejoSource_RejectsAnythingButAnHttpsOrigin(string kind, string? baseUrl)
+    {
+        string baseUrlJson = baseUrl is null ? string.Empty : $"\"baseUrl\": \"{baseUrl}\",";
+        string json = MinimalValid.Replace(
+            "\"source\": { \"kind\": \"github\",",
+            $"\"source\": {{ \"kind\": \"{kind}\", {baseUrlJson}",
+            StringComparison.Ordinal);
+
+        Result<RuntimeManifest> parsed = RuntimeManifestParser.Parse(json);
+
+        Assert.True(parsed.IsFailure);
+        Assert.Contains("source.baseUrl", parsed.Error!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BundledLarpCity_PointsAtItsForgejoServer()
+    {
+        RuntimeSource source = RuntimeTestData.LoadBundled(RuntimeIds.LarpCity).Source;
+
+        Assert.Equal(RuntimeSourceKind.Forgejo, source.Kind);
+        Assert.Equal(new Uri("https://git.larpcity.xyz/"), source.BaseUrl);
+        Assert.Equal(("larpcity", "larp"), (source.Owner, source.Repository));
+    }
+
+    [Theory]
     [InlineData(RuntimeIds.LarpAmd, RuntimeAdapterFamily.LarpAmd, 1)]
     [InlineData(RuntimeIds.LarpCity, RuntimeAdapterFamily.LarpCity, 4)]
     public void BundledCatalogFiles_AreValid(string id, RuntimeAdapterFamily family, int channelCount)
@@ -116,7 +165,7 @@ public sealed class RuntimeManifestParserTests
         foreach (string expected in new[]
         {
             "schemaVersion must be 1", "id must be", "displayName is required", "adapterFamily 'mystery'",
-            "accentToken", "source.kind 'gitlab'", "valid GitHub names", "https URL", "unknown value 'Amiga'",
+            "accentToken", "source.kind 'gitlab'", "valid repository names", "https URL", "unknown value 'Amiga'",
             "gpuVendors must list", "fullAssetPattern is not a valid regex", "declared twice", "labelKey is required",
             "plain file names", "'../../evil.exe'", "C:\\Windows", "LARP_* variable", "section must be",
             "default must be one of its values", "default must be \"0\" or \"1\""

@@ -15,6 +15,13 @@ public interface IGitHubReleaseClient
         string repository,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Releases of a repository on a Forgejo/Gitea server (<c>&lt;baseUrl&gt;/api/v1</c>), newest first.</summary>
+    public Task<Result<IReadOnlyList<LarpReleaseInfo>>> FetchForgejoReleasesAsync(
+        Uri baseUrl,
+        string owner,
+        string repository,
+        CancellationToken cancellationToken = default);
+
     public Task<Result> DownloadFileAsync(
         string downloadUrl,
         string destinationFilePath,
@@ -42,6 +49,8 @@ public sealed class GitHubReleaseClient : IGitHubReleaseClient
     internal const int ListPageSize = 30;
     internal const int MaxTagProbes = 24;
     private const int ProbeConcurrency = 4;
+    internal const int ForgejoPageSize = 50;
+    internal const int ForgejoMaxPages = 2;
 
     private readonly HttpClient _httpClient;
     private readonly TimeProvider _time;
@@ -118,6 +127,79 @@ public sealed class GitHubReleaseClient : IGitHubReleaseClient
         }
     }
 
+    /// <summary>
+    /// Forgejo answers with the same release fields as GitHub (<c>tag_name</c>, <c>prerelease</c>, <c>assets[].browser_download_url</c>)
+    /// but without per-asset digests, so checksums come from <c>SHA256SUMS.txt</c> or the notes. Pages hold at most 50.
+    /// </summary>
+    public async Task<Result<IReadOnlyList<LarpReleaseInfo>>> FetchForgejoReleasesAsync(
+        Uri baseUrl,
+        string owner,
+        string repository,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(baseUrl);
+        ArgumentException.ThrowIfNullOrWhiteSpace(owner);
+        ArgumentException.ThrowIfNullOrWhiteSpace(repository);
+        if (baseUrl.Scheme != Uri.UriSchemeHttps)
+        {
+            return Result<IReadOnlyList<LarpReleaseInfo>>.Failure("forge.invalid_url", "The Forgejo server must use https.");
+        }
+
+        string origin = baseUrl.GetLeftPart(UriPartial.Authority);
+        string repoPath = $"{Uri.EscapeDataString(owner.Trim())}/{Uri.EscapeDataString(repository.Trim())}";
+        string cacheKey = $"{origin}/{repoPath}";
+        DateTimeOffset now = _time.GetUtcNow();
+        if (_cache.TryGetValue(cacheKey, out CachedReleases? cached) && now - cached.FetchedAt < CacheLifetime)
+        {
+            return Result<IReadOnlyList<LarpReleaseInfo>>.Success(cached.Releases);
+        }
+
+        try
+        {
+            List<LarpReleaseInfo> releases = [];
+            for (int page = 1; page <= ForgejoMaxPages; page++)
+            {
+                Result<JsonDocument?> pageResult = await GetJsonAsync(
+                    $"{origin}/api/v1/repos/{repoPath}/releases?limit={ForgejoPageSize}&page={page}",
+                    notFoundIsEmpty: false,
+                    cancellationToken).ConfigureAwait(false);
+                if (pageResult.IsFailure)
+                {
+                    return Result<IReadOnlyList<LarpReleaseInfo>>.Failure(pageResult.Error!);
+                }
+
+                using JsonDocument doc = pageResult.Value!;
+                if (doc.RootElement.ValueKind != JsonValueKind.Array)
+                {
+                    return Result<IReadOnlyList<LarpReleaseInfo>>.Failure(
+                        "forge.invalid_payload",
+                        "Expected JSON array from the Forgejo releases API.");
+                }
+
+                int count = doc.RootElement.GetArrayLength();
+                releases.AddRange(doc.RootElement.EnumerateArray().Select(ParseRelease).OfType<LarpReleaseInfo>());
+                if (count < ForgejoPageSize)
+                {
+                    break;
+                }
+            }
+
+            IReadOnlyList<LarpReleaseInfo> ordered = [.. releases
+                .DistinctBy(static r => r.TagName, StringComparer.OrdinalIgnoreCase)
+                .OrderByDescending(static r => r.PublishedAt)];
+            _cache[cacheKey] = new CachedReleases(now, ordered);
+            return Result<IReadOnlyList<LarpReleaseInfo>>.Success(ordered);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return Result<IReadOnlyList<LarpReleaseInfo>>.Failure("forge.request_failed", ex.Message);
+        }
+    }
+
     /// <summary>Reads releases one tag at a time (newest tags first, plus <c>/releases/latest</c>), skipping tags without a release.</summary>
     private async Task<Result<List<LarpReleaseInfo>>> FetchReleasesByTagAsync(string api, CancellationToken cancellationToken)
     {
@@ -180,6 +262,7 @@ public sealed class GitHubReleaseClient : IGitHubReleaseClient
         using HttpRequestMessage request = new(HttpMethod.Get, url);
         request.Headers.UserAgent.Add(new ProductInfoHeaderValue("LL-LarpLauncher", "1.0"));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json", 0.9));
 
         using HttpResponseMessage response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
         if (notFoundIsEmpty && response.StatusCode == HttpStatusCode.NotFound)

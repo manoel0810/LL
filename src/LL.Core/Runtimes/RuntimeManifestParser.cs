@@ -112,16 +112,51 @@ public static partial class RuntimeManifestParser
             return new RuntimeSource(string.Empty, string.Empty);
         }
 
-        if (!string.IsNullOrWhiteSpace(dto.Kind) && !dto.Kind.Equals("github", StringComparison.OrdinalIgnoreCase))
+        RuntimeSourceKind kind = RuntimeSourceKind.GitHub;
+        if (!string.IsNullOrWhiteSpace(dto.Kind))
         {
-            errors.Add($"source.kind '{dto.Kind}' is not supported (only 'github')");
+            switch (dto.Kind.Trim().ToLowerInvariant())
+            {
+                case "github":
+                    break;
+                case "forgejo" or "gitea":
+                    kind = RuntimeSourceKind.Forgejo;
+                    break;
+                default:
+                    errors.Add($"source.kind '{dto.Kind}' is not supported (github, forgejo or gitea)");
+                    break;
+            }
+        }
+
+        Uri? baseUrl = null;
+        if (kind == RuntimeSourceKind.Forgejo)
+        {
+            // Only the server's origin: the API path is LL's to build.
+            if (string.IsNullOrWhiteSpace(dto.BaseUrl)
+                || !Uri.TryCreate(dto.BaseUrl.Trim(), UriKind.Absolute, out Uri? parsedBase)
+                || parsedBase.Scheme != Uri.UriSchemeHttps
+                || parsedBase.AbsolutePath != "/"
+                || !string.IsNullOrEmpty(parsedBase.Query)
+                || !string.IsNullOrEmpty(parsedBase.Fragment)
+                || !string.IsNullOrEmpty(parsedBase.UserInfo))
+            {
+                errors.Add("source.baseUrl must be the https origin of the Forgejo/Gitea server (e.g. https://git.example.org)");
+            }
+            else
+            {
+                baseUrl = new Uri(parsedBase.GetLeftPart(UriPartial.Authority) + "/");
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(dto.BaseUrl))
+        {
+            errors.Add("source.baseUrl is only used with kind 'forgejo' or 'gitea'");
         }
 
         string owner = dto.Owner?.Trim() ?? string.Empty;
         string repository = dto.Repository?.Trim() ?? string.Empty;
-        if (!GitHubNameRegex().IsMatch(owner) || !GitHubNameRegex().IsMatch(repository))
+        if (!RepoNameRegex().IsMatch(owner) || !RepoNameRegex().IsMatch(repository) || owner is "." or ".." || repository is "." or "..")
         {
-            errors.Add("source.owner and source.repository must be valid GitHub names");
+            errors.Add("source.owner and source.repository must be valid repository names");
         }
 
         if (dto.HomepageUrl is { } url
@@ -130,7 +165,7 @@ public static partial class RuntimeManifestParser
             errors.Add("source.homepageUrl must be an absolute https URL");
         }
 
-        return new RuntimeSource(owner, repository, dto.HomepageUrl);
+        return new RuntimeSource(owner, repository, dto.HomepageUrl, kind, baseUrl);
     }
 
     private static List<RuntimeChannelSpec> MapChannels(List<ChannelDto>? dtos, List<string> errors)
@@ -424,7 +459,7 @@ public static partial class RuntimeManifestParser
     private static partial Regex IdRegex();
 
     [GeneratedRegex("^[A-Za-z0-9_.-]{1,100}$", RegexOptions.CultureInvariant)]
-    private static partial Regex GitHubNameRegex();
+    private static partial Regex RepoNameRegex();
 
     [GeneratedRegex("^Ll[A-Za-z0-9]{1,60}$", RegexOptions.CultureInvariant)]
     private static partial Regex TokenRegex();
@@ -455,6 +490,7 @@ public static partial class RuntimeManifestParser
         public string? Owner { get; set; }
         public string? Repository { get; set; }
         public string? HomepageUrl { get; set; }
+        public string? BaseUrl { get; set; }
     }
 
     private sealed class ChannelDto

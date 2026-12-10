@@ -171,10 +171,11 @@ Os dois manifestos abaixo são exatamente os arquivos embutidos em [`runtimes-ca
   "accentToken": "LlRuntimeLarpCity",
   "adapterFamily": "larpcity",
   "source": {
-    "kind": "github",
+    "kind": "forgejo",
+    "baseUrl": "https://git.larpcity.xyz",
     "owner": "larpcity",
     "repository": "larp",
-    "homepageUrl": "https://github.com/larpcity/larp"
+    "homepageUrl": "https://git.larpcity.xyz/larpcity/larp"
   },
   "channels": [
     {
@@ -527,6 +528,16 @@ Baseada na documentação oficial do LarpCity (`docs/environment-variables.md`, 
 - O GitHub responde `[]` em `GET /repos/larpcity/larp/releases` embora as 60 releases existam e abram uma a uma (`/releases/tags/{tag}`, `/releases/latest`). O LarpCity aparecia sem nenhuma versão em todos os canais. O `GitHubReleaseClient` agora cai para `/tags` + `/releases/tags/{tag}` quando a lista vem vazia e guarda listas por 10 minutos, porque essa leitura custa ~26 das 60 consultas anônimas por hora.
 - Trocar de runtime em Atualizações busca as versões dele; o acesso automático à aba só repete a busca se ainda não houve sucesso para o runtime selecionado (antes repetia sempre que a lista estava vazia, gastando a cota).
 - Verificação do LL que falha (inclusive por limite do GitHub) aparece no cartão em vez de "O LL está atualizado".
+
+**LarpCity mudou de servidor (2026-12-10)**
+- O LarpCity agora publica em um Forgejo próprio, `https://git.larpcity.xyz/larpcity/larp` (Forgejo 17, API compatível com Gitea). O `source` do manifesto aceita `"kind": "forgejo"` (ou `"gitea"`) com `"baseUrl"` = origem https do servidor; o LL monta `<baseUrl>/api/v1/repos/<owner>/<repo>/releases?limit=50&page=N` (até 2 páginas, cache de 10 minutos). `"github"` continua o padrão.
+- As releases do Forgejo têm os mesmos campos do GitHub, mas **sem `digest` por asset**: a integridade vem do `SHA256SUMS.txt` (ou `sha256.txt`, usado até a v1.2.6) ou da tabela nas notas (v1.3.0). Conferido ao vivo: as 64 releases carregam e cada canal acha seu FULL (v1.3.0 estável; Arc só tem RC).
+- Instalações já feitas não mudam: o id do runtime continua `larpcity`.
+
+**Avaliação: LarpCity Neo (`git.larpcity.xyz/larpcity/larpcity-neo`, experimental)**
+- Reescrita em C++23 com a camada de GPU/shaders em Rust do LarpCity (`06c7b857`, v1.2.6-rc.2; a build AMD usa a de `v1.2.4-amd`). Releases `neo-t1`…`neo-t6`, só Windows NVIDIA e AMD, só pacotes FULL (~135 MB, sem UPDATE), pasta raiz `LarpNeo\`, `bin\larp.exe`, checksums em `sha256.txt` (NVIDIA) e `sha256-amd.txt` (AMD).
+- A linha de comando é a mesma do LarpCity (`--lang` global; `run <exe> --execute --console --stream-budget --card-budget -- …`) e o `launch.ps1` dela usa as mesmas variáveis (`LARP_DATA_DIR`, `LARP_CACHE_DIR`, `LARP_DLSS_PATH`, `LARP_FSR_PATH`…). O que o LL monta hoje para o LarpCity é aceito.
+- Para suportar: um manifesto `larpcity-neo.json` (família `larpcity`, fonte Forgejo, canais `windows-nvidia`/`windows-amd` com `checksumAssetNames` próprios e sem `updateAssetPattern`, capacidades reduzidas: sem DittoSR confirmado, sem `--lang` útil (só inglês), sem DualSense nativo, sem Reflex/multiplicador confirmados); assinatura de detecção com prioridade acima do LarpCity (`README-NEO.txt`, `copy-from-larp.cmd`, `BUILD.txt` com `neo-t<N>`); e um campo `experimental` no manifesto para o LL marcar o runtime como experimental e nunca recomendá-lo no assistente. Nada disso foi implementado ainda; o conteúdo do zip não foi baixado para conferir.
 
 **Ficou fora da M4**
 - Checagem `nv-profile` no Diagnóstico (`supportsNvProfilePathCheck`): precisa de elevação (UAC) e de confirmar os argumentos do `nv-profile` no pacote do LarpCity. Também não incluí `RuntimeId`/`ChannelId` no pacote de logs.

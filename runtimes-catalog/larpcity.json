@@ -6,10 +6,11 @@
   "accentToken": "LlRuntimeLarpCity",
   "adapterFamily": "larpcity",
   "source": {
-    "kind": "github",
+    "kind": "forgejo",
+    "baseUrl": "https://git.larpcity.xyz",
     "owner": "larpcity",
     "repository": "larp",
-    "homepageUrl": "https://github.com/larpcity/larp"
+    "homepageUrl": "https://git.larpcity.xyz/larpcity/larp"
   },
   "channels": [
     {
@@ -19,7 +20,7 @@
       "gpuVendors": ["Nvidia"],
       "fullAssetPattern": "^larp-v.*-windows(?:-nvidia)?-FULL\\.zip$",
       "updateAssetPattern": "^larp-v.*-windows(?:-nvidia)?-UPDATE\\.zip$",
-      "checksumAssetNames": ["SHA256SUMS.txt"],
+      "checksumAssetNames": ["SHA256SUMS.txt", "sha256.txt"],
       "tagExcludeRegex": "-(amd|arc|linux)"
     },
     {
@@ -29,7 +30,7 @@
       "gpuVendors": ["Amd"],
       "fullAssetPattern": "^larp-v.*-windows-amd-FULL\\.zip$",
       "updateAssetPattern": "^larp-v.*-windows-amd-UPDATE\\.zip$",
-      "checksumAssetNames": ["SHA256SUMS.txt"],
+      "checksumAssetNames": ["SHA256SUMS.txt", "sha256.txt"],
       "tagIncludeRegex": "(^v\\d+\\.\\d+\\.\\d+$|-amd)"
     },
     {
@@ -39,7 +40,7 @@
       "gpuVendors": ["Intel"],
       "fullAssetPattern": "^larp-v.*-windows-arc-FULL\\.zip$",
       "updateAssetPattern": "^larp-v.*-windows-arc-UPDATE\\.zip$",
-      "checksumAssetNames": ["SHA256SUMS.txt"],
+      "checksumAssetNames": ["SHA256SUMS.txt", "sha256.txt"],
       "tagIncludeRegex": "-arc"
     },
     {
@@ -49,7 +50,7 @@
       "gpuVendors": ["Amd", "Nvidia", "Intel"],
       "fullAssetPattern": "^larp-v.*-linux.*-FULL\\.zip$",
       "updateAssetPattern": "^larp-v.*-linux.*-UPDATE\\.zip$",
-      "checksumAssetNames": ["SHA256SUMS.txt"],
+      "checksumAssetNames": ["SHA256SUMS.txt", "sha256.txt"],
       "tagIncludeRegex": "(^v\\d+\\.\\d+\\.\\d+$|-linux)"
     }
   ],

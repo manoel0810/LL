@@ -49,9 +49,10 @@ public sealed class LarpUpdateService : ILarpUpdateService
     {
         ArgumentNullException.ThrowIfNull(runtime);
 
-        Result<IReadOnlyList<LarpReleaseInfo>> fetched = await _releaseClient
-            .FetchReleasesAsync(runtime.Source.Owner, runtime.Source.Repository, cancellationToken)
-            .ConfigureAwait(false);
+        RuntimeSource source = runtime.Source;
+        Result<IReadOnlyList<LarpReleaseInfo>> fetched = source is { Kind: RuntimeSourceKind.Forgejo, BaseUrl: { } baseUrl }
+            ? await _releaseClient.FetchForgejoReleasesAsync(baseUrl, source.Owner, source.Repository, cancellationToken).ConfigureAwait(false)
+            : await _releaseClient.FetchReleasesAsync(source.Owner, source.Repository, cancellationToken).ConfigureAwait(false);
 
         return fetched.IsFailure
             ? fetched

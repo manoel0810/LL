@@ -333,14 +333,17 @@ public sealed class MultiRuntimeInstallTests : IDisposable
     }
 
     [Fact]
-    public async Task FetchReleases_UsesTheRuntimesRepositoryAndStampsItsId()
+    public async Task FetchReleases_UsesTheRuntimesForgeAndRepositoryAndStampsItsId()
     {
-        _client.FetchReleasesAsync("larpcity", "larp", Arg.Any<CancellationToken>())
+        // LarpCity moved from GitHub to its own Forgejo server (2026-12-10).
+        Assert.Equal(RuntimeSourceKind.Forgejo, _city.Source.Kind);
+        _client.FetchForgejoReleasesAsync(new Uri("https://git.larpcity.xyz/"), "larpcity", "larp", Arg.Any<CancellationToken>())
             .Returns(Result<IReadOnlyList<LarpReleaseInfo>>.Success([RuntimeTestData.LarpCityStable130 with { RuntimeId = RuntimeIds.LarpAmd }]));
 
         Result<IReadOnlyList<LarpReleaseInfo>> releases = await _updater.FetchReleasesAsync(_city);
 
         Assert.Equal(RuntimeIds.LarpCity, Assert.Single(releases.Value).RuntimeId);
+        await _client.DidNotReceive().FetchReleasesAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
