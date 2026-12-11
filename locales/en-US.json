@@ -186,6 +186,7 @@
   "updates.self_install_button": "Restart and install",
   "updates.self_installing": "Closing LL to install {tag}. It will reopen automatically.",
   "updates.self_install_failed": "Could not install the update: {error}",
+  "updates.self_dev_build": "This LL is a development build (it uses the .NET installed on this PC). Self-update only works for the packages published on GitHub; update this one with git and dotnet build.",
   "updates.error_rate_limited": "GitHub is limiting requests from this computer (60 per hour). Try again in a few minutes.",
   "updates.self_not_checked": "LL v{version} installed. I haven't looked for a newer version yet.",
   "updates.self_check_failed": "LL v{version} installed. Couldn't look for a newer version: {error}",

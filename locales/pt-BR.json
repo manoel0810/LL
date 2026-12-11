@@ -186,6 +186,7 @@
   "updates.self_install_button": "Reiniciar e instalar",
   "updates.self_installing": "Fechando o LL para instalar {tag}. Ele será reaberto automaticamente.",
   "updates.self_install_failed": "Não foi possível instalar a atualização: {error}",
+  "updates.self_dev_build": "Este LL é um build de desenvolvimento (usa o .NET instalado no PC). A atualização automática só funciona nos pacotes publicados no GitHub; atualize este com git e dotnet build.",
   "updates.error_rate_limited": "O GitHub limitou as consultas deste computador (60 por hora). Tente de novo em alguns minutos.",
   "updates.self_not_checked": "LL v{version} instalado. Ainda não procurei uma versão nova.",
   "updates.self_check_failed": "LL v{version} instalado. Não foi possível procurar uma versão nova: {error}",

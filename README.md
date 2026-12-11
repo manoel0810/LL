@@ -23,7 +23,7 @@ Running a `larp` build by hand means picking the right package for your GPU, ver
 - **Settings without editing files.** Graphics, controls and DualSense options, shown only when the selected runtime supports them, with a live preview of the command LL will run.
 - **Hardware-aware defaults.** Detects your GPU, VRAM and RAM, recommends a runtime and channel, and suggests Series X or Series S presets.
 - **Diagnostics.** Explains common crash codes and builds a log bundle with your user name and paths removed.
-- **Self-update.** LL updates itself from its GitHub Releases, verified by SHA-256.
+- **Self-update.** LL updates itself from its GitHub Releases, verified by SHA-256 (release packages only; a build made with `dotnet build` is updated through git).
 - **Languages.** Portuguese (Brazil) and English, from plain JSON files in `locales/`. New translations need no code changes.
 
 ## Supported runtimes

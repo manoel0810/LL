@@ -188,6 +188,32 @@ public sealed class LarpRuntimeAndUpdaterTests : IDisposable
     }
 
     [Fact]
+    public void SelfUpdateService_ValidateInstall_RefusesADevBuildThatWouldMixInASelfContainedPackage()
+    {
+        string payload = Path.Combine(_tempDir, "payload");
+        string dev = Path.Combine(_tempDir, "bin-release");
+        string published = Path.Combine(_tempDir, "LL-0.4.0-win-x64");
+        foreach (string dir in (string[])[payload, dev, published])
+        {
+            Directory.CreateDirectory(dir);
+        }
+
+        File.WriteAllText(Path.Combine(payload, "LL.App.exe"), "x");
+        // dotnet build output: needs the shared .NET install.
+        File.WriteAllText(Path.Combine(dev, "LL.App.runtimeconfig.json"),
+            """{ "runtimeOptions": { "tfm": "net10.0", "framework": { "name": "Microsoft.NETCore.App", "version": "10.0.0" } } }""");
+        // Release zip: carries its own .NET.
+        File.WriteAllText(Path.Combine(published, "LL.App.runtimeconfig.json"),
+            """{ "runtimeOptions": { "tfm": "net10.0", "includedFrameworks": [ { "name": "Microsoft.NETCore.App", "version": "10.0.15" } ] } }""");
+
+        Result devResult = SelfUpdateService.ValidateInstall(payload, dev, "LL.App.exe");
+
+        Assert.Equal("self_update.dev_build", devResult.Error?.Code);
+        Assert.True(SelfUpdateService.ValidateInstall(payload, published, "LL.App.exe").IsSuccess);
+        Assert.True(SelfUpdateService.EnsurePublishedBuild(Path.Combine(_tempDir, "single-file"), "LL.App.exe").IsSuccess);
+    }
+
+    [Fact]
     public void SelfUpdateService_InstallerScripts_WaitCopyAndRelaunchWithQuotedPaths()
     {
         string win = SelfUpdateService.BuildWindowsInstallerScript(4242, @"C:\st'age\LL", @"C:\Apps\LL", "LL.App.exe", @"C:\logs\self-update.log");

@@ -557,7 +557,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
             }
             else
             {
-                SelfUpdateMessage = InstallFailedMessage(result.Error?.Message);
+                SelfUpdateMessage = InstallFailedMessage(result.Error);
             }
         }
         finally
@@ -579,7 +579,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         Result result = _selfUpdater.LaunchInstaller(StagedSelfUpdatePath);
         if (result.IsFailure)
         {
-            SelfUpdateMessage = InstallFailedMessage(result.Error?.Message);
+            SelfUpdateMessage = InstallFailedMessage(result.Error);
             return;
         }
 
@@ -907,10 +907,12 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         };
     }
 
-    private string InstallFailedMessage(string? error) =>
-        _localization.Translate(
-            "updates.self_install_failed",
-            new Dictionary<string, string> { ["error"] = error ?? string.Empty });
+    private string InstallFailedMessage(Error? error) =>
+        error?.Code == "self_update.dev_build"
+            ? _localization.Translate("updates.self_dev_build")
+            : _localization.Translate(
+                "updates.self_install_failed",
+                new Dictionary<string, string> { ["error"] = error?.Message ?? string.Empty });
 
     private void SetStatus(string key, IReadOnlyDictionary<string, string>? args = null)
     {
