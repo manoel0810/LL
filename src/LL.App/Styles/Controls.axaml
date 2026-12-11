@@ -1125,4 +1125,42 @@
     <Setter Property="Background" Value="{DynamicResource LlAccentVioletBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource LlAccentVioletBrush}" />
   </Style>
+
+  <Style Selector="TextBlock.ll-setting-hint.error">
+    <Setter Property="Foreground" Value="{DynamicResource LlErrorFgBrush}" />
+  </Style>
+
+  <!-- Colour preview next to a hex box (DualSense light bar); the fill comes from the user's colour -->
+  <Style Selector="Border.ll-color-swatch">
+    <Setter Property="Width" Value="38" />
+    <Setter Property="Height" Value="38" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LlBorderBrush}" />
+  </Style>
+
+  <!-- Slider in the accent colour instead of the Fluent blue -->
+  <Style Selector="Slider.ll-slider">
+    <Setter Property="Foreground" Value="{DynamicResource LlAccentVioletBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Slider.ll-slider /template/ RepeatButton#PART_DecreaseButton">
+    <Setter Property="Background" Value="{DynamicResource LlAccentVioletBrush}" />
+  </Style>
+  <Style Selector="Slider.ll-slider:pointerover /template/ RepeatButton#PART_DecreaseButton">
+    <Setter Property="Background" Value="{DynamicResource LlAccentVioletBrush}" />
+  </Style>
+  <Style Selector="Slider.ll-slider:pressed /template/ RepeatButton#PART_DecreaseButton">
+    <Setter Property="Background" Value="{DynamicResource LlAccentVioletBrush}" />
+  </Style>
+  <Style Selector="Slider.ll-slider /template/ Thumb">
+    <Setter Property="Background" Value="{DynamicResource LlAccentVioletBrush}" />
+  </Style>
+  <Style Selector="Slider.ll-slider:pointerover /template/ Thumb">
+    <Setter Property="Background" Value="{DynamicResource LlAccentVioletBrush}" />
+  </Style>
+  <Style Selector="Slider.ll-slider:pressed /template/ Thumb">
+    <Setter Property="Background" Value="{DynamicResource LlAccentVioletBrush}" />
+  </Style>
 </Styles>

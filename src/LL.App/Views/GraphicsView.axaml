@@ -38,7 +38,7 @@
               <TextBlock Classes="ll-origin-label" Text="{loc:Tr runtime.badge_experimental}" />
             </Border>
           </StackPanel>
-          <TextBlock Classes="ll-muted" FontSize="12" TextWrapping="Wrap" Text="{loc:Tr graphics.autosave_note}" />
+          <TextBlock Classes="ll-muted" FontSize="12" TextWrapping="Wrap" Text="{loc:Tr settings_context.autosave_note}" />
         </StackPanel>
         <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center" HorizontalAlignment="Right" IsVisible="{Binding HasRecommendation}">
           <Button Classes="ll-secondary"

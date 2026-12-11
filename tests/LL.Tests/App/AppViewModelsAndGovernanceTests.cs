@@ -616,6 +616,49 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
     }
 
     [Fact]
+    public async Task ControlsViewModel_OffersALightBarChoiceThatMatchesTheRuntime_AndHidesTriggerFollowUps()
+    {
+        LauncherStateStore state = StateWithBundledCatalog();
+        await state.EnsureRuntimeCatalogAsync();
+        LocalizationResolver localization = TemplateResolver();
+        ControlsViewModel controls = new(state, localization);
+
+        // larp-amd passes "off" to the runtime, so its default choice is "Desligada".
+        Assert.False(controls.IsLightbarCustom);
+        Assert.Contains("controls.lightbar_off", controls.LightbarModeOptions[0].Label, StringComparison.Ordinal);
+
+        // A custom colour is prefilled, previewed and stored without '#'; an unfinished one keeps the last valid colour.
+        controls.SelectedLightbarModeChoice = controls.LightbarModeOptions[1];
+        Assert.True(controls.IsLightbarCustom);
+        Assert.NotNull(controls.LightbarPreviewBrush);
+        controls.LightbarColorText = "#ff2e7e";
+        Assert.Equal("FF2E7E", state.Profile.DualSenseLightbar);
+        controls.LightbarColorText = "FF2";
+        Assert.True(controls.IsLightbarColorInvalid);
+        Assert.Null(controls.LightbarPreviewBrush);
+        Assert.Equal("FF2E7E", state.Profile.DualSenseLightbar);
+        controls.SelectedLightbarModeChoice = controls.LightbarModeOptions[0];
+        Assert.Equal("off", state.Profile.DualSenseLightbar);
+        Assert.False(controls.IsLightbarColorInvalid);
+
+        // LarpCity's bar follows the title unless a colour is set, so its default choice says so.
+        await state.ApplyInstallationAsync(ManagedInstallation("larpcity/windows-amd/v1.3.0", RuntimeIds.LarpCity, "windows-amd"));
+        Assert.Contains("controls.lightbar_follow_game", controls.LightbarModeOptions[0].Label, StringComparison.Ordinal);
+
+        // Trigger strength only while the adaptive triggers are on.
+        Assert.True(controls.ShowTriggerStrength);
+        controls.DualSenseTriggers = false;
+        Assert.False(controls.ShowTriggerStrength);
+
+        // Sensitivity reset.
+        controls.MouseSensitivity = 2.5;
+        Assert.False(controls.IsMouseSensitivityDefault);
+        controls.ResetMouseSensitivityCommand.Execute(null);
+        Assert.True(controls.IsMouseSensitivityDefault);
+        Assert.Equal(1.0, state.Profile.MouseSensitivity);
+    }
+
+    [Fact]
     public async Task GraphicsViewModel_HidesSettingsThatDoNothing_AndAppliesTheRecommendedProfile()
     {
         LauncherStateStore state = StateWithBundledCatalog();

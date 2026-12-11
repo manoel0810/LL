@@ -535,6 +535,35 @@ public sealed class HeadlessUiRenderTests
                 controlsFrame.Save(Path.Combine(scratchDir, "v11_controls_larpcity.png"));
             }
 
+            // Controls: custom light-bar colour (hex box + swatch), scrolled to the DualSense card, then light theme
+            mainVm.Controls.SelectedLightbarModeChoice = mainVm.Controls.LightbarModeOptions[1];
+            mainVm.Controls.LightbarColorText = "FF2E7E";
+            Assert.Equal("FF2E7E", state.Profile.DualSenseLightbar);
+            Avalonia.Controls.ScrollViewer? controlsScroll = Avalonia.VisualTree.VisualExtensions.FindDescendantOfType<Avalonia.Controls.ScrollViewer>(window);
+            mainVm.Controls.MouseSensitivity = 1.35;
+            PumpFrames();
+            controlsScroll?.ScrollToEnd();
+            PumpFrames();
+            using (Bitmap? controlsBottomFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(controlsBottomFrame);
+                controlsBottomFrame.Save(Path.Combine(scratchDir, "v15_controls_dualsense.png"));
+            }
+
+            controlsScroll?.ScrollToHome();
+            Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
+            PumpFrames();
+            using (Bitmap? controlsLightFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(controlsLightFrame);
+                controlsLightFrame.Save(Path.Combine(scratchDir, "v15_controls_light.png"));
+            }
+
+            Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
+            mainVm.Controls.SelectedLightbarModeChoice = mainVm.Controls.LightbarModeOptions[0];
+            mainVm.Controls.ResetMouseSensitivityCommand.Execute(null);
+            PumpFrames();
+
             // English (en-US): every section renders from the second official catalog (M1.5)
             Assert.True(loc.SetLocale("en-US"));
             Assert.Equal("Play", loc.Translate("nav.play"));
