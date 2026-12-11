@@ -66,6 +66,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _appVersionTag = string.Empty;
 
         Play.NavigateRequested += (_, section) => NavigateTo(section);
+        Diagnostics.NavigateRequested += (_, section) => NavigateTo(section);
         Settings.SetupWizardRequested += (_, _) => Wizard.Open();
         Play.PropertyChanged += (_, e) =>
         {

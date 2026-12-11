@@ -173,7 +173,7 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
             new SaveBackupsViewModel(Substitute.For<ISaveBackupService>(), Substitute.For<IPlatformShell>(), localization, state),
             localization,
             state);
-        DiagnosticsViewModel diagVm = new(state, Substitute.For<ILogBundler>(), localization, paths);
+        DiagnosticsViewModel diagVm = new(state, Substitute.For<ILogBundler>(), Substitute.For<IPlatformShell>(), localization, paths);
         runningProbe = () => playVm.IsProcessRunning && playVm.IsOutputCardVisible;
 
         await playVm.RefreshHardwareAsync();
@@ -615,6 +615,59 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         Assert.Equal("6144", graphics.CardBudgetText);
     }
 
+    [Fact]
+    public async Task DiagnosticsViewModel_OffersTheAdvicesFix_ShowsOnlyOverridesTheRuntimeReads_AndReportsTheBundle()
+    {
+        LauncherStateStore state = StateWithBundledCatalog();
+        await state.EnsureRuntimeCatalogAsync();
+        LocalizationResolver localization = TemplateResolver();
+        ILogBundler bundler = Substitute.For<ILogBundler>();
+        IPlatformShell shell = Substitute.For<IPlatformShell>();
+        string bundle = Path.Combine(_tempDir, "logs", "ll-logs.zip");
+        bundler.CreateSanitizedBundleAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Result<string>.Success(bundle), Result<string>.Failure("logs.failed", "disk full"));
+        DiagnosticsViewModel diagnostics = new(state, bundler, shell, localization, new WorkspacePaths(_tempDir, _tempDir));
+        LauncherSection? navigated = null;
+        diagnostics.NavigateRequested += (_, section) => navigated = section;
+
+        // larp-amd: shader overrides shown, nothing changed, the literal "default" is shown as an empty box.
+        Assert.True(diagnostics.ShowShaderOptions);
+        Assert.False(diagnostics.HasOverrides);
+        Assert.Equal(string.Empty, diagnostics.AmdLeaveOut);
+
+        // The advice offers exactly its fix.
+        state.UpdateLastCrashAdvice(new CrashAdvice("amd", "crash.amd_shader_compiler", new Dictionary<string, string>(), RecommendedFixAction.UpdateLarpOrSetWaveLanes32));
+        Assert.True(diagnostics.HasLastAdvice && diagnostics.CanUseWave32FromAdvice && diagnostics.CanOpenUpdatesFromAdvice);
+        Assert.False(diagnostics.CanExportFromAdvice);
+        diagnostics.UseWave32Command.Execute(null);
+        Assert.Equal(ShaderWaveWidth.Lanes32, state.Profile.WaveWidth);
+        Assert.False(diagnostics.CanUseWave32FromAdvice);
+        Assert.Equal(1, diagnostics.ChangedOverrideCount);
+        diagnostics.OpenUpdatesCommand.Execute(null);
+        Assert.Equal(LauncherSection.Updates, navigated);
+        diagnostics.DismissAdviceCommand.Execute(null);
+        Assert.False(diagnostics.HasLastAdvice);
+        Assert.Null(state.LastCrashAdvice);
+
+        // Bundle: success shows the file and opens its folder; a failure replaces it with the error.
+        await diagnostics.ExportSanitizedLogsCommand.ExecuteAsync(null);
+        Assert.True(diagnostics.HasExportedBundle);
+        Assert.Equal("ll-logs.zip", diagnostics.ExportedBundleName);
+        await diagnostics.OpenBundleFolderCommand.ExecuteAsync(null);
+        await shell.Received(1).RevealPathAsync(bundle, Arg.Any<CancellationToken>());
+        await diagnostics.ExportSanitizedLogsCommand.ExecuteAsync(null);
+        Assert.False(diagnostics.HasExportedBundle);
+        Assert.True(diagnostics.HasExportError);
+
+        // LarpCity ignores wave width, compile threads and AMD exclusions: hidden and not counted.
+        await state.ApplyInstallationAsync(ManagedInstallation("larpcity/windows-amd/v1.3.0", RuntimeIds.LarpCity, "windows-amd"));
+        Assert.False(diagnostics.ShowShaderOptions);
+        diagnostics.NoMods = true;
+        Assert.Equal(1, diagnostics.ChangedOverrideCount);
+        diagnostics.ResetDefaultsCommand.Execute(null);
+        Assert.False(diagnostics.HasOverrides);
+    }
+
     [Theory]
     [InlineData(@"D:\Local\Game\game.exe", "Game")]
     [InlineData("/home/user/Games/My Game/game.exe", "My Game")]
@@ -718,7 +771,7 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         LocalizationResolver localization = new();
         ControlsViewModel controls = new(state, localization);
         GraphicsViewModel graphics = new(state, localization);
-        DiagnosticsViewModel diagnostics = new(state, Substitute.For<ILogBundler>(), localization, new WorkspacePaths(_tempDir, _tempDir));
+        DiagnosticsViewModel diagnostics = new(state, Substitute.For<ILogBundler>(), Substitute.For<IPlatformShell>(), localization, new WorkspacePaths(_tempDir, _tempDir));
 
         Assert.Contains(controls.TriggerStrengthOptions, static o => o.Label.StartsWith("[missing:", StringComparison.Ordinal));
 

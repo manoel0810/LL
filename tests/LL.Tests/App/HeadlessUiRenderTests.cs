@@ -510,6 +510,39 @@ public sealed class HeadlessUiRenderTests
             Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
             PumpFrames();
 
+            // Diagnostics (larp-amd): crash advice with its fix buttons, one override changed, then light theme
+            state.UpdateLastCrashAdvice(new LL.Core.Diagnostics.CrashAdvice(
+                "amd_shader_compiler",
+                "crash.amd_shader_compiler",
+                new Dictionary<string, string> { ["exitCode"] = "0xC0000005" },
+                LL.Core.Diagnostics.RecommendedFixAction.UpdateLarpOrSetWaveLanes32));
+            mainVm.Diagnostics.NoMods = true;
+            mainVm.NavigateTo(LauncherSection.Diagnostics);
+            PumpFrames();
+            Assert.True(mainVm.Diagnostics.ShowShaderOptions);
+            Assert.True(mainVm.Diagnostics.CanUseWave32FromAdvice);
+            Assert.Equal(1, mainVm.Diagnostics.ChangedOverrideCount);
+            using (Bitmap? diagnosticsFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(diagnosticsFrame);
+                diagnosticsFrame.Save(Path.Combine(scratchDir, "v16_diagnostics_advice.png"));
+            }
+
+            Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
+            PumpFrames();
+            using (Bitmap? diagnosticsLightFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(diagnosticsLightFrame);
+                diagnosticsLightFrame.Save(Path.Combine(scratchDir, "v16_diagnostics_light.png"));
+            }
+
+            Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
+            mainVm.Diagnostics.DismissAdviceCommand.Execute(null);
+            mainVm.Diagnostics.ResetDefaultsCommand.Execute(null);
+            Assert.False(mainVm.Diagnostics.HasLastAdvice);
+            Assert.False(mainVm.Diagnostics.HasOverrides);
+            PumpFrames();
+
             // M5: Controls for LarpCity in pt-BR (verifies DualSense touchpad, haptics & trigger strength labels)
             string larpCityExeDir = Path.Combine(tempWs, "runtimes", LL.Core.Runtimes.RuntimeIds.LarpCity, "windows-amd", "v1.3.0", "bin");
             Directory.CreateDirectory(Path.Combine(larpCityExeDir, "shader-replace"));
