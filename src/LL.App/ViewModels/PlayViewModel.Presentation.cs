@@ -151,9 +151,16 @@ public sealed partial class PlayViewModel
     {
         ArgumentNullException.ThrowIfNull(executablePath);
 
-        string trimmed = executablePath.Trim();
-        string? folder = Path.GetFileName(Path.GetDirectoryName(trimmed));
-        return string.IsNullOrWhiteSpace(folder) ? Path.GetFileNameWithoutExtension(trimmed) : folder;
+        // Split on both separators: a Windows-style path (Wine/Proton "Z:\...", a shared settings file) must give the
+        // same title on Linux and macOS, where Path only knows '/'.
+        string[] parts = executablePath.Trim().Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        string folder = parts.Length > 1 && !parts[^2].EndsWith(':') ? parts[^2] : string.Empty;
+        return folder.Length > 0 ? folder : Path.GetFileNameWithoutExtension(parts[^1]);
     }
 
     [RelayCommand]

@@ -615,6 +615,16 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         Assert.Equal("6144", graphics.CardBudgetText);
     }
 
+    [Theory]
+    [InlineData(@"D:\Local\Game\game.exe", "Game")]
+    [InlineData("/home/user/Games/My Game/game.exe", "My Game")]
+    [InlineData(@"Z:\home\user\Game\game.exe", "Game")]
+    [InlineData(@"C:\game.exe", "game")]
+    [InlineData("/game.exe", "game")]
+    [InlineData("game.exe", "game")]
+    public void TitleFromExecutable_UsesTheFolderName_WhateverTheSeparatorAndHostOs(string path, string expected) =>
+        Assert.Equal(expected, PlayViewModel.TitleFromExecutable(path));
+
     [Fact]
     public async Task ControlsViewModel_OffersALightBarChoiceThatMatchesTheRuntime_AndHidesTriggerFollowUps()
     {
