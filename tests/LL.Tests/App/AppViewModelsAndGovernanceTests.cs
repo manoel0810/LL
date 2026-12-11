@@ -788,16 +788,20 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         PlayViewModel playVm = provider.GetRequiredService<PlayViewModel>();
         LauncherStateStore state = provider.GetRequiredService<LauncherStateStore>();
 
-        Assert.Equal(6, playVm.CarouselSlides.Count);
-        Assert.Equal(0, playVm.ActiveSlideIndex);
-        playVm.NextSlide();
-        Assert.Equal(1, playVm.ActiveSlideIndex);
-        playVm.PreviousSlide();
-        Assert.Equal(0, playVm.ActiveSlideIndex);
+        // No marketing slides: the library holds only titles the user added
+        Assert.Empty(playVm.LibraryTitles);
+        Assert.False(playVm.HasLibraryTitles);
 
+        await playVm.AddCustomTitleSlideAsync(string.Empty, @"D:\Local\Game\game.exe");
+        CarouselSlideItem added = Assert.Single(playVm.LibraryTitles);
+        Assert.Equal("Game", added.Title);
+        Assert.True(added.IsActive);
+        Assert.Equal("Game", playVm.GameTitle);
+
+        // Adding a cover for the same executable updates that entry instead of duplicating it
         await playVm.AddCustomTitleSlideAsync("My Title", @"D:\Local\Game\game.exe");
-        Assert.Equal(7, playVm.CarouselSlides.Count);
-        Assert.Equal("My Title", playVm.ActiveSlide?.Title);
+        Assert.Equal("My Title", Assert.Single(playVm.LibraryTitles).Title);
+        Assert.Equal("My Title", playVm.GameTitle);
 
         playVm.LocalInstallationPathInput = extRoot;
         await playVm.ImportLocalInstallationAsync();
@@ -901,8 +905,11 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         await mainVm.Play.RefreshInstallationsAsync();
         Assert.Empty(mainVm.Play.Installations);
 
-        // 6 default carousel slides
-        Assert.Equal(6, mainVm.Play.CarouselSlides.Count);
+        Assert.Empty(mainVm.Play.LibraryTitles);
+        // No runtime yet: the hero says so first, before the missing title
+        Assert.Equal(PlayBlocker.Runtime, mainVm.Play.Blocker);
+        Assert.True(mainVm.Play.IsBlockedByRuntime);
+        Assert.False(mainVm.Play.IsReady);
         Assert.Contains(UpdatesViewModel.CurrentAppVersion.ToString(3), mainVm.AppVersionTag, StringComparison.Ordinal);
 
         // Collapsible sidebar toggles & persists
@@ -911,11 +918,10 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         Assert.True(mainVm.IsSidebarCollapsed);
         Assert.Equal(86.0, mainVm.SidebarWidth);
 
-        // Collapsible Home alert/release groups
-        mainVm.Play.ToggleNotificationsExpanded();
-        Assert.False(mainVm.Play.IsNotificationsExpanded);
-        mainVm.Play.ToggleReleasesExpanded();
-        Assert.False(mainVm.Play.IsReleasesExpanded);
+        // Advanced (command line) starts collapsed
+        Assert.False(mainVm.Play.IsAdvancedExpanded);
+        mainVm.Play.ToggleAdvancedExpanded();
+        Assert.True(mainVm.Play.IsAdvancedExpanded);
 
         // Clicking a notification navigates directly and closes drawer
         mainVm.ToggleNotifications();
@@ -1154,6 +1160,93 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
             .Returns(Result<LarpReleaseInfo?>.Success(null));
         await vm.CheckForUpdatesAsync();
         Assert.Contains("updates.self_up_to_date", vm.SelfUpdateMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UpdatesViewModel_MarksInstalledAndActiveVersions_AndOnlyOffersActionsThatDoSomething()
+    {
+        static LarpReleaseInfo Release(string tag, int daysAgo) => new(
+            tag, tag, DateTimeOffset.UtcNow.AddDays(-daysAgo), string.Empty,
+            [new ReleaseAssetInfo($"larp-amd-{tag}.zip", 1, "https://example.invalid/" + tag, "sha256:" + new string('a', 64))]);
+
+        LarpReleaseInfo newest = Release("amd-4.7", 1);
+        LarpReleaseInfo current = Release("amd-4.6", 5);
+        LarpReleaseInfo older = Release("amd-4.5", 9);
+        static LocalLarpInstallation Installed(string tag) => new(
+            "larp-amd/" + tag, tag, "C:/ll/runtimes/larp-amd/" + tag, "C:/ll/runtimes/larp-amd/" + tag + "/bin/larp.exe",
+            "C:/ll/data", "C:/ll/data/options.ini", IsManaged: true, RuntimeId: RuntimeIds.LarpAmd, ChannelId: "windows-amd");
+
+        LocalLarpInstallation installedCurrent = Installed("amd-4.6");
+        LocalLarpInstallation installedOlder = Installed("amd-4.5");
+        LocalLarpInstallation active = installedCurrent;
+
+        ILarpUpdateService larpUpdater = Substitute.For<ILarpUpdateService>();
+        larpUpdater.FetchReleasesAsync(Arg.Any<RuntimeManifest>(), Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<LarpReleaseInfo>>.Success([newest, current, older]));
+        ILarpRuntimeManager runtimeManager = Substitute.For<ILarpRuntimeManager>();
+        runtimeManager.GetInstallationsAsync(Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<LocalLarpInstallation>>.Success([installedCurrent, installedOlder]));
+        runtimeManager.GetActiveInstallationAsync(Arg.Any<CancellationToken>())
+            .Returns(_ => Result<LocalLarpInstallation?>.Success(active));
+        runtimeManager.ActivateTagAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                active = call.Arg<string>() == installedOlder.Id ? installedOlder : installedCurrent;
+                return Result.Success();
+            });
+
+        UpdatesViewModel vm = new(larpUpdater, runtimeManager, Substitute.For<ISelfUpdateService>(), new LocalizationResolver(), StateWithBundledCatalog(), Substitute.For<IAppShutdown>());
+        await vm.RefreshLocalStateAsync();
+        vm.SelectedRuntime = vm.RuntimeOptions.Single(o => o.Manifest.Id == RuntimeIds.LarpAmd);
+        await vm.CheckForUpdatesAsync();
+
+        // Installed list: one row "in use", the other offers "Usar"
+        Assert.Equal(2, vm.InstalledRows.Count);
+        Assert.True(vm.InstalledRows.Single(r => r.Choice.Installation.Id == installedCurrent.Id).IsActive);
+        Assert.True(vm.InstalledRows.Single(r => r.Choice.Installation.Id == installedOlder.Id).CanUse);
+
+        // Release list: newest is "latest" and installable; idle "ready" text is not shown as an action status
+        Assert.Equal(["amd-4.7", "amd-4.6", "amd-4.5"], vm.ReleaseItems.Select(r => r.TagName));
+        Assert.True(vm.ReleaseItems[0].IsLatest);
+        Assert.False(vm.ReleaseItems[0].IsInstalled);
+        Assert.True(vm.ReleaseItems[1].IsActive);
+        Assert.False(vm.ReleaseItems[1].ShowInstalled);
+        Assert.True(vm.ReleaseItems[2].ShowInstalled);
+        Assert.Same(newest, vm.SelectedRelease);
+        Assert.True(vm.CanInstallSelected);
+        Assert.False(vm.CanUseSelectedRelease);
+        Assert.False(vm.HasActionStatus);
+        Assert.Contains("updates.install_tag", vm.InstallButtonText, StringComparison.Ordinal);
+
+        // The version in use: nothing to install and nothing to switch to
+        vm.SelectedReleaseItem = vm.ReleaseItems[1];
+        Assert.Same(current, vm.SelectedRelease);
+        Assert.False(vm.CanInstallSelected);
+        Assert.False(vm.CanUseSelectedRelease);
+        Assert.True(vm.IsSelectedReleaseActive);
+        Assert.Contains("updates.already_installed", vm.InstallButtonText, StringComparison.Ordinal);
+
+        // Installed but not in use: no reinstall, one click to switch
+        vm.SelectedReleaseItem = vm.ReleaseItems[2];
+        Assert.False(vm.CanInstallSelected);
+        Assert.True(vm.CanUseSelectedRelease);
+        await vm.UseSelectedReleaseAsync();
+        await runtimeManager.Received(1).ActivateTagAsync(installedOlder.Id, Arg.Any<CancellationToken>());
+        Assert.True(vm.InstalledRows.Single(r => r.Choice.Installation.Id == installedOlder.Id).IsActive);
+        Assert.True(vm.ReleaseItems.Single(r => r.TagName == "amd-4.5").IsActive);
+        Assert.True(vm.IsActionStatusSuccess);
+        Assert.False(vm.IsActionStatusError);
+
+        // Using the row already in use does nothing
+        await vm.UseInstallationAsync(vm.InstalledRows.Single(r => r.IsActive));
+        await runtimeManager.Received(1).ActivateTagAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+
+        // A failed fetch keeps the old list and shows a list notice, never an action error
+        larpUpdater.FetchReleasesAsync(Arg.Any<RuntimeManifest>(), Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<LarpReleaseInfo>>.Failure("github.offline", "GitHub offline"));
+        await vm.CheckForUpdatesAsync();
+        Assert.True(vm.HasListNotice);
+        Assert.False(vm.HasActionStatus);
     }
 
     [Fact]

@@ -1,5 +1,4 @@
 using Avalonia.Controls;
-using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
@@ -9,27 +8,11 @@ namespace LL.App.Views;
 
 public sealed partial class PlayView : UserControl
 {
-    private readonly DispatcherTimer _carouselTimer;
-    private bool _isPointerOverCarousel;
     private PlayViewModel? _observedVm;
 
     public PlayView()
     {
         InitializeComponent();
-
-        _carouselTimer = new DispatcherTimer
-        {
-            Interval = TimeSpan.FromSeconds(6)
-        };
-        _carouselTimer.Tick += (_, _) =>
-        {
-            if (!_isPointerOverCarousel && DataContext is PlayViewModel vm)
-            {
-                vm.NextSlideCommand.Execute(null);
-            }
-        };
-        AttachedToVisualTree += (_, _) => _carouselTimer.Start();
-        DetachedFromVisualTree += (_, _) => _carouselTimer.Stop();
         DataContextChanged += OnDataContextChanged;
     }
 
@@ -73,12 +56,6 @@ public sealed partial class PlayView : UserControl
         await clipboard.SetTextAsync(vm.GetProcessOutputText());
         await vm.MarkOutputCopiedAsync();
     }
-
-    private void OnCarouselPointerEntered(object? sender, PointerEventArgs e) =>
-        _isPointerOverCarousel = true;
-
-    private void OnCarouselPointerExited(object? sender, PointerEventArgs e) =>
-        _isPointerOverCarousel = false;
 
     private async void OnBrowseExecutableClick(object? sender, RoutedEventArgs e)
     {
@@ -132,7 +109,23 @@ public sealed partial class PlayView : UserControl
         await vm.MarkCliCopiedAsync();
     }
 
-    private async void OnAddTitleCoverClick(object? sender, RoutedEventArgs e)
+    /// <summary>"Trocar capa": a cover image for the title Play starts (adds it to "Seus títulos").</summary>
+    private async void OnChangeCoverClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not PlayViewModel vm || string.IsNullOrWhiteSpace(vm.GameExecutablePath))
+        {
+            return;
+        }
+
+        string? cover = await PickCoverAsync();
+        if (cover is not null)
+        {
+            await vm.AddCustomTitleSlideAsync(string.Empty, vm.GameExecutablePath, cover);
+        }
+    }
+
+    /// <summary>"Adicionar título": another title executable, then an optional cover.</summary>
+    private async void OnAddTitleClick(object? sender, RoutedEventArgs e)
     {
         TopLevel? topLevel = TopLevel.GetTopLevel(this);
         if (topLevel?.StorageProvider is null || DataContext is not PlayViewModel vm)
@@ -140,27 +133,27 @@ public sealed partial class PlayView : UserControl
             return;
         }
 
-        string exePath = vm.GameExecutablePath;
-        if (string.IsNullOrWhiteSpace(exePath))
+        IReadOnlyList<IStorageFile> pickedExe = await topLevel.StorageProvider.OpenFilePickerAsync(
+            new FilePickerOpenOptions { AllowMultiple = false });
+        if (pickedExe.Count == 0)
         {
-            IReadOnlyList<IStorageFile> pickedExe = await topLevel.StorageProvider.OpenFilePickerAsync(
-                new FilePickerOpenOptions { AllowMultiple = false });
-            if (pickedExe.Count == 0)
-            {
-                return;
-            }
-            exePath = pickedExe[0].Path.LocalPath;
+            return;
         }
 
-        IReadOnlyList<IStorageFile> pickedCover = await topLevel.StorageProvider.OpenFilePickerAsync(
-            new FilePickerOpenOptions
-            {
-                AllowMultiple = false,
-                FileTypeFilter = [FilePickerFileTypes.ImageAll]
-            });
+        string? cover = await PickCoverAsync();
+        await vm.AddCustomTitleSlideAsync(string.Empty, pickedExe[0].Path.LocalPath, cover);
+    }
 
-        string? coverPath = pickedCover.Count > 0 ? pickedCover[0].Path.LocalPath : null;
-        string title = Path.GetFileNameWithoutExtension(exePath);
-        await vm.AddCustomTitleSlideAsync(title, exePath, coverPath);
+    private async Task<string?> PickCoverAsync()
+    {
+        TopLevel? topLevel = TopLevel.GetTopLevel(this);
+        if (topLevel?.StorageProvider is null)
+        {
+            return null;
+        }
+
+        IReadOnlyList<IStorageFile> picked = await topLevel.StorageProvider.OpenFilePickerAsync(
+            new FilePickerOpenOptions { AllowMultiple = false, FileTypeFilter = [FilePickerFileTypes.ImageAll] });
+        return picked.Count > 0 ? picked[0].Path.LocalPath : null;
     }
 }

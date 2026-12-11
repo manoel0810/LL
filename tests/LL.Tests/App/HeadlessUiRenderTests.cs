@@ -161,10 +161,11 @@ public sealed class HeadlessUiRenderTests
                 darkFrame.Save(Path.Combine(scratchDir, "fixed_dark.png"));
             }
 
-            // Home release highlights are structured Markdown blocks (no raw ** / ` tokens)
-            Assert.NotEmpty(mainVm.Play.LatestReleaseHighlights);
-            Assert.All(mainVm.Play.LatestReleaseHighlights, static block =>
-                Assert.DoesNotContain(block.Spans, static s => s.Text.Contains("**", StringComparison.Ordinal) || s.Text.Contains('`')));
+            // Play hero: the title, its runtime, and the newer runtime version as one notice (no feed, no repeated alerts)
+            Assert.False(string.IsNullOrWhiteSpace(mainVm.Play.GameTitle));
+            Assert.Contains("amd-4.6.1", mainVm.Play.HeroRuntimeText, StringComparison.Ordinal);
+            Assert.True(mainVm.Play.HasUpdateAvailable);
+            Assert.False(mainVm.Play.HasStatus);
 
             Avalonia.Controls.ScrollViewer? sv = Avalonia.VisualTree.VisualExtensions.FindDescendantOfType<Avalonia.Controls.ScrollViewer>(window);
             Assert.NotNull(sv);
@@ -176,9 +177,7 @@ public sealed class HeadlessUiRenderTests
                 homeBottomFrame.Save(Path.Combine(scratchDir, "v3_home_bottom_expanded.png"));
             }
 
-            mainVm.Play.ToggleHardwareExpanded();
-            mainVm.Play.ToggleNotificationsExpanded();
-            mainVm.Play.ToggleReleasesExpanded();
+            mainVm.Play.ToggleAdvancedExpanded();
             PumpFrames();
             sv.ScrollToEnd();
             PumpFrames();
@@ -188,9 +187,7 @@ public sealed class HeadlessUiRenderTests
                 homeCollapsedFrame.Save(Path.Combine(scratchDir, "v3_home_bottom_collapsed.png"));
             }
 
-            mainVm.Play.ToggleHardwareExpanded();
-            mainVm.Play.ToggleNotificationsExpanded();
-            mainVm.Play.ToggleReleasesExpanded();
+            mainVm.Play.ToggleAdvancedExpanded();
 
             // Installation picker dropdown with origin badges
             Avalonia.Controls.ComboBox? installCombo = Avalonia.VisualTree.VisualExtensions
@@ -265,7 +262,6 @@ public sealed class HeadlessUiRenderTests
             await saves.CreateBackupAsync();
             Assert.True(saves.HasBackups);
             saves.IsExpanded = true;
-            mainVm.Play.ToggleHardwareExpanded();
             sv.Offset = new Vector(0, 420);
             PumpFrames();
             using (Bitmap? savesFrame = window.CaptureRenderedFrame())
@@ -284,7 +280,6 @@ public sealed class HeadlessUiRenderTests
             }
             saves.CancelConfirm();
             saves.IsExpanded = false;
-            mainVm.Play.ToggleHardwareExpanded();
 
             // Unknown-source title executable: red SHA-256 banner, then the trust dialog on launch
             string fakeGameDir = Path.Combine(tempWs, "game");
@@ -312,6 +307,26 @@ public sealed class HeadlessUiRenderTests
             }
             mainVm.Play.CancelTrust();
             mainVm.Play.GameExecutablePath = originalGamePath;
+            sv.ScrollToEnd();
+            PumpFrames();
+
+            // "Falta pouco": without a title executable the hero names what is missing and Play stays off
+            mainVm.Play.GameExecutablePath = string.Empty;
+            PumpFrames();
+            Assert.Equal(PlayBlocker.Title, mainVm.Play.Blocker);
+            Assert.True(mainVm.Play.IsNotReady);
+            Assert.False(mainVm.Play.CanLaunch);
+            sv.ScrollToHome();
+            PumpFrames();
+            using (Bitmap? blockedFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(blockedFrame);
+                blockedFrame.Save(Path.Combine(scratchDir, "v13_play_blocked.png"));
+            }
+
+            mainVm.Play.GameExecutablePath = originalGamePath;
+            PumpFrames();
+            Assert.Equal(PlayBlocker.None, mainVm.Play.Blocker);
             sv.ScrollToEnd();
             PumpFrames();
 
@@ -444,6 +459,27 @@ public sealed class HeadlessUiRenderTests
                 Assert.NotNull(cityUpdatesFrame);
                 cityUpdatesFrame.Save(Path.Combine(scratchDir, "v11_updates_larpcity.png"));
             }
+
+            // Redesigned Updates: installed list with exactly one "in use" row, release list tags, one adaptive action
+            Assert.Equal(2, mainVm.Updates.InstalledRows.Count);
+            Assert.Single(mainVm.Updates.InstalledRows, static r => r.IsActive);
+            Assert.NotEmpty(mainVm.Updates.ReleaseItems);
+            Assert.True(mainVm.Updates.ReleaseItems[0].IsLatest);
+            Assert.Same(mainVm.Updates.SelectedRelease, mainVm.Updates.SelectedReleaseItem?.Release);
+            Assert.True(mainVm.Updates.CanInstallSelected);
+            Assert.False(mainVm.Updates.HasActionStatus);
+            sv.ScrollToHome();
+            foreach ((ThemeVariant theme, string name) in new[] { (ThemeVariant.Dark, "v12_updates_top_dark.png"), (ThemeVariant.Light, "v12_updates_top_light.png") })
+            {
+                Application.Current!.RequestedThemeVariant = theme;
+                PumpFrames();
+                using Bitmap? topFrame = window.CaptureRenderedFrame();
+                Assert.NotNull(topFrame);
+                topFrame.Save(Path.Combine(scratchDir, name));
+            }
+
+            Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
+            PumpFrames();
 
             mainVm.NavigateTo(LauncherSection.Graphics);
             PumpFrames();

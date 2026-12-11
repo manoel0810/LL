@@ -277,7 +277,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            SetRawStatus(ex.Message);
+            SetRawStatus(ex.Message, isListStatus: true);
         }
     }
 
@@ -318,6 +318,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         }
 
         RefreshReleaseDetails();
+        SyncSelectedReleaseItem();
 
         if (value is null)
         {
@@ -338,6 +339,8 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         {
             RefreshReleaseDetails();
         }
+
+        NotifySelectionState();
     }
 
     /// <summary>Loads the catalog into the runtime/channel pickers and lists every installation with its badges.</summary>
@@ -368,7 +371,9 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         }
 
         string? activeId = active?.Id ?? (activeTag is { IsSuccess: true } ? activeTag.Value : null);
+        _activeInstallationId = activeId;
         SelectedInstalled = InstalledInstallations.FirstOrDefault(i => string.Equals(i.Installation.Id, activeId, StringComparison.OrdinalIgnoreCase));
+        RebuildInstalledRows();
 
         if (active is not null)
         {
@@ -376,6 +381,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         }
 
         RefreshReleaseDetails();
+        RebuildReleaseItems();
     }
 
     /// <summary>Another screen added, removed or activated an installation: keep the installed list in step.</summary>
@@ -413,7 +419,17 @@ public sealed partial class UpdatesViewModel : ViewModelBase
             else
             {
                 SetStatus("updates.status_fetching");
-                Result<IReadOnlyList<LarpReleaseInfo>>? larpRes = await _larpUpdater.FetchReleasesAsync(runtime, cancellationToken).ConfigureAwait(true);
+                IsFetching = true;
+                Result<IReadOnlyList<LarpReleaseInfo>>? larpRes;
+                try
+                {
+                    larpRes = await _larpUpdater.FetchReleasesAsync(runtime, cancellationToken).ConfigureAwait(true);
+                }
+                finally
+                {
+                    IsFetching = false;
+                }
+
                 if (larpRes is { IsSuccess: true })
                 {
                     _fetchedReleases = larpRes.Value;
@@ -427,7 +443,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
                 }
                 else
                 {
-                    SetRawStatus(larpRes?.Error?.Message ?? string.Empty);
+                    SetRawStatus(larpRes?.Error?.Message ?? string.Empty, isListStatus: true);
                 }
             }
 
@@ -481,6 +497,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
             SetupOutput: setupOutput);
 
         IsBusy = true;
+        IsInstalling = true;
         DownloadProgress = 0;
         SetStatus("updates.status_installing");
         try
@@ -501,6 +518,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         }
         finally
         {
+            IsInstalling = false;
             IsBusy = false;
         }
     }
@@ -520,7 +538,10 @@ public sealed partial class UpdatesViewModel : ViewModelBase
             await _state.ApplyInstallationAsync(installation, cancellationToken).ConfigureAwait(true);
             _state.NotifyInstallationsChanged();
             SetStatus("updates.status_rollback_ok", new Dictionary<string, string> { ["tag"] = installation.DisplayName });
+            _activeInstallationId = installation.Id;
+            RebuildInstalledRows();
             RefreshReleaseDetails();
+            RebuildReleaseItems();
         }
         else
         {
@@ -675,6 +696,8 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         {
             SelectedRelease = next;
         }
+
+        RebuildReleaseItems();
     }
 
     /// <summary>After a fetch, says whether the channel has releases, or only RCs (e.g. LarpCity's Arc channel).</summary>
@@ -737,6 +760,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
             ChecksumText = string.Empty;
             IsChecksumMissing = false;
             FullModeText = string.Empty;
+            HasPackage = false;
             return;
         }
 
@@ -806,8 +830,11 @@ public sealed partial class UpdatesViewModel : ViewModelBase
                 new Dictionary<string, string> { ["channel"] = RuntimeText.Channel(_localization, channel) });
             ChecksumText = string.Empty;
             IsChecksumMissing = false;
+            HasPackage = false;
             return;
         }
+
+        HasPackage = true;
 
         ReleaseAssetInfo package = chosen.Value.Package;
         PackageText = _localization.Translate(
@@ -919,13 +946,17 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         _statusKey = key;
         _statusArgs = args;
         StatusMessage = _localization.Translate(key, args);
+        NotifyStatusState();
     }
 
-    private void SetRawStatus(string message)
+    /// <param name="isListStatus">True for a failed release fetch (shown with the list), false for a failed action.</param>
+    private void SetRawStatus(string message, bool isListStatus = false)
     {
         _statusKey = null;
         _statusArgs = null;
+        _rawStatusIsList = isListStatus;
         StatusMessage = message;
+        NotifyStatusState();
     }
 
     private void RefreshLocalizedFields()
@@ -964,6 +995,9 @@ public sealed partial class UpdatesViewModel : ViewModelBase
 
         RefreshChannelTexts(EffectiveChannel);
         RefreshReleaseDetails();
+        RebuildInstalledRows();
+        RebuildReleaseItems();
+        OnPropertyChanged(nameof(SelfUpdateVersionText));
         if (!IsSelfUpdateStaged)
         {
             SelfUpdateMessage = SelfUpdateStatusText();

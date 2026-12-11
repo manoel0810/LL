@@ -47,7 +47,7 @@ Every locale file uses UTF-8 encoding (without BOM) and consists of a `_meta` he
   "nav.updates": "Atualizações",
   "nav.diagnostics": "Diagnóstico",
   "nav.settings": "Configurações",
-  "play.recommended_badge": "Recomendado para {vramGb} GB VRAM ({consoleProfile})",
+  "play.recommended_summary": "{console} · {vramGb} GB de VRAM",
   "updates.shader_recompile_warning": "A versão {version} recompilará os shaders na primeira execução (10–30 min)."
 }
 ```

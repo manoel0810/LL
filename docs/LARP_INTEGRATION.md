@@ -77,11 +77,11 @@ On every launch, before the library and installation list load, LL calls `ILarpR
 - On Windows, deleted folders go to the **Recycle Bin** (recoverable); elsewhere they are removed. The active pointer is cleared if it targeted the deleted installation.
 
 ### Closing the Game ("Fechar jogo")
-While a session runs, the hero **Iniciar com larp** button becomes **Fechar jogo** (`ILarpProcessRunner.RequestCloseAsync`):
+While a session runs, the hero **Jogar** button becomes **Fechar jogo** (`ILarpProcessRunner.RequestCloseAsync`):
 1. **Graceful first** — on Windows LL sends the larp window a normal close (`CloseMainWindow`, i.e. `WM_CLOSE`, same as clicking X); on macOS/Linux it sends `SIGTERM` to the wrapper. Nothing is killed, so the title can shut down and save normally.
 2. If larp is still running after 15 s, or there is no window to close, the button turns into **Forçar fechamento**, which cancels the run and kills the process tree.
 3. A session closed on the user's request is reported as *Jogo fechado pelo usuário (código N)* and never produces crash advice, whatever exit code the title returns on shutdown.
-When the session ends the button returns to **Iniciar com larp** (re-enabled; previously it stayed disabled).
+When the session ends the button returns to **Jogar** (re-enabled; previously it stayed disabled).
 
 ### Save Backup & Restore
 larp keeps each title's state under `LARP_DATA_DIR` as `data/<TitleId>/` (`saves/`, `storage/`, `settings.ini`, `crashes.log`). The Play **Saves do jogo** card (`ISaveBackupService` → `ZipSaveBackupService`) works on the active installation's data folder:

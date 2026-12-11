@@ -71,7 +71,7 @@
 ### Phase 3 — Avalonia UI & Design System (`LL.App`) *(Completed)*
 - [x] Implement `Tokens.axaml` (Dark/Light `ThemeDictionaries`), bundled `Inter` font stack, and shared control styles (including styled expanded `ComboBox` popups)
 - [x] Implement reactive `{loc:Tr ...}` / `Loc` localization binding over the bundled `locales/pt-BR.json` baseline (and any additional community `locales/<bcp47>.json` catalogs)
-- [x] Build collapsible SPA Navigation Shell + **Play** (6-slide hero carousel, auto-synced local/managed runtime list, collapsible alerts/releases/hardware groups), **Graphics**, **Controls**, **Updates & Changelogs** (auto-fetch + native Markdown block renderer), **Diagnostics**, and **Settings** views
+- [x] Build collapsible SPA Navigation Shell + **Play** (title hero with one readiness state and one Play button, optional *Seus títulos* cover strip, setup card for runtime / title / recommended profile, compact "Seu PC" card, collapsible output, saves and advanced command line), **Graphics**, **Controls**, **Updates & Changelogs** (auto-fetch + native Markdown block renderer), **Diagnostics**, and **Settings** views
 - [x] Add header `v0.1.0` launcher version badge, instant Dark/Light theme switcher, clickable Notifications drawer, persisted user preferences (`UserSettings`), and custom geometric multi-platform `.ico`/`.png`/`.icns` icon
 - [x] Wire `CommunityToolkit.Mvvm` ViewModels with reactive preflight checks and live command preview
 - [x] Optional first-run setup wizard (`FirstRunWizardViewModel` + `FirstRunWizardPolicy`): game folder → `larp` release (latest stable suggested, installed ones just activated) → hardware-based recommended settings; dismissible at any step and reopenable from Settings
