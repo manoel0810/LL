@@ -13,6 +13,9 @@ public static class RuntimeIds
 
     /// <summary><c>larpcity/larpcity-neo</c>: the experimental C++ edition of LarpCity (own <c>LarpNeo</c> folder).</summary>
     public const string LarpCityNeo = "larpcity-neo";
+
+    /// <summary><c>skuza-oss/vodka</c>: an NVIDIA-only larp fork whose zip is completed by its own <c>scripts/get-runtimes.ps1</c>.</summary>
+    public const string Vodka = "vodka";
 }
 
 /// <summary>Which adapter interprets a runtime's packages and changelogs (ADR-007, level 2).</summary>
@@ -102,7 +105,23 @@ public sealed record RuntimePackageLayout(
     IReadOnlyList<string> RequiredDirectories,
     IReadOnlyList<string> MetadataFilesAny,
     string? UserOverrideFile = null,
-    bool IsolatesCachePerRuntime = true);
+    bool IsolatesCachePerRuntime = true,
+    RuntimeSetupStep? Setup = null);
+
+/// <summary>
+/// A script the package ships to fetch what its zip leaves out (VODKA's <c>scripts/get-runtimes.ps1</c> downloads the
+/// Direct3D 12 Agility SDK, DLSS, FSR... with pinned SHA-256). LL runs it on Windows after installing and again before a
+/// launch while any of <see cref="CompletedWhenFilesExist"/> is missing. An argument that is exactly
+/// <see cref="InstallDirectoryToken"/> becomes the installation folder (Windows PowerShell 5.1 leaves
+/// <c>$PSScriptRoot</c> empty in a script's parameter defaults, so VODKA's script needs <c>-Destination</c>).
+/// </summary>
+public sealed record RuntimeSetupStep(
+    string ScriptRelativePath,
+    IReadOnlyList<string> Arguments,
+    IReadOnlyList<string> CompletedWhenFilesExist)
+{
+    public const string InstallDirectoryToken = "{installDir}";
+}
 
 /// <summary>How to recognise a local folder of this runtime that the user imported.</summary>
 public sealed record RuntimeDetectionSignatures(
@@ -138,6 +157,12 @@ public sealed record RuntimeCapabilities
     public bool SupportsFrameGenMultiplier { get; init; }
     public bool SupportsDualSenseTouchpad { get; init; }
     public bool SupportsDualSenseHaptics { get; init; }
+
+    /// <summary>
+    /// <c>LARP_MFG_UNLOCKER</c> is the DLL to load (VODKA), not an on/off switch: LL passes
+    /// <c>mfg/MFGUnlocker.dll</c> beside the program (or the user's own DLL) when the unlocker is on, and nothing when off.
+    /// </summary>
+    public bool MfgUnlockerTakesDllPath { get; init; }
 
     public static RuntimeCapabilities None { get; } = new();
 }

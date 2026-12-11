@@ -19,8 +19,19 @@ public sealed record LocaleOption(string Code, string DisplayLabel);
 
 public sealed record ThemeOption(ThemeModePreference Preference, string LocalizationKey, string DisplayName);
 
-/// <summary>A runtime of the catalog as listed in Settings: where it comes from and which channels it offers.</summary>
-public sealed record RuntimeCatalogEntry(string DisplayName, string Id, bool IsBuiltIn, string OriginLabel, string ChannelsText, bool IsExperimental = false);
+/// <summary>A runtime of the catalog as listed in Settings: where it comes from, which channels it offers and its project page.</summary>
+public sealed record RuntimeCatalogEntry(
+    string DisplayName,
+    string Id,
+    bool IsBuiltIn,
+    string OriginLabel,
+    string ChannelsText,
+    bool IsExperimental = false,
+    string SourceText = "",
+    string? ProjectUrl = null)
+{
+    public bool HasProjectUrl => !string.IsNullOrWhiteSpace(ProjectUrl);
+}
 
 /// <summary>
 /// ViewModel for launcher language selection (external <c>locales/*.json</c>), persistent theme switching, and workspace paths.
@@ -164,12 +175,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _state.UpdateThemePreference(preference, persist);
         if (Application.Current is { } app)
         {
-            ThemeVariant variant = preference switch
-            {
-                ThemeModePreference.Dark => ThemeVariant.Dark,
-                ThemeModePreference.Light => ThemeVariant.Light,
-                _ => ThemeVariant.Default
-            };
+            ThemeVariant variant = ToThemeVariant(preference);
 
             if (Dispatcher.UIThread.CheckAccess())
             {
@@ -181,6 +187,13 @@ public sealed partial class SettingsViewModel : ViewModelBase
             }
         }
     }
+
+    public static ThemeVariant ToThemeVariant(ThemeModePreference preference) => preference switch
+    {
+        ThemeModePreference.Dark => ThemeVariant.Dark,
+        ThemeModePreference.Light => ThemeVariant.Light,
+        _ => ThemeVariant.Default
+    };
 
     [RelayCommand]
     public async Task ReloadLocalesAsync(CancellationToken cancellationToken = default)
@@ -199,9 +212,31 @@ public sealed partial class SettingsViewModel : ViewModelBase
         return _platformShell.RevealPathAsync(_paths.WorkspaceDirectory, cancellationToken);
     }
 
+    /// <summary>Opens a catalog runtime's project page (its homepage, or its GitHub repository).</summary>
     [RelayCommand]
-    public Task OpenLarpRepoAsync(CancellationToken cancellationToken = default) =>
-        _platformShell.OpenUrlAsync("https://github.com/iceboerg00/larp-amd", cancellationToken);
+    public Task OpenRuntimeProjectAsync(RuntimeCatalogEntry? entry, CancellationToken cancellationToken = default) =>
+        entry?.ProjectUrl is { Length: > 0 } url ? _platformShell.OpenUrlAsync(url, cancellationToken) : Task.CompletedTask;
+
+    /// <summary>Wine/Proton/CrossOver only matter when larp.exe runs outside Windows.</summary>
+    public static bool IsCompatibilityWrapperRelevant => !OperatingSystem.IsWindows();
+
+    public static string? ProjectUrlOf(RuntimeSource source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (!string.IsNullOrWhiteSpace(source.HomepageUrl))
+        {
+            return source.HomepageUrl;
+        }
+
+        if (source.Owner.Length == 0 || source.Repository.Length == 0)
+        {
+            return source.BaseUrl?.ToString();
+        }
+
+        return source.Kind == RuntimeSourceKind.GitHub
+            ? $"https://github.com/{source.Owner}/{source.Repository}"
+            : source.BaseUrl is { } baseUrl ? $"{baseUrl.ToString().TrimEnd('/')}/{source.Owner}/{source.Repository}" : null;
+    }
 
     private void RefreshRuntimeCatalog()
     {
@@ -215,7 +250,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
                 runtime.IsBuiltIn,
                 _localization.Translate(runtime.IsBuiltIn ? "settings.catalog_builtin" : "settings.catalog_user"),
                 string.Join(", ", runtime.Channels.Select(c => RuntimeText.Channel(_localization, c))),
-                runtime.IsExperimental));
+                runtime.IsExperimental,
+                $"{runtime.Source.Owner}/{runtime.Source.Repository}",
+                ProjectUrlOf(runtime.Source)));
         }
 
         CatalogIssues.Clear();

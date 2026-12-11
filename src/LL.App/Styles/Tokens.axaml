@@ -48,6 +48,13 @@
   <SolidColorBrush x:Key="LlHeroButtonBgBrush" Color="#CC161722" />
   <SolidColorBrush x:Key="LlHeroButtonBorderBrush" Color="#557A5CFF" />
   <SolidColorBrush x:Key="LlHeroDotInactiveBrush" Color="#59FFFFFF" />
+  <!-- Play hero: state dots and the bottom fade that keeps title and button readable over any cover -->
+  <SolidColorBrush x:Key="LlHeroReadyBrush" Color="#3DDC97" />
+  <SolidColorBrush x:Key="LlHeroBlockedBrush" Color="#FFB547" />
+  <LinearGradientBrush x:Key="LlHeroBottomScrimBrush" StartPoint="50%,0%" EndPoint="50%,100%">
+    <GradientStop Color="#000B0C12" Offset="0.35" />
+    <GradientStop Color="#E60B0C12" Offset="1.0" />
+  </LinearGradientBrush>
 
   <!-- Theme-Adaptive Color Tokens (Dark & Light) -->
   <ResourceDictionary.ThemeDictionaries>

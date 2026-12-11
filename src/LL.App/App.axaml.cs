@@ -1,10 +1,14 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Threading;
 using LL.App.Localization;
 using LL.App.Services;
 using LL.App.ViewModels;
 using LL.App.Views;
+using LL.Core.Abstractions;
+using LL.Core.Common;
+using LL.Core.Configuration;
 using LL.Core.Localization;
 using LL.Infrastructure.DependencyInjection;
 using LL.Infrastructure.System;
@@ -26,20 +30,86 @@ public sealed partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             _serviceProvider = BuildServiceProvider();
-            Loc.SetCurrent(_serviceProvider.GetRequiredService<ILocalizationService>());
+            ILocalizationService localization = _serviceProvider.GetRequiredService<ILocalizationService>();
+            Loc.SetCurrent(localization);
 
-            MainWindowViewModel mainVm = _serviceProvider.GetRequiredService<MainWindowViewModel>();
-            MainWindow window = new()
-            {
-                DataContext = mainVm
-            };
-            desktop.MainWindow = window;
             desktop.Exit += (_, _) => _serviceProvider?.Dispose();
-
-            _ = InitializeStartupAsync(mainVm);
+            Dispatcher.UIThread.Post(() => _ = StartAsync(desktop, _serviceProvider, localization));
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    /// <summary>Longest the splash waits for the first load (sizes, hardware, news feed) before the window opens anyway.</summary>
+    private static readonly TimeSpan SplashMaxWait = TimeSpan.FromSeconds(6);
+
+    private static async Task StartAsync(
+        IClassicDesktopStyleApplicationLifetime desktop,
+        ServiceProvider serviceProvider,
+        ILocalizationService localization)
+    {
+        // The splash's texts come from locales/*.json and the user's language and theme: load those few small files
+        // first, so it never shows [missing:...] keys or the wrong theme.
+        await PrepareSplashAsync(serviceProvider, localization).ConfigureAwait(true);
+        SplashWindow splash = new() { DataContext = new SplashViewModel(localization) };
+        desktop.MainWindow = splash;
+        splash.Show();
+
+        // Let the splash paint before every view is built behind it.
+        await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Background);
+        await ShowMainWindowAsync(desktop, splash, serviceProvider).ConfigureAwait(true);
+    }
+
+    /// <summary>Loads the locale files and applies the saved language and theme; the splash needs them before it opens.</summary>
+    public static async Task PrepareSplashAsync(IServiceProvider serviceProvider, ILocalizationService localization)
+    {
+        try
+        {
+            Result<IReadOnlyList<LocaleCatalog>> catalogs = await serviceProvider.GetRequiredService<ILocaleLoader>().LoadAllAsync().ConfigureAwait(true);
+            if (catalogs.IsSuccess && catalogs.Value.Count > 0)
+            {
+                localization.LoadCatalogs(catalogs.Value);
+            }
+
+            Result<UserSettings> settings = await serviceProvider.GetRequiredService<IUserSettingsStore>().LoadAsync().ConfigureAwait(true);
+            if (settings.IsSuccess)
+            {
+                if (!string.IsNullOrWhiteSpace(settings.Value.LocaleCode))
+                {
+                    localization.SetLocale(settings.Value.LocaleCode);
+                }
+
+                if (Current is { } app)
+                {
+                    app.RequestedThemeVariant = SettingsViewModel.ToThemeVariant(settings.Value.Theme);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The main window loads the same files again and reports problems there.
+        }
+    }
+
+    private static async Task ShowMainWindowAsync(
+        IClassicDesktopStyleApplicationLifetime desktop,
+        SplashWindow splash,
+        ServiceProvider serviceProvider)
+    {
+        MainWindowViewModel mainVm = serviceProvider.GetRequiredService<MainWindowViewModel>();
+        MainWindow window = new()
+        {
+            DataContext = mainVm
+        };
+
+        // Theme, language and installations are ready before the window appears; a slow network does not hold it.
+        Task startup = InitializeStartupAsync(mainVm);
+        await Task.WhenAny(startup, Task.Delay(SplashMaxWait)).ConfigureAwait(true);
+
+        desktop.MainWindow = window;
+        window.Show();
+        window.Activate();
+        splash.Close();
     }
 
     public static ServiceProvider BuildServiceProvider(WorkspacePaths? workspacePaths = null)

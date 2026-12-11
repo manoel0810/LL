@@ -6,74 +6,143 @@
              x:DataType="vm:DiagnosticsViewModel">
 
   <StackPanel Spacing="18">
-    <!-- Security Warning Banner -->
-    <Border Classes="ll-banner-error">
-      <TextBlock Foreground="{DynamicResource LlErrorFgBrush}"
-                 FontWeight="SemiBold"
-                 Text="{loc:Tr diagnostics.security_warning}"
-                 TextWrapping="Wrap" />
+
+    <!-- What went wrong last time, and the one fix it points to -->
+    <Border Classes="ll-banner-warn" Padding="18,16" IsVisible="{Binding HasLastAdvice}">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <StackPanel Spacing="10">
+          <StackPanel Spacing="4">
+            <TextBlock Classes="ll-subhead" Foreground="{DynamicResource LlWarningFgBrush}" Text="{loc:Tr diagnostics.last_advice_title}" />
+            <TextBlock Foreground="{DynamicResource LlInkBrush}" TextWrapping="Wrap" Text="{Binding LastAdviceText}" />
+          </StackPanel>
+          <WrapPanel Orientation="Horizontal">
+            <Button Classes="ll-secondary" Margin="0,0,8,0"
+                    IsVisible="{Binding CanUseWave32FromAdvice}"
+                    Command="{Binding UseWave32Command}"
+                    Content="{loc:Tr diagnostics.advice_use_wave32}" />
+            <Button Classes="ll-secondary" Margin="0,0,8,0"
+                    IsVisible="{Binding CanOpenUpdatesFromAdvice}"
+                    Command="{Binding OpenUpdatesCommand}"
+                    Content="{loc:Tr diagnostics.advice_open_updates}" />
+            <Button Classes="ll-secondary" Margin="0,0,8,0"
+                    IsVisible="{Binding CanExportFromAdvice}"
+                    Command="{Binding ExportSanitizedLogsCommand}"
+                    Content="{loc:Tr diagnostics.export_logs_button}" />
+          </WrapPanel>
+        </StackPanel>
+        <Button Grid.Column="1" Classes="ll-status-close" VerticalAlignment="Top"
+                ToolTip.Tip="{loc:Tr play.status_dismiss}"
+                Command="{Binding DismissAdviceCommand}"
+                Content="✕" />
+      </Grid>
     </Border>
 
-    <!-- Last Exit Advice -->
-    <Border Classes="ll-banner-warn" IsVisible="{Binding HasLastAdvice}">
-      <StackPanel Spacing="4">
-        <TextBlock Classes="ll-subhead"
-                   Foreground="{DynamicResource LlWarningFgBrush}"
-                   Text="{loc:Tr diagnostics.last_advice_title}" />
-        <TextBlock Foreground="{DynamicResource LlWarningFgBrush}"
-                   Text="{Binding LastAdviceText}"
-                   TextWrapping="Wrap" />
+    <!-- Log bundle for bug reports -->
+    <Border Classes="ll-card">
+      <StackPanel Spacing="14">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+          <StackPanel Spacing="4" VerticalAlignment="Center">
+            <TextBlock Classes="ll-section-title" Text="{loc:Tr diagnostics.logs_title}" />
+            <TextBlock Classes="ll-muted" FontSize="12.5" TextWrapping="Wrap" Text="{loc:Tr diagnostics.logs_body}" />
+          </StackPanel>
+          <Button Grid.Column="1" Classes="ll-primary" VerticalAlignment="Center"
+                  Command="{Binding ExportSanitizedLogsCommand}"
+                  Content="{loc:Tr diagnostics.export_logs_button}" />
+        </Grid>
+
+        <ProgressBar Classes="ll-progress" IsIndeterminate="True" IsVisible="{Binding IsExporting}" />
+
+        <Border Classes="ll-banner-ok" IsVisible="{Binding HasExportedBundle}">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <StackPanel Spacing="2" VerticalAlignment="Center">
+              <TextBlock FontWeight="SemiBold" Text="{loc:Tr diagnostics.export_logs_ok}" />
+              <TextBlock Classes="ll-mono" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ExportedBundlePath}" Text="{Binding ExportedBundleName}" />
+            </StackPanel>
+            <Button Grid.Column="1" Classes="ll-secondary" VerticalAlignment="Center"
+                    Command="{Binding OpenBundleFolderCommand}"
+                    Content="{loc:Tr diagnostics.open_folder}" />
+          </Grid>
+        </Border>
+
+        <Border Classes="ll-banner-error" IsVisible="{Binding HasExportError}">
+          <TextBlock Foreground="{DynamicResource LlErrorFgBrush}" TextWrapping="Wrap" Text="{Binding ExportError}" />
+        </Border>
+
+        <!-- Where people post logs is also where fake "fixes" get posted -->
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+          <TextBlock Foreground="{DynamicResource LlWarningFgBrush}" FontWeight="Bold" Text="!" />
+          <TextBlock Grid.Column="1" Classes="ll-muted" FontSize="12" TextWrapping="Wrap" Text="{loc:Tr diagnostics.security_warning}" />
+        </Grid>
       </StackPanel>
     </Border>
 
-    <!-- Expert Settings & Sanitized Log Bundler -->
+    <!-- Troubleshooting overrides of the active runtime -->
     <Border Classes="ll-card">
-      <StackPanel Spacing="16">
-        <StackPanel Spacing="4">
-          <TextBlock Classes="ll-section-title" Text="{loc:Tr diagnostics.title}" />
-          <TextBlock Classes="ll-muted" Text="{loc:Tr diagnostics.subtitle}" />
-        </StackPanel>
-
-        <TextBlock Classes="ll-subhead" Text="{loc:Tr diagnostics.expert_title}" />
-
-        <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="20" RowSpacing="14">
-          <StackPanel Grid.Row="0" Grid.Column="0" Spacing="6">
-            <TextBlock Classes="ll-muted" Text="{loc:Tr diagnostics.wave_width_label}" />
-            <ComboBox Classes="ll-combo" ItemsSource="{Binding WaveWidthOptions}" SelectedItem="{Binding SelectedWaveWidthChoice}" />
+      <StackPanel Classes="ll-settings">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+          <StackPanel Spacing="6" VerticalAlignment="Center">
+            <TextBlock Classes="ll-section-title" Text="{loc:Tr diagnostics.overrides_title}" />
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Classes="ll-muted" FontSize="12" VerticalAlignment="Center" Text="{loc:Tr settings_context.configuring}" />
+              <Border Classes="ll-runtime-badge"
+                      Classes.larpamd="{Binding ActiveRuntime.IsLarpAmd}"
+                      Classes.larpcity="{Binding ActiveRuntime.IsLarpCity}"
+                      Classes.custom="{Binding ActiveRuntime.IsCustomRuntime}">
+                <TextBlock Classes="ll-origin-label" Text="{Binding ActiveRuntime.RuntimeLabel}" />
+              </Border>
+              <Border Classes="ll-channel-badge" IsVisible="{Binding ActiveRuntime.HasChannel}">
+                <TextBlock Classes="ll-origin-label" Text="{Binding ActiveRuntime.ChannelLabel}" />
+              </Border>
+              <TextBlock Classes="ll-muted" FontSize="12" VerticalAlignment="Center" Text="·" />
+              <TextBlock Classes="ll-muted" FontSize="12" VerticalAlignment="Center" Text="{Binding OverridesSummary}" />
+            </StackPanel>
           </StackPanel>
-
-          <StackPanel Grid.Row="0" Grid.Column="1" Spacing="6">
-            <TextBlock Classes="ll-muted" Text="{loc:Tr diagnostics.compile_threads_label}" />
-            <ComboBox Classes="ll-combo" ItemsSource="{Binding CompileThreadOptions}" SelectedItem="{Binding SelectedCompileThreadsChoice}" />
-          </StackPanel>
-
-          <StackPanel Grid.Row="1" Grid.Column="0" Spacing="6">
-            <TextBlock Classes="ll-muted" Text="{loc:Tr diagnostics.amd_leave_out_label}" />
-            <TextBox Classes="ll-input" Text="{Binding AmdLeaveOut}" />
-          </StackPanel>
-
-          <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
-            <TextBlock Classes="ll-muted" Text="{loc:Tr diagnostics.leave_out_label}" />
-            <TextBox Classes="ll-input" Text="{Binding LeaveOutHashesText}" />
-          </StackPanel>
-        </Grid>
-
-        <CheckBox IsChecked="{Binding NoMods}">
-          <TextBlock Text="{loc:Tr diagnostics.no_mods_label}" />
-        </CheckBox>
-
-        <WrapPanel Orientation="Horizontal">
-          <Button Classes="ll-primary"
-                  Margin="0,0,12,8"
-                  Command="{Binding ExportSanitizedLogsCommand}"
-                  Content="{loc:Tr diagnostics.export_logs_button}" />
-          <Button Classes="ll-secondary"
-                  Margin="0,0,0,8"
+          <Button Grid.Column="1" Classes="ll-secondary" VerticalAlignment="Center"
+                  IsEnabled="{Binding HasOverrides}"
                   Command="{Binding ResetDefaultsCommand}"
                   Content="{loc:Tr diagnostics.reset_defaults}" />
-        </WrapPanel>
+        </Grid>
+        <TextBlock Classes="ll-muted" FontSize="12" TextWrapping="Wrap" Text="{loc:Tr diagnostics.overrides_body}" />
 
-        <TextBlock Classes="ll-mono" Text="{Binding StatusMessage}" TextWrapping="Wrap" />
+        <Grid Classes="ll-setting-row" ColumnDefinitions="*,Auto" ToolTip.Tip="LARP_NO_MODS">
+          <StackPanel>
+            <TextBlock Classes="ll-setting-label" Text="{loc:Tr diagnostics.no_mods_label}" />
+            <TextBlock Classes="ll-setting-hint" Text="{loc:Tr diagnostics.no_mods_hint}" />
+          </StackPanel>
+          <ToggleSwitch Grid.Column="1" Classes="ll-toggle" IsChecked="{Binding NoMods}" />
+        </Grid>
+
+        <Grid Classes="ll-setting-row" ColumnDefinitions="*,Auto" IsVisible="{Binding ShowShaderOptions}" ToolTip.Tip="wave_lanes">
+          <StackPanel>
+            <TextBlock Classes="ll-setting-label" Text="{loc:Tr diagnostics.wave_width_label}" />
+            <TextBlock Classes="ll-setting-hint" Text="{loc:Tr diagnostics.wave_width_hint}" />
+          </StackPanel>
+          <ComboBox Grid.Column="1" Classes="ll-combo ll-setting-control" ItemsSource="{Binding WaveWidthOptions}" SelectedItem="{Binding SelectedWaveWidthChoice}" />
+        </Grid>
+
+        <Grid Classes="ll-setting-row" ColumnDefinitions="*,Auto" IsVisible="{Binding ShowShaderOptions}" ToolTip.Tip="compile_threads">
+          <StackPanel>
+            <TextBlock Classes="ll-setting-label" Text="{loc:Tr diagnostics.compile_threads_label}" />
+            <TextBlock Classes="ll-setting-hint" Text="{loc:Tr diagnostics.compile_threads_hint}" />
+          </StackPanel>
+          <ComboBox Grid.Column="1" Classes="ll-combo ll-setting-control" ItemsSource="{Binding CompileThreadOptions}" SelectedItem="{Binding SelectedCompileThreadsChoice}" />
+        </Grid>
+
+        <Grid Classes="ll-setting-row" ColumnDefinitions="*,Auto" IsVisible="{Binding ShowShaderOptions}" ToolTip.Tip="LARP_AMD_LEAVE_OUT">
+          <StackPanel>
+            <TextBlock Classes="ll-setting-label" Text="{loc:Tr diagnostics.amd_leave_out_label}" />
+            <TextBlock Classes="ll-setting-hint" Text="{loc:Tr diagnostics.amd_leave_out_hint}" />
+          </StackPanel>
+          <TextBox Grid.Column="1" Classes="ll-input ll-setting-control" Watermark="{loc:Tr diagnostics.default_watermark}" Text="{Binding AmdLeaveOut}" />
+        </Grid>
+
+        <Grid Classes="ll-setting-row" ColumnDefinitions="*,Auto" ToolTip.Tip="LARP_LEAVE_OUT">
+          <StackPanel>
+            <TextBlock Classes="ll-setting-label" Text="{loc:Tr diagnostics.leave_out_label}" />
+            <TextBlock Classes="ll-setting-hint" Text="{loc:Tr diagnostics.leave_out_hint}" />
+          </StackPanel>
+          <TextBox Grid.Column="1" Classes="ll-input ll-mono ll-setting-control" Watermark="{loc:Tr diagnostics.none_watermark}" Text="{Binding LeaveOutHashesText}" />
+        </Grid>
       </StackPanel>
     </Border>
   </StackPanel>

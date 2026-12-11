@@ -8,48 +8,116 @@
              x:DataType="vm:UpdatesViewModel">
 
   <StackPanel Spacing="18">
-    <!-- Larp-AMD Releases & Rich Rendered Changelogs -->
+
+    <!-- 1. What is installed, and which one Play starts -->
     <Border Classes="ll-card">
-      <StackPanel Spacing="14">
-        <StackPanel Spacing="4">
-          <TextBlock Classes="ll-section-title" Text="{loc:Tr updates.title}" />
-          <TextBlock Classes="ll-muted" Text="{loc:Tr updates.subtitle}" />
-        </StackPanel>
+      <StackPanel Spacing="12">
+        <TextBlock Classes="ll-section-title" Text="{loc:Tr updates.installed_title}" />
+        <TextBlock Classes="ll-muted"
+                   TextWrapping="Wrap"
+                   IsVisible="{Binding !HasInstalledRows}"
+                   Text="{loc:Tr updates.installed_empty}" />
 
-        <TextBlock Classes="ll-subhead" Text="{loc:Tr updates.runtime_section_title}" />
-
-        <!-- Runtime -> channel -> release -->
-        <WrapPanel Orientation="Horizontal">
-          <StackPanel Margin="0,0,12,8" Spacing="4">
-            <TextBlock Classes="ll-muted" Text="{loc:Tr updates.runtime_label}" />
-            <ComboBox Classes="ll-combo"
-                      MinWidth="240"
-                      ItemsSource="{Binding RuntimeOptions}"
-                      SelectedItem="{Binding SelectedRuntime}">
-              <ComboBox.ItemTemplate>
-                <DataTemplate DataType="vm:RuntimeChoice">
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <TextBlock VerticalAlignment="Center" Text="{Binding Label}" />
-                    <Border Classes="ll-experimental-badge" IsVisible="{Binding IsExperimental}">
+        <ItemsControl ItemsSource="{Binding InstalledRows}" IsVisible="{Binding HasInstalledRows}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Spacing="8" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:InstalledRow">
+              <Border Classes="ll-row" Classes.active="{Binding IsActive}" ToolTip.Tip="{Binding Choice.RootPath}">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                  <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Border Classes="ll-runtime-badge"
+                            Classes.larpamd="{Binding Choice.IsLarpAmd}"
+                            Classes.larpcity="{Binding Choice.IsLarpCity}"
+                            Classes.custom="{Binding Choice.IsCustomRuntime}">
+                      <TextBlock Classes="ll-origin-label" Text="{Binding Choice.RuntimeLabel}" />
+                    </Border>
+                    <Border Classes="ll-channel-badge" IsVisible="{Binding Choice.HasChannel}">
+                      <TextBlock Classes="ll-origin-label" Text="{Binding Choice.ChannelLabel}" />
+                    </Border>
+                    <Border Classes="ll-experimental-badge" IsVisible="{Binding Choice.IsExperimental}">
                       <TextBlock Classes="ll-origin-label" Text="{loc:Tr runtime.badge_experimental}" />
                     </Border>
                   </StackPanel>
-                </DataTemplate>
-              </ComboBox.ItemTemplate>
-            </ComboBox>
-          </StackPanel>
-          <StackPanel Margin="0,0,12,8" Spacing="4" IsVisible="{Binding HasChannelChoice}">
-            <TextBlock Classes="ll-muted" Text="{loc:Tr updates.channel_label}" />
-            <ComboBox Classes="ll-combo"
-                      MinWidth="260"
-                      ItemsSource="{Binding ChannelOptions}"
-                      SelectedItem="{Binding SelectedChannel}"
-                      DisplayMemberBinding="{Binding Label}" />
-          </StackPanel>
-          <CheckBox Classes="ll-check"
-                    Margin="0,0,0,8"
-                    VerticalAlignment="Bottom"
-                    IsChecked="{Binding IncludePrereleases}">
+                  <TextBlock Grid.Column="1"
+                             Classes="ll-tabular"
+                             Margin="12,0"
+                             VerticalAlignment="Center"
+                             FontWeight="SemiBold"
+                             TextTrimming="CharacterEllipsis"
+                             Text="{Binding Choice.DisplayName}" />
+                  <TextBlock Grid.Column="2"
+                             Classes="ll-tabular ll-muted"
+                             Margin="0,0,14,0"
+                             VerticalAlignment="Center"
+                             IsVisible="{Binding Choice.HasSize}"
+                             Text="{Binding Choice.SizeText}" />
+                  <Panel Grid.Column="3" VerticalAlignment="Center" MinWidth="78">
+                    <Border Classes="ll-tag active" HorizontalAlignment="Right" IsVisible="{Binding IsActive}">
+                      <TextBlock Text="{loc:Tr updates.badge_active}" />
+                    </Border>
+                    <Button Classes="ll-secondary"
+                            HorizontalAlignment="Right"
+                            Padding="14,6"
+                            IsVisible="{Binding CanUse}"
+                            IsEnabled="{Binding !$parent[ItemsControl].((vm:UpdatesViewModel)DataContext).IsBusy}"
+                            ToolTip.Tip="{loc:Tr updates.use_tooltip}"
+                            Command="{Binding $parent[ItemsControl].((vm:UpdatesViewModel)DataContext).UseInstallationCommand}"
+                            CommandParameter="{Binding}"
+                            Content="{loc:Tr updates.use_button}" />
+                  </Panel>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Border>
+
+    <!-- 2. Download a version: filters, release list (master) and the selected release (detail) -->
+    <Border Classes="ll-card">
+      <StackPanel Spacing="14">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="ll-section-title" VerticalAlignment="Center" Text="{loc:Tr updates.download_title}" />
+          <Button Grid.Column="1"
+                  Classes="ll-secondary ll-icon"
+                  IsEnabled="{Binding !IsBusy}"
+                  ToolTip.Tip="{loc:Tr updates.refresh_tooltip}"
+                  Command="{Binding CheckForUpdatesCommand}">
+            <Path Classes="ll-icon-glyph" Data="M 20,12 A 8,8 0 1 1 17.66,6.34 M 20,3 L 20,8.5 L 14.5,8.5" />
+          </Button>
+        </Grid>
+
+        <WrapPanel Orientation="Horizontal" IsEnabled="{Binding CanChangeSelection}">
+          <ComboBox Classes="ll-combo"
+                    Margin="0,0,10,0"
+                    MinWidth="240"
+                    ToolTip.Tip="{loc:Tr updates.runtime_label}"
+                    ItemsSource="{Binding RuntimeOptions}"
+                    SelectedItem="{Binding SelectedRuntime}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate DataType="vm:RuntimeChoice">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBlock VerticalAlignment="Center" Text="{Binding Label}" />
+                  <Border Classes="ll-experimental-badge" IsVisible="{Binding IsExperimental}">
+                    <TextBlock Classes="ll-origin-label" Text="{loc:Tr runtime.badge_experimental}" />
+                  </Border>
+                </StackPanel>
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <ComboBox Classes="ll-combo"
+                    Margin="0,0,14,0"
+                    MinWidth="240"
+                    IsVisible="{Binding HasChannelChoice}"
+                    ToolTip.Tip="{loc:Tr updates.channel_label}"
+                    ItemsSource="{Binding ChannelOptions}"
+                    SelectedItem="{Binding SelectedChannel}"
+                    DisplayMemberBinding="{Binding Label}" />
+          <CheckBox Classes="ll-check" VerticalAlignment="Center" IsChecked="{Binding IncludePrereleases}">
             <TextBlock Text="{loc:Tr updates.include_prereleases}" />
           </CheckBox>
         </WrapPanel>
@@ -57,177 +125,195 @@
         <Border Classes="ll-banner-warn" IsVisible="{Binding HasExperimentalWarning}">
           <TextBlock Foreground="{DynamicResource LlWarningFgBrush}" TextWrapping="Wrap" Text="{Binding ExperimentalWarning}" />
         </Border>
-        <TextBlock Classes="ll-muted" TextWrapping="Wrap" Text="{Binding ChannelHint}" />
         <Border Classes="ll-banner-warn" IsVisible="{Binding HasChannelWarning}">
           <TextBlock Foreground="{DynamicResource LlWarningFgBrush}" TextWrapping="Wrap" Text="{Binding ChannelWarning}" />
         </Border>
+        <Border Classes="ll-banner-warn" IsVisible="{Binding HasListNotice}">
+          <TextBlock Foreground="{DynamicResource LlWarningFgBrush}" TextWrapping="Wrap" Text="{Binding StatusMessage}" />
+        </Border>
 
-        <WrapPanel Orientation="Horizontal">
-          <ComboBox Classes="ll-combo"
-                    Margin="0,0,10,8"
-                    MinWidth="260"
-                    ItemsSource="{Binding AvailableReleases}"
-                    SelectedItem="{Binding SelectedRelease}">
-            <ComboBox.ItemTemplate>
-              <DataTemplate DataType="updates:LarpReleaseInfo">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <TextBlock Classes="ll-tabular" VerticalAlignment="Center" Text="{Binding TagName}" />
-                  <Border Classes="ll-origin-badge local" IsVisible="{Binding IsPrerelease}">
-                    <TextBlock Classes="ll-origin-label" Text="{loc:Tr updates.badge_prerelease}" />
-                  </Border>
-                </StackPanel>
-              </DataTemplate>
-            </ComboBox.ItemTemplate>
-          </ComboBox>
-          <Button Classes="ll-secondary"
-                  Margin="0,0,10,8"
-                  IsEnabled="{Binding !IsBusy}"
-                  Command="{Binding CheckForUpdatesCommand}"
-                  Content="{loc:Tr updates.check_button}" />
-          <Button Classes="ll-primary"
-                  Margin="0,0,0,8"
-                  IsEnabled="{Binding !IsBusy}"
-                  Command="{Binding InstallSelectedReleaseCommand}"
-                  Content="{loc:Tr updates.install_selected}" />
-        </WrapPanel>
+        <ProgressBar Classes="ll-progress" IsIndeterminate="True" Height="3" IsVisible="{Binding IsFetching}" />
 
-        <ProgressBar Classes="ll-progress"
-                     Minimum="0"
-                     Maximum="100"
-                     Value="{Binding DownloadProgress}"
-                     IsVisible="{Binding IsBusy}" />
+        <Grid ColumnDefinitions="290,*">
+          <!-- Release list -->
+          <Border Grid.Column="0" Classes="ll-card-soft" Padding="6" MinHeight="96" MaxHeight="560" VerticalAlignment="Top">
+            <Panel>
+              <ListBox Classes="ll-release-list"
+                       IsVisible="{Binding HasReleaseItems}"
+                       IsEnabled="{Binding CanChangeSelection}"
+                       ItemsSource="{Binding ReleaseItems}"
+                       SelectedItem="{Binding SelectedReleaseItem}">
+                <ListBox.ItemTemplate>
+                  <DataTemplate DataType="vm:ReleaseChoice">
+                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                      <TextBlock Classes="ll-tabular"
+                                 FontWeight="SemiBold"
+                                 TextTrimming="CharacterEllipsis"
+                                 Text="{Binding TagName}" />
+                      <TextBlock Grid.Row="1" Classes="ll-muted" FontSize="12" Text="{Binding DateText}" />
+                      <StackPanel Grid.Column="1"
+                                  Grid.RowSpan="2"
+                                  Margin="8,0,0,0"
+                                  Orientation="Horizontal"
+                                  Spacing="4"
+                                  VerticalAlignment="Center">
+                        <Border Classes="ll-tag active" IsVisible="{Binding IsActive}">
+                          <TextBlock Text="{loc:Tr updates.badge_active}" />
+                        </Border>
+                        <Border Classes="ll-tag" IsVisible="{Binding ShowInstalled}">
+                          <TextBlock Text="{loc:Tr updates.badge_installed}" />
+                        </Border>
+                        <Border Classes="ll-tag latest" IsVisible="{Binding IsLatest}">
+                          <TextBlock Text="{loc:Tr updates.badge_latest}" />
+                        </Border>
+                        <Border Classes="ll-tag rc" IsVisible="{Binding IsPrerelease}">
+                          <TextBlock Text="{loc:Tr updates.badge_prerelease}" />
+                        </Border>
+                      </StackPanel>
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <TextBlock Classes="ll-muted"
+                         Margin="14"
+                         TextWrapping="Wrap"
+                         TextAlignment="Center"
+                         VerticalAlignment="Center"
+                         IsVisible="{Binding !HasReleaseItems}"
+                         Text="{Binding ReleaseListMessage}" />
+            </Panel>
+          </Border>
 
-        <!-- Package, integrity source and FULL / UPDATE choice -->
-        <Border Classes="ll-card-soft" IsVisible="{Binding HasSelectedRelease}">
-          <StackPanel Spacing="8">
-            <TextBlock Classes="ll-mono" TextWrapping="Wrap" Text="{Binding PackageText}" />
-            <TextBlock Classes="ll-muted" TextWrapping="Wrap" Text="{Binding ChecksumText}" IsVisible="{Binding !IsChecksumMissing}" />
-            <TextBlock Foreground="{DynamicResource LlWarningFgBrush}" TextWrapping="Wrap" Text="{Binding ChecksumText}" IsVisible="{Binding IsChecksumMissing}" />
+          <!-- Selected release -->
+          <StackPanel Grid.Column="1" Margin="20,2,0,0" Spacing="12" IsVisible="{Binding HasSelectedRelease}">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="ll-tabular"
+                         FontFamily="{DynamicResource LlFontDisplay}"
+                         FontSize="22"
+                         FontWeight="Bold"
+                         TextWrapping="Wrap"
+                         Text="{Binding SelectedRelease.TagName, FallbackValue=''}" />
+              <TextBlock Classes="ll-muted" TextWrapping="Wrap" IsVisible="{Binding HasSelectedReleaseTitle}" Text="{Binding SelectedReleaseTitle}" />
+              <TextBlock Classes="ll-muted" FontSize="12" Text="{Binding SelectedReleaseDateText}" />
+            </StackPanel>
+
+            <!-- Action: one button that says what it will do -->
+            <WrapPanel Orientation="Horizontal">
+              <Button Classes="ll-primary"
+                      Margin="0,0,10,6"
+                      IsEnabled="{Binding CanInstallSelected}"
+                      Command="{Binding InstallSelectedReleaseCommand}"
+                      Content="{Binding InstallButtonText}" />
+              <Button Classes="ll-secondary"
+                      Margin="0,0,10,6"
+                      IsVisible="{Binding CanUseSelectedRelease}"
+                      Command="{Binding UseSelectedReleaseCommand}"
+                      Content="{loc:Tr updates.use_this_version}" />
+              <Border Classes="ll-tag active" Margin="0,0,0,6" IsVisible="{Binding IsSelectedReleaseActive}">
+                <TextBlock Text="{loc:Tr updates.active_version_note}" />
+              </Border>
+            </WrapPanel>
+
+            <ProgressBar Classes="ll-progress"
+                         Minimum="0"
+                         Maximum="100"
+                         Value="{Binding DownloadProgress}"
+                         IsVisible="{Binding IsInstalling}" />
+            <Border Classes="ll-banner-info" IsVisible="{Binding IsActionStatusProgress}">
+              <TextBlock Foreground="{DynamicResource LlInfoFgBrush}" TextWrapping="Wrap" Text="{Binding StatusMessage}" />
+            </Border>
+            <Border Classes="ll-banner-ok" IsVisible="{Binding IsActionStatusSuccess}">
+              <TextBlock Foreground="{DynamicResource LlSuccessFgBrush}" TextWrapping="Wrap" Text="{Binding StatusMessage}" />
+            </Border>
+            <Border Classes="ll-banner-error" IsVisible="{Binding IsActionStatusError}">
+              <TextBlock Foreground="{DynamicResource LlErrorFgBrush}" TextWrapping="Wrap" Text="{Binding StatusMessage}" />
+            </Border>
+
+            <!-- Package and integrity -->
+            <StackPanel Spacing="4">
+              <TextBlock Classes="ll-mono ll-muted" FontSize="12" TextWrapping="Wrap" Text="{Binding PackageText}" />
+              <TextBlock Classes="ll-muted" FontSize="12" TextWrapping="Wrap" Text="{Binding ChecksumText}" IsVisible="{Binding !IsChecksumMissing}" />
+            </StackPanel>
+            <Border Classes="ll-banner-warn" IsVisible="{Binding IsChecksumMissing}">
+              <TextBlock Foreground="{DynamicResource LlWarningFgBrush}" TextWrapping="Wrap" Text="{Binding ChecksumText}" />
+            </Border>
+
             <StackPanel Spacing="6" IsVisible="{Binding CanUseUpdatePackage}">
-              <RadioButton GroupName="updates-mode" IsChecked="{Binding !UseUpdatePackage}">
+              <TextBlock Classes="ll-muted" FontSize="12" Text="{loc:Tr updates.package_choice}" />
+              <RadioButton GroupName="updates-mode" IsEnabled="{Binding CanChangeSelection}" IsChecked="{Binding !UseUpdatePackage}">
                 <TextBlock TextWrapping="Wrap" Text="{Binding FullModeText}" />
               </RadioButton>
-              <RadioButton GroupName="updates-mode" IsChecked="{Binding UseUpdatePackage}">
+              <RadioButton GroupName="updates-mode" IsEnabled="{Binding CanChangeSelection}" IsChecked="{Binding UseUpdatePackage}">
                 <TextBlock TextWrapping="Wrap" Text="{Binding UpdateModeText}" />
               </RadioButton>
             </StackPanel>
-            <TextBlock Classes="ll-muted" TextWrapping="Wrap" Text="{Binding UpdateUnavailableText}" IsVisible="{Binding HasUpdateUnavailableText}" />
+            <TextBlock Classes="ll-muted" FontSize="12" TextWrapping="Wrap" Text="{Binding UpdateUnavailableText}" IsVisible="{Binding HasUpdateUnavailableText}" />
+
+            <!-- Shader cache impact: a banner only when the notes say something -->
+            <Border Classes="ll-banner-ok" IsVisible="{Binding IsCacheImpactNone}" ToolTip.Tip="{Binding CacheImpactSummary}">
+              <TextBlock Foreground="{DynamicResource LlSuccessFgBrush}" TextWrapping="Wrap" Text="{Binding CacheImpactTitle}" />
+            </Border>
+            <Border Classes="ll-banner-warn" IsVisible="{Binding IsCacheImpactPartial}" ToolTip.Tip="{Binding CacheImpactSummary}">
+              <TextBlock Foreground="{DynamicResource LlWarningFgBrush}" TextWrapping="Wrap" Text="{Binding CacheImpactTitle}" />
+            </Border>
+            <Border Classes="ll-banner-error" IsVisible="{Binding IsCacheImpactFull}" ToolTip.Tip="{Binding CacheImpactSummary}">
+              <TextBlock Foreground="{DynamicResource LlErrorFgBrush}" TextWrapping="Wrap" Text="{Binding CacheImpactTitle}" />
+            </Border>
+            <TextBlock Classes="ll-muted" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding IsCacheImpactUnknown}" Text="{Binding CacheImpactTitle}" />
+            <TextBlock Foreground="{DynamicResource LlInfoFgBrush}"
+                       FontSize="12"
+                       TextWrapping="Wrap"
+                       IsVisible="{Binding SuggestsWaveLanesReset}"
+                       Text="{loc:Tr updates.wave_lanes_reset_hint}" />
+
+            <!-- Release notes -->
+            <TextBlock Classes="ll-subhead" Margin="0,4,0,0" Text="{loc:Tr updates.changelog_title}" />
+            <Border Classes="ll-card-soft" MaxHeight="340">
+              <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding ChangelogBlocks}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="updates:MarkdownBlock">
+                      <SelectableTextBlock TextWrapping="Wrap" controls:MarkdownInlines.Block="{Binding}" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </Border>
           </StackPanel>
-        </Border>
-
-        <!-- Tri-state shader cache impact (Unknown is said plainly, never assumed) -->
-        <Border Classes="ll-banner-ok" IsVisible="{Binding IsCacheImpactNone}">
-          <StackPanel Spacing="4">
-            <TextBlock Foreground="{DynamicResource LlSuccessFgBrush}" FontWeight="SemiBold" TextWrapping="Wrap" Text="{Binding CacheImpactTitle}" />
-            <TextBlock Foreground="{DynamicResource LlSuccessFgBrush}" TextWrapping="Wrap" Text="{Binding CacheImpactSummary}" IsVisible="{Binding HasCacheImpactSummary}" />
-          </StackPanel>
-        </Border>
-        <Border Classes="ll-banner-warn" IsVisible="{Binding IsCacheImpactPartial}">
-          <StackPanel Spacing="4">
-            <TextBlock Foreground="{DynamicResource LlWarningFgBrush}" FontWeight="SemiBold" TextWrapping="Wrap" Text="{Binding CacheImpactTitle}" />
-            <TextBlock Foreground="{DynamicResource LlWarningFgBrush}" TextWrapping="Wrap" Text="{Binding CacheImpactSummary}" IsVisible="{Binding HasCacheImpactSummary}" />
-          </StackPanel>
-        </Border>
-        <Border Classes="ll-banner-error" IsVisible="{Binding IsCacheImpactFull}">
-          <StackPanel Spacing="4">
-            <TextBlock Foreground="{DynamicResource LlErrorFgBrush}" FontWeight="SemiBold" TextWrapping="Wrap" Text="{Binding CacheImpactTitle}" />
-            <TextBlock Foreground="{DynamicResource LlErrorFgBrush}" TextWrapping="Wrap" Text="{Binding CacheImpactSummary}" IsVisible="{Binding HasCacheImpactSummary}" />
-          </StackPanel>
-        </Border>
-        <Border Classes="ll-banner-info">
-          <Border.IsVisible>
-            <MultiBinding Converter="{x:Static BoolConverters.And}">
-              <Binding Path="IsCacheImpactUnknown" />
-              <Binding Path="HasSelectedRelease" />
-            </MultiBinding>
-          </Border.IsVisible>
-          <TextBlock Foreground="{DynamicResource LlInfoFgBrush}" TextWrapping="Wrap" Text="{Binding CacheImpactTitle}" />
-        </Border>
-
-        <Border Classes="ll-banner-info" IsVisible="{Binding SuggestsWaveLanesReset}">
-          <TextBlock Foreground="{DynamicResource LlInfoFgBrush}"
-                     Text="{loc:Tr updates.wave_lanes_reset_hint}"
-                     TextWrapping="Wrap" />
-        </Border>
-
-        <!-- Formatted Markdown Changelog Renderer -->
-        <Border Classes="ll-card-soft" MaxHeight="320">
-          <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-            <ItemsControl ItemsSource="{Binding ChangelogBlocks}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate DataType="updates:MarkdownBlock">
-                  <SelectableTextBlock TextWrapping="Wrap"
-                                       controls:MarkdownInlines.Block="{Binding}" />
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </ScrollViewer>
-        </Border>
-
-        <!-- Installed runtimes (every runtime, with badges) / 1-Click Rollback -->
-        <StackPanel Spacing="6">
-          <TextBlock Classes="ll-subhead" Text="{loc:Tr updates.installed_tags_label}" />
-          <WrapPanel Orientation="Horizontal">
-            <ComboBox Classes="ll-combo"
-                      Margin="0,0,10,8"
-                      MinWidth="320"
-                      ItemsSource="{Binding InstalledInstallations}"
-                      SelectedItem="{Binding SelectedInstalled}">
-              <ComboBox.ItemTemplate>
-                <DataTemplate DataType="vm:InstallationChoice">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Border Classes="ll-runtime-badge"
-                            Classes.larpamd="{Binding IsLarpAmd}"
-                            Classes.larpcity="{Binding IsLarpCity}"
-                            Classes.custom="{Binding IsCustomRuntime}">
-                      <TextBlock Classes="ll-origin-label" Text="{Binding RuntimeLabel}" />
-                    </Border>
-                    <Border Classes="ll-channel-badge" IsVisible="{Binding HasChannel}">
-                      <TextBlock Classes="ll-origin-label" Text="{Binding ChannelLabel}" />
-                    </Border>
-                    <Border Classes="ll-experimental-badge" IsVisible="{Binding IsExperimental}">
-                      <TextBlock Classes="ll-origin-label" Text="{loc:Tr runtime.badge_experimental}" />
-                    </Border>
-                    <TextBlock Classes="ll-tabular" VerticalAlignment="Center" Text="{Binding DisplayName}" />
-                    <TextBlock Classes="ll-tabular ll-muted" VerticalAlignment="Center" IsVisible="{Binding HasSize}" Text="{Binding SizeText}" />
-                  </StackPanel>
-                </DataTemplate>
-              </ComboBox.ItemTemplate>
-            </ComboBox>
-            <Button Classes="ll-secondary"
-                    Margin="0,0,0,8"
-                    Command="{Binding ActivateSelectedInstalledCommand}"
-                    Content="{loc:Tr updates.activate_rollback}" />
-          </WrapPanel>
-        </StackPanel>
-
-        <TextBlock Classes="ll-muted" Text="{Binding StatusMessage}" />
+        </Grid>
       </StackPanel>
     </Border>
 
-    <!-- LL Self-Updater -->
+    <!-- 3. LL itself: one line of status, one button when there is something to do -->
     <Border Classes="ll-card">
-      <StackPanel Spacing="12">
-        <TextBlock Classes="ll-section-title" Text="{loc:Tr updates.self_section_title}" />
-        <TextBlock Classes="ll-muted" Text="{Binding SelfUpdateMessage}" TextWrapping="Wrap" />
-        <ProgressBar Classes="ll-progress"
-                     Minimum="0"
-                     Maximum="100"
-                     Value="{Binding SelfUpdateProgress}"
-                     IsVisible="{Binding IsSelfUpdateDownloading}" />
-        <Button Classes="ll-secondary"
-                HorizontalAlignment="Left"
-                IsVisible="{Binding AvailableSelfUpdate, Converter={x:Static ObjectConverters.IsNotNull}}"
-                IsEnabled="{Binding !IsBusy}"
-                Command="{Binding StageSelfUpdateCommand}"
-                Content="{loc:Tr updates.self_stage_button}" />
-        <Button Classes="ll-primary"
-                HorizontalAlignment="Left"
-                IsVisible="{Binding IsSelfUpdateStaged}"
-                IsEnabled="{Binding !IsBusy}"
-                Command="{Binding InstallStagedSelfUpdateCommand}"
-                Content="{loc:Tr updates.self_install_button}" />
-      </StackPanel>
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="6" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Classes="ll-section-title" VerticalAlignment="Center" Text="{loc:Tr updates.self_section_title}" />
+            <Border Classes="ll-banner-info" Padding="6,1" CornerRadius="6" VerticalAlignment="Center">
+              <TextBlock Classes="ll-mono" FontSize="11" Foreground="{DynamicResource LlInfoFgBrush}" Text="{Binding SelfUpdateVersionText}" />
+            </Border>
+          </StackPanel>
+          <TextBlock Classes="ll-muted" TextWrapping="Wrap" Text="{Binding SelfUpdateMessage}" />
+          <ProgressBar Classes="ll-progress"
+                       Minimum="0"
+                       Maximum="100"
+                       Value="{Binding SelfUpdateProgress}"
+                       IsVisible="{Binding IsSelfUpdateDownloading}" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Margin="16,0,0,0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <Button Classes="ll-secondary"
+                  IsVisible="{Binding CanStageSelfUpdate}"
+                  IsEnabled="{Binding !IsBusy}"
+                  Command="{Binding StageSelfUpdateCommand}"
+                  Content="{loc:Tr updates.self_stage_button}" />
+          <Button Classes="ll-primary"
+                  IsVisible="{Binding IsSelfUpdateStaged}"
+                  IsEnabled="{Binding !IsBusy}"
+                  Command="{Binding InstallStagedSelfUpdateCommand}"
+                  Content="{loc:Tr updates.self_install_button}" />
+        </StackPanel>
+      </Grid>
     </Border>
   </StackPanel>
 </UserControl>

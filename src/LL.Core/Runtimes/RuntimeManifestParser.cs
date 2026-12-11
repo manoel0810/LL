@@ -259,7 +259,42 @@ public static partial class RuntimeManifestParser
             dto.RequiredDirectories ?? [],
             dto.MetadataFilesAny ?? [],
             NullIfBlank(dto.UserOverrideFile),
-            dto.IsolatesCachePerRuntime ?? true);
+            dto.IsolatesCachePerRuntime ?? true,
+            MapSetup(dto.Setup, errors));
+    }
+
+    private static RuntimeSetupStep? MapSetup(SetupDto? dto, List<string> errors)
+    {
+        if (dto is null)
+        {
+            return null;
+        }
+
+        string script = dto.Script ?? string.Empty;
+        ValidateRelativePaths([script], "packageLayout.setup.script", errors);
+        if (!script.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase))
+        {
+            errors.Add("packageLayout.setup.script must be a PowerShell script (.ps1) inside the package");
+        }
+
+        // Arguments go to PowerShell as-is: plain switches and values only, nothing a shell could read as code.
+        List<string> arguments = dto.Arguments ?? [];
+        foreach (string argument in arguments)
+        {
+            if (argument != RuntimeSetupStep.InstallDirectoryToken && !SetupArgumentRegex().IsMatch(argument))
+            {
+                errors.Add($"packageLayout.setup.arguments entry '{argument}' may only hold letters, digits and - _ . , or be {RuntimeSetupStep.InstallDirectoryToken}");
+            }
+        }
+
+        List<string> completedWhen = dto.CompletedWhenFilesExist ?? [];
+        if (completedWhen.Count == 0)
+        {
+            errors.Add("packageLayout.setup.completedWhenFilesExist must list at least one file the script creates");
+        }
+
+        ValidateRelativePaths(completedWhen, "packageLayout.setup.completedWhenFilesExist", errors);
+        return new RuntimeSetupStep(script, arguments, completedWhen);
     }
 
     private static RuntimeDetectionSignatures MapDetection(DetectionDto? dto, List<string> errors)
@@ -462,6 +497,9 @@ public static partial class RuntimeManifestParser
     [GeneratedRegex("^[A-Za-z0-9_.-]{1,100}$", RegexOptions.CultureInvariant)]
     private static partial Regex RepoNameRegex();
 
+    [GeneratedRegex("^-?[A-Za-z0-9_.,-]{1,200}$", RegexOptions.CultureInvariant)]
+    private static partial Regex SetupArgumentRegex();
+
     [GeneratedRegex("^Ll[A-Za-z0-9]{1,60}$", RegexOptions.CultureInvariant)]
     private static partial Regex TokenRegex();
 
@@ -515,6 +553,14 @@ public static partial class RuntimeManifestParser
         public List<string>? MetadataFilesAny { get; set; }
         public string? UserOverrideFile { get; set; }
         public bool? IsolatesCachePerRuntime { get; set; }
+        public SetupDto? Setup { get; set; }
+    }
+
+    private sealed class SetupDto
+    {
+        public string? Script { get; set; }
+        public List<string>? Arguments { get; set; }
+        public List<string>? CompletedWhenFilesExist { get; set; }
     }
 
     private sealed class DetectionDto

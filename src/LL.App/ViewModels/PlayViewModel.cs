@@ -74,6 +74,7 @@ public sealed partial class PlayViewModel : ViewModelBase
     private readonly LauncherStateStore _state;
     private bool _isSyncingInstallation;
     private LarpReleaseInfo? _latestLarpRelease;
+    private string? _homeFeedRuntimeId;
     private LarpReleaseInfo? _latestSelfRelease;
     private IReadOnlyList<MissingLarpInstallation> _missingInstallations = [];
     private CancellationTokenSource? _integrityCts;
@@ -148,8 +149,6 @@ public sealed partial class PlayViewModel : ViewModelBase
 
     public ObservableCollection<HomeNotificationItem> Notifications { get; } = [];
 
-    public ObservableCollection<MarkdownBlock> LatestReleaseHighlights { get; } = [];
-
     public ObservableCollection<CarouselSlideItem> CarouselSlides { get; } = [];
 
     public ObservableCollection<LocalLarpInstallation> Installations { get; } = [];
@@ -179,19 +178,10 @@ public sealed partial class PlayViewModel : ViewModelBase
     public event EventHandler<LauncherSection>? NavigateRequested;
 
     [ObservableProperty]
-    private CarouselSlideItem? _activeSlide;
-
-    [ObservableProperty]
-    private int _activeSlideIndex;
-
-    [ObservableProperty]
     private LocalLarpInstallation? _selectedInstallation;
 
     [ObservableProperty]
     private string _localInstallationPathInput = string.Empty;
-
-    [ObservableProperty]
-    private string _activeInstallationBuildSummary = string.Empty;
 
     [ObservableProperty]
     private string _gameExecutablePath = string.Empty;
@@ -207,9 +197,6 @@ public sealed partial class PlayViewModel : ViewModelBase
 
     [ObservableProperty]
     private string _driverSummary = "-";
-
-    [ObservableProperty]
-    private string _recommendedBadgeText = string.Empty;
 
     [ObservableProperty]
     private string _cliPreview = string.Empty;
@@ -343,37 +330,20 @@ public sealed partial class PlayViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(IsOutputCardVisible));
         OnPropertyChanged(nameof(CanStopGame));
+        NotifyHeroState();
     }
 
     [ObservableProperty]
     private bool _isPreflightClean;
 
     [ObservableProperty]
-    private string _latestReleaseTag = string.Empty;
-
-    [ObservableProperty]
     private string _latestReleaseSummary;
-
-    [ObservableProperty]
-    private bool _hasLatestRelease;
-
-    [ObservableProperty]
-    private bool _latestReleaseRequiresShaders;
 
     [ObservableProperty]
     private bool _hasNotifications;
 
     [ObservableProperty]
     private int _notificationCount;
-
-    [ObservableProperty]
-    private bool _isNotificationsExpanded = true;
-
-    [ObservableProperty]
-    private bool _isReleasesExpanded = true;
-
-    [ObservableProperty]
-    private bool _isHardwareExpanded = true;
 
     public bool HasTypedLocalPath => !string.IsNullOrWhiteSpace(LocalInstallationPathInput);
 
@@ -382,6 +352,12 @@ public sealed partial class PlayViewModel : ViewModelBase
 
     partial void OnGameExecutablePathChanged(string value)
     {
+        // A result about the previous title (e.g. "unknown source, launch cancelled") no longer applies.
+        if (!IsLaunching && _statusKey is not null and not "play.status_idle")
+        {
+            SetStatus("play.status_idle");
+        }
+
         if (!string.Equals(_state.GameExecutablePath, value, StringComparison.Ordinal))
         {
             _state.UpdateGameExecutablePath(value);
@@ -393,6 +369,7 @@ public sealed partial class PlayViewModel : ViewModelBase
     partial void OnSelectedInstallationChanged(LocalLarpInstallation? value)
     {
         OnPropertyChanged(nameof(SelectedInstallationChoice));
+        OnPropertyChanged(nameof(CanDeleteInstallation));
         if (_isSyncingInstallation || value is null)
         {
             return;
@@ -401,46 +378,14 @@ public sealed partial class PlayViewModel : ViewModelBase
         _ = ActivateInstallationAsync(value);
     }
 
+    /// <summary>Makes a library title the one Play starts.</summary>
     [RelayCommand]
-    public void NextSlide()
+    public void SelectTitle(CarouselSlideItem? title)
     {
-        if (CarouselSlides.Count == 0)
+        if (title?.LinkedExecutablePath is { Length: > 0 } path)
         {
-            return;
-        }
-
-        SelectSlideIndex((ActiveSlideIndex + 1) % CarouselSlides.Count);
-    }
-
-    [RelayCommand]
-    public void PreviousSlide()
-    {
-        if (CarouselSlides.Count == 0)
-        {
-            return;
-        }
-
-        int prev = ActiveSlideIndex - 1;
-        if (prev < 0)
-        {
-            prev = CarouselSlides.Count - 1;
-        }
-
-        SelectSlideIndex(prev);
-    }
-
-    [RelayCommand]
-    public void SelectSlide(CarouselSlideItem? slide)
-    {
-        if (slide is null)
-        {
-            return;
-        }
-
-        int idx = CarouselSlides.IndexOf(slide);
-        if (idx >= 0)
-        {
-            SelectSlideIndex(idx);
+            GameExecutablePath = path;
+            RefreshDerivedState();
         }
     }
 
@@ -456,15 +401,6 @@ public sealed partial class PlayViewModel : ViewModelBase
         }
     }
 
-    [RelayCommand]
-    public void ToggleNotificationsExpanded() => IsNotificationsExpanded = !IsNotificationsExpanded;
-
-    [RelayCommand]
-    public void ToggleReleasesExpanded() => IsReleasesExpanded = !IsReleasesExpanded;
-
-    [RelayCommand]
-    public void ToggleHardwareExpanded() => IsHardwareExpanded = !IsHardwareExpanded;
-
     public async Task AddCustomTitleSlideAsync(
         string title,
         string executablePath,
@@ -476,12 +412,13 @@ public sealed partial class PlayViewModel : ViewModelBase
             return;
         }
 
-        string cleanTitle = string.IsNullOrWhiteSpace(title)
-            ? Path.GetFileNameWithoutExtension(executablePath)
-            : title.Trim();
+        GameLibraryEntry? existing = _state.GameLibrary.FirstOrDefault(e =>
+            string.Equals(e.ExecutablePath, executablePath.Trim(), StringComparison.OrdinalIgnoreCase));
+        string cleanTitle = !string.IsNullOrWhiteSpace(title) ? title.Trim()
+            : existing?.Title ?? TitleFromExecutable(executablePath);
 
         GameLibraryEntry entry = new(
-            $"title-{Guid.NewGuid():N}"[..14],
+            existing?.Id ?? $"title-{Guid.NewGuid():N}"[..14],
             cleanTitle,
             executablePath.Trim(),
             executablePath.Trim(),
@@ -491,7 +428,7 @@ public sealed partial class PlayViewModel : ViewModelBase
         await _state.AddOrUpdateLibraryEntryAsync(entry, cancellationToken).ConfigureAwait(false);
         _state.UpdateGameExecutablePath(entry.ExecutablePath);
         RebuildCarouselSlides();
-        SelectSlideIndex(0);
+        RefreshDerivedState();
     }
 
     /// <summary>
@@ -908,13 +845,16 @@ public sealed partial class PlayViewModel : ViewModelBase
     [RelayCommand]
     public async Task RefreshHomeFeedAsync(CancellationToken cancellationToken = default)
     {
-        Result<IReadOnlyList<LarpReleaseInfo>>? larpRes = await _larpUpdater
-            .FetchReleasesAsync(cancellationToken)
-            .ConfigureAwait(false);
+        // The notice is about the runtime Play uses, not always larp-amd.
+        RuntimeManifest? manifest = _state.ResolveActiveRuntime()?.Manifest;
+        _homeFeedRuntimeId = manifest?.Id ?? RuntimeIds.LarpAmd;
+        Result<IReadOnlyList<LarpReleaseInfo>>? larpRes = manifest is null
+            ? await _larpUpdater.FetchReleasesAsync(cancellationToken).ConfigureAwait(false)
+            : await _larpUpdater.FetchReleasesAsync(manifest, cancellationToken).ConfigureAwait(false);
 
         if (larpRes is { IsSuccess: true } && larpRes.Value.Count > 0)
         {
-            _latestLarpRelease = larpRes.Value[0];
+            _latestLarpRelease = larpRes.Value.FirstOrDefault(static r => !r.IsPrerelease) ?? larpRes.Value[0];
         }
 
         Result<LarpReleaseInfo?>? selfRes = await _selfUpdater
@@ -1174,20 +1114,8 @@ public sealed partial class PlayViewModel : ViewModelBase
             GameExecutablePath = _state.GameExecutablePath;
         }
 
-        LocalLarpInstallation? inst = _state.ActiveInstallation;
-        if (inst is not null)
-        {
-            string kindLabel = _localization.Translate(inst.IsManaged ? "runtime.detected_managed" : "runtime.detected_external");
-            ActiveInstallationBuildSummary = string.IsNullOrWhiteSpace(inst.DetectedBuildInfo)
-                ? $"{inst.DisplayName} · {kindLabel}"
-                : $"{inst.DisplayName} · {kindLabel} · {inst.DetectedBuildInfo}";
-        }
-        else
-        {
-            ActiveInstallationBuildSummary = _localization.Translate("header.runtime_none");
-        }
-
         HardwareProfile? hw = _state.Hardware;
+        PreflightReport? report = null;
         if (hw is not null)
         {
             CpuSummary = $"{hw.CpuName} ({hw.CpuLogicalCores})";
@@ -1195,18 +1123,9 @@ public sealed partial class PlayViewModel : ViewModelBase
             MemorySummary = $"{hw.TotalCommitHeadroomGb:0.#} GB";
             DriverSummary = hw.DriverVersion ?? hw.PciDeviceId ?? "-";
 
-            LaunchProfile rec = RecommendForActiveRuntime(hw);
-            RecommendedBadgeText = _localization.Translate(
-                "play.recommended_badge",
-                new Dictionary<string, string>
-                {
-                    ["vramGb"] = hw.VramGb.ToString("0.#", CultureInfo.InvariantCulture),
-                    ["consoleProfile"] = rec.Console == ConsoleProfile.SeriesX ? "Xbox Series X" : "Xbox Series S"
-                });
-
             bool hasGameExe = !string.IsNullOrWhiteSpace(_state.GameExecutablePath);
             bool hasRuntime = !string.IsNullOrWhiteSpace(_state.ActiveRuntimeTag);
-            PreflightReport report = _smartPresetEngine.EvaluatePreflight(hw, hasGameExe, hasRuntime);
+            report = _smartPresetEngine.EvaluatePreflight(hw, hasGameExe, hasRuntime);
 
             PreflightIssues.Clear();
             foreach (PreflightIssue issue in report.Issues)
@@ -1236,6 +1155,8 @@ public sealed partial class PlayViewModel : ViewModelBase
             string larpExe = _state.ActiveInstallation?.ExecutablePath ?? "larp.exe";
             CliPreview = LarpConfigMapper.FormatCommandLine(larpExe, previewPlan.Value.Arguments);
         }
+
+        RefreshPresentation(hw, report);
     }
 
     /// <summary>The active runtime's own preset (LarpCity's VRAM table differs from larp-amd's).</summary>
@@ -1247,29 +1168,11 @@ public sealed partial class PlayViewModel : ViewModelBase
     private void RefreshReleaseAndNotificationsFeed()
     {
         Notifications.Clear();
-        LatestReleaseHighlights.Clear();
 
         if (_latestLarpRelease is not null)
         {
-            HasLatestRelease = true;
-            LatestReleaseTag = _latestLarpRelease.TagName;
             LatestReleaseSummary = _latestLarpRelease.Title;
-
             ChangelogAnalysis analysis = ChangelogParser.Analyze(_latestLarpRelease.BodyMarkdown);
-            LatestReleaseRequiresShaders = analysis.RequiresShaderRecompile;
-
-            foreach (ChangelogSection section in analysis.Sections)
-            {
-                foreach (string item in section.Items.Take(2))
-                {
-                    if (LatestReleaseHighlights.Count >= 4)
-                    {
-                        break;
-                    }
-
-                    LatestReleaseHighlights.Add(MarkdownDocumentParser.ParseBulletItem(item));
-                }
-            }
 
             string? activeBuild = _state.ActiveInstallation?.DetectedBuildInfo ?? _state.ActiveRuntimeTag;
             if (string.IsNullOrWhiteSpace(activeBuild) ||
@@ -1295,10 +1198,7 @@ public sealed partial class PlayViewModel : ViewModelBase
         }
         else
         {
-            HasLatestRelease = false;
-            LatestReleaseTag = string.Empty;
             LatestReleaseSummary = _localization.Translate("home.releases_none");
-            LatestReleaseRequiresShaders = false;
         }
 
         if (_latestSelfRelease is not null)
@@ -1416,95 +1316,22 @@ public sealed partial class PlayViewModel : ViewModelBase
         }
     }
 
-    private void SelectSlideIndex(int index)
-    {
-        if (index < 0 || index >= CarouselSlides.Count)
-        {
-            return;
-        }
-
-        for (int i = 0; i < CarouselSlides.Count; i++)
-        {
-            CarouselSlides[i].IsActive = i == index;
-        }
-
-        ActiveSlideIndex = index;
-        ActiveSlide = CarouselSlides[index];
-
-        if (!string.IsNullOrWhiteSpace(ActiveSlide.LinkedExecutablePath))
-        {
-            GameExecutablePath = ActiveSlide.LinkedExecutablePath;
-        }
-    }
-
+    /// <summary>The user's titles (cover + executable); the bundled art is only the hero's fallback background.</summary>
     private void RebuildCarouselSlides()
     {
-        int previousIndex = ActiveSlideIndex;
         CarouselSlides.Clear();
-
-        Bitmap? horizon = TryLoadBundledBitmap("avares://LL.App/Assets/Banners/banner-horizon.jpg");
-        Bitmap? console = TryLoadBundledBitmap("avares://LL.App/Assets/Banners/banner-console.jpg");
-        Bitmap? shaders = TryLoadBundledBitmap("avares://LL.App/Assets/Banners/banner-shaders.jpg");
-        Bitmap? controller = TryLoadBundledBitmap("avares://LL.App/Assets/Banners/banner-controller.jpg");
-        Bitmap? neonDrive = TryLoadBundledBitmap("avares://LL.App/Assets/Banners/banner-neon-drive.jpg");
-        Bitmap? telemetry = TryLoadBundledBitmap("avares://LL.App/Assets/Banners/banner-telemetry.jpg");
-
         foreach (GameLibraryEntry entry in _state.GameLibrary)
         {
-            Bitmap? cover = TryLoadLocalBitmap(entry.CoverImagePath) ?? horizon;
             CarouselSlides.Add(new CarouselSlideItem(
                 entry.Id,
                 entry.Title,
                 entry.Subtitle,
                 _localization.Translate("carousel.custom_title_badge"),
-                cover,
+                TryLoadLocalBitmap(entry.CoverImagePath) ?? DefaultHeroImage(),
                 entry.ExecutablePath));
         }
 
-        CarouselSlides.Add(new CarouselSlideItem(
-            "showcase-horizon",
-            _localization.Translate("carousel.slide1_title"),
-            _localization.Translate("carousel.slide1_sub"),
-            "Xbox Series X|S",
-            horizon));
-
-        CarouselSlides.Add(new CarouselSlideItem(
-            "showcase-console",
-            _localization.Translate("carousel.slide2_title"),
-            _localization.Translate("carousel.slide2_sub"),
-            "Anti-Lag 2 · XeSS 2x",
-            console));
-
-        CarouselSlides.Add(new CarouselSlideItem(
-            "showcase-shaders",
-            _localization.Translate("carousel.slide3_title"),
-            _localization.Translate("carousel.slide3_sub"),
-            "BYOF · data/ Safe",
-            shaders));
-
-        CarouselSlides.Add(new CarouselSlideItem(
-            "showcase-controller",
-            _localization.Translate("carousel.slide4_title"),
-            _localization.Translate("carousel.slide4_sub"),
-            "DualSense · Raw Input",
-            controller));
-
-        CarouselSlides.Add(new CarouselSlideItem(
-            "showcase-neon-drive",
-            _localization.Translate("carousel.slide5_title"),
-            _localization.Translate("carousel.slide5_sub"),
-            "HDR10 · Borderless",
-            neonDrive));
-
-        CarouselSlides.Add(new CarouselSlideItem(
-            "showcase-telemetry",
-            _localization.Translate("carousel.slide6_title"),
-            _localization.Translate("carousel.slide6_sub"),
-            "Crash Advisor · Logs",
-            telemetry));
-
-        int clampedIndex = CarouselSlides.Count == 0 ? 0 : Math.Clamp(previousIndex, 0, CarouselSlides.Count - 1);
-        SelectSlideIndex(clampedIndex);
+        OnPropertyChanged(nameof(HasLibraryTitles));
     }
 
     private static Bitmap? TryLoadBundledBitmap(string uriString)

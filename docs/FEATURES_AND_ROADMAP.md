@@ -71,7 +71,7 @@
 ### Phase 3 — Avalonia UI & Design System (`LL.App`) *(Completed)*
 - [x] Implement `Tokens.axaml` (Dark/Light `ThemeDictionaries`), bundled `Inter` font stack, and shared control styles (including styled expanded `ComboBox` popups)
 - [x] Implement reactive `{loc:Tr ...}` / `Loc` localization binding over the bundled `locales/pt-BR.json` baseline (and any additional community `locales/<bcp47>.json` catalogs)
-- [x] Build collapsible SPA Navigation Shell + **Play** (6-slide hero carousel, auto-synced local/managed runtime list, collapsible alerts/releases/hardware groups), **Graphics**, **Controls**, **Updates & Changelogs** (auto-fetch + native Markdown block renderer), **Diagnostics**, and **Settings** views
+- [x] Build collapsible SPA Navigation Shell + **Play** (title hero with one readiness state and one Play button, optional *Seus títulos* cover strip, setup card for runtime / title / recommended profile, compact "Seu PC" card, collapsible output, saves and advanced command line), **Graphics**, **Controls**, **Updates & Changelogs** (auto-fetch + native Markdown block renderer), **Diagnostics**, and **Settings** views
 - [x] Add header `v0.1.0` launcher version badge, instant Dark/Light theme switcher, clickable Notifications drawer, persisted user preferences (`UserSettings`), and custom geometric multi-platform `.ico`/`.png`/`.icns` icon
 - [x] Wire `CommunityToolkit.Mvvm` ViewModels with reactive preflight checks and live command preview
 - [x] Optional first-run setup wizard (`FirstRunWizardViewModel` + `FirstRunWizardPolicy`): game folder → `larp` release (latest stable suggested, installed ones just activated) → hardware-based recommended settings; dismissible at any step and reopenable from Settings
@@ -90,6 +90,7 @@ See [`docs/MULTI_RUNTIME_EVOLUTION_PLAN.md`](MULTI_RUNTIME_EVOLUTION_PLAN.md) fo
 - [x] Isolate `cache/<runtimeId>/` per runtime while preserving shared `data/` saves and migrating legacy `runtimes/larp/<tag>/` installs seamlessly
 - [x] Add multi-runtime selectors, channel/RC filters, capability-gated graphics/controls, and declarative `extraOptions[]` rendering in `LL.App` without hardcoding fork logic into views
 - [x] **LarpCity Neo (experimental)** — `larpcity-neo` runtime from `git.larpcity.xyz/larpcity/larpcity-neo` (Windows NVIDIA/AMD, FULL only), marked *Experimental* and never recommended
+- [x] **VODKA (experimental)**: the `vodka` runtime from `github.com/skuza-oss/vodka` (Windows NVIDIA, `vodka-win64.zip` + `SHA256SUMS.txt`). Its own `scripts/get-runtimes.ps1` finishes the install (Agility SDK, DLSS, FSR, XeSS, SDL3), and the MFG Unlocker is passed as a DLL path.
 - [x] **Shared saves** — every runtime and local folder plays with the same `data/` (local saves copied in once); shader caches stay per runtime (runtimes can't reuse each other's); installation pickers show disk usage instead of paths
 - [x] **M1.5** — Ship English as the second official language (`locales/en-US.json` with 100% key parity to `pt-BR`, enforced by a governance test)
 - [x] **M5** — Visual validation across Dark/Light themes and multi-runtime screens (`Play`, `Updates`, `Graphics`, `Controls` with DualSense trigger strength, `Settings` catalog), fix startup-order option cache invalidation in ViewModels, disable macOS release publishing, and final doc-sync

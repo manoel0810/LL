@@ -40,7 +40,7 @@ public sealed class RuntimeCatalogServiceTests : IDisposable
 
         Assert.Same(first, second);
         Assert.Empty(first.Issues);
-        Assert.Equal([RuntimeIds.LarpAmd, RuntimeIds.LarpCity, RuntimeIds.LarpCityNeo], first.Catalog.Runtimes.Select(static r => r.Id));
+        Assert.Equal([RuntimeIds.LarpAmd, RuntimeIds.LarpCity, RuntimeIds.LarpCityNeo, RuntimeIds.Vodka], first.Catalog.Runtimes.Select(static r => r.Id));
         Assert.All(first.Catalog.Runtimes, static r => Assert.True(r.IsBuiltIn));
     }
 
@@ -58,7 +58,7 @@ public sealed class RuntimeCatalogServiceTests : IDisposable
 
         RuntimeCatalogLoadReport report = await new JsonRuntimeCatalogService(_paths).GetCatalogAsync();
 
-        Assert.Equal(["larp-amd", "larpcity", "vida-larp", "larpcity-neo"], report.Catalog.Runtimes.Select(static r => r.Id));
+        Assert.Equal(["larp-amd", "larpcity", "vida-larp", "larpcity-neo", "vodka"], report.Catalog.Runtimes.Select(static r => r.Id));
         RuntimeManifest city = report.Catalog.Find(RuntimeIds.LarpCity)!;
         Assert.Equal("LarpCity (mine)", city.DisplayName);
         Assert.False(city.IsBuiltIn);

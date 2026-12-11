@@ -42,6 +42,23 @@ public sealed record InstallationChoice(
     public bool IsCustomRuntime => !IsLarpCity && !IsLarpAmd;
 }
 
+/// <summary>A row of the Updates "installed" list: the installation and whether it is the one Play starts.</summary>
+public sealed record InstalledRow(InstallationChoice Choice, bool IsActive)
+{
+    public bool CanUse => !IsActive;
+}
+
+/// <summary>A release in the Updates list with what the user already has of it.</summary>
+public sealed record ReleaseChoice(LarpReleaseInfo Release, string DateText, bool IsInstalled, bool IsActive, bool IsLatest)
+{
+    public string TagName => Release.TagName;
+
+    public bool IsPrerelease => Release.IsPrerelease;
+
+    /// <summary>"Instalada" only when it is not already marked "Em uso".</summary>
+    public bool ShowInstalled => IsInstalled && !IsActive;
+}
+
 /// <summary>A value with its translated label, so combo boxes never show raw enum names.</summary>
 public sealed record OptionChoice<T>(T Value, string Label)
 {

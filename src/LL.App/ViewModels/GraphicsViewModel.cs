@@ -3,7 +3,6 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LL.App.Services;
-using LL.Core.Common;
 using LL.Core.Configuration;
 using LL.Core.Hardware;
 using LL.Core.Localization;
@@ -144,10 +143,26 @@ public sealed partial class GraphicsViewModel : ViewModelBase
     [ObservableProperty]
     private bool _showRuntimeLanguage;
 
+    /// <summary>Hardware and the active runtime are known, so a recommended profile exists.</summary>
     [ObservableProperty]
-    private string _statusMessage = string.Empty;
+    private bool _hasRecommendation;
+
+    [ObservableProperty]
+    private bool _isRecommendedApplied;
+
+    [ObservableProperty]
+    private string _recommendedSummary = string.Empty;
+
+    [ObservableProperty]
+    private bool _isAdvancedExpanded;
 
     public bool HasRuntimeSection => ShowReflex || ShowFrameGenMultiplier || ShowCardBudget || ShowResolutionAndScale || ShowRuntimeLanguage;
+
+    public bool IsFrameGenerationOn => SelectedFrameGeneration != FrameGenerationMode.Off;
+
+    public bool ShowFrameGenMultiplierRow => ShowFrameGenMultiplier && IsFrameGenerationOn;
+
+    public bool ShowUpscalerScaleRow => ShowResolutionAndScale && SelectedUpscaler != UpscalerMode.Off;
 
     public bool HasExtraGraphicsOptions => ExtraGraphicsOptions.Count > 0;
 
@@ -228,8 +243,18 @@ public sealed partial class GraphicsViewModel : ViewModelBase
 
     partial void OnSelectedConsoleChanged(ConsoleProfile value) => Changed(nameof(SelectedConsoleChoice));
     partial void OnSelectedDisplayModeChanged(DisplayMode value) => Changed(nameof(SelectedDisplayModeChoice));
-    partial void OnSelectedUpscalerChanged(UpscalerMode value) => Changed(nameof(SelectedUpscalerChoice));
-    partial void OnSelectedFrameGenerationChanged(FrameGenerationMode value) => Changed(nameof(SelectedFrameGenerationChoice));
+    partial void OnSelectedUpscalerChanged(UpscalerMode value)
+    {
+        OnPropertyChanged(nameof(ShowUpscalerScaleRow));
+        Changed(nameof(SelectedUpscalerChoice));
+    }
+
+    partial void OnSelectedFrameGenerationChanged(FrameGenerationMode value)
+    {
+        OnPropertyChanged(nameof(IsFrameGenerationOn));
+        OnPropertyChanged(nameof(ShowFrameGenMultiplierRow));
+        Changed(nameof(SelectedFrameGenerationChoice));
+    }
     partial void OnSelectedFrameGenPacingChanged(FrameGenPacingMode value) => Changed(nameof(SelectedFrameGenPacingChoice));
     partial void OnSelectedLowLatencyChanged(LowLatencyMode value) => Changed(nameof(SelectedLowLatencyChoice));
     partial void OnSelectedReflexChanged(ReflexMode? value) => Changed(nameof(SelectedReflexChoice));
@@ -242,13 +267,38 @@ public sealed partial class GraphicsViewModel : ViewModelBase
     partial void OnHdrEnabledChanged(bool value) => PushToState();
     partial void OnFgHudlessChanged(bool value) => PushToState();
 
+    /// <summary>Applies the active runtime's recommended profile for this PC (the same one Play offers).</summary>
     [RelayCommand]
-    public async Task SaveOptionsAsync(CancellationToken cancellationToken = default)
+    public void ApplyRecommended()
     {
-        Result result = await _state.SaveOptionsIniAsync(cancellationToken).ConfigureAwait(false);
-        StatusMessage = result.IsSuccess
-            ? _localization.Translate("graphics.saved_status")
-            : result.Error?.Message ?? string.Empty;
+        if (RecommendedProfile() is { } recommended)
+        {
+            _state.UpdateProfile(recommended);
+        }
+    }
+
+    [RelayCommand]
+    public void ToggleAdvancedExpanded() => IsAdvancedExpanded = !IsAdvancedExpanded;
+
+    private LaunchProfile? RecommendedProfile() =>
+        _state.Hardware is { } hardware && _state.ResolveActiveRuntime() is { } runtime
+            ? runtime.Adapter.RecommendProfile(runtime.Manifest, hardware, _state.Profile)
+            : null;
+
+    private void RefreshRecommendation()
+    {
+        LaunchProfile? recommended = RecommendedProfile();
+        HasRecommendation = recommended is not null;
+        IsRecommendedApplied = recommended is not null && recommended == _state.Profile;
+        RecommendedSummary = recommended is not null && _state.Hardware is { } hardware
+            ? _localization.Translate(
+                "play.recommended_summary",
+                new Dictionary<string, string>
+                {
+                    ["console"] = recommended.Console == ConsoleProfile.SeriesS ? "Xbox Series S" : "Xbox Series X",
+                    ["vramGb"] = hardware.VramGb.ToString("0.#", CultureInfo.InvariantCulture)
+                })
+            : string.Empty;
     }
 
     private void Changed(string choiceProperty)
@@ -267,12 +317,15 @@ public sealed partial class GraphicsViewModel : ViewModelBase
             ActiveRuntime = RuntimeBadge.ForActive(_localization, _state);
 
             ShowNvidiaOptions = _state.Hardware is null || _state.Hardware.GpuVendor == GpuVendor.Nvidia;
-            ShowReflex = caps.SupportsReflexModes;
+            // Reflex is NVIDIA-only: an AMD or Intel card never sees it, even when the runtime supports it.
+            ShowReflex = caps.SupportsReflexModes && ShowNvidiaOptions;
             ShowFrameGenMultiplier = caps.SupportsFrameGenMultiplier;
             ShowCardBudget = caps.SupportsCardBudgetFlag;
             ShowResolutionAndScale = runtime?.AdapterFamily == RuntimeAdapterFamily.LarpCity;
             ShowRuntimeLanguage = caps.SupportsLangFlag;
             OnPropertyChanged(nameof(HasRuntimeSection));
+            OnPropertyChanged(nameof(ShowFrameGenMultiplierRow));
+            OnPropertyChanged(nameof(ShowUpscalerScaleRow));
 
             RebuildOptions(caps);
 
@@ -302,6 +355,7 @@ public sealed partial class GraphicsViewModel : ViewModelBase
             ExtraOptionItem.Sync(ExtraAdvancedOptions, ref _extraAdvancedSignature, runtime, RuntimeOptionSection.Advanced, _state, _localization);
             OnPropertyChanged(nameof(HasExtraGraphicsOptions));
             OnPropertyChanged(nameof(HasExtraAdvancedOptions));
+            RefreshRecommendation();
         }
         finally
         {

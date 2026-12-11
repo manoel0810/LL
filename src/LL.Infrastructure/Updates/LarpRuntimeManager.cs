@@ -55,6 +55,7 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
 
     public async Task<Result<string?>> GetActiveTagAsync(CancellationToken cancellationToken = default)
     {
+        await RefreshExecutablePathsAsync(cancellationToken).ConfigureAwait(false);
         if (!File.Exists(_paths.ActiveRuntimeFilePath))
         {
             return Result<string?>.Success(null);
@@ -105,6 +106,7 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
             return Result.Failure("runtime.invalid_tag", "Runtime tag name cannot be empty.");
         }
 
+        await RefreshExecutablePathsAsync(cancellationToken).ConfigureAwait(false);
         bool isManaged = IsManagedInstallationPresent(tagName);
         bool isExternal = false;
 
@@ -144,6 +146,7 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
 
     public async Task<Result<IReadOnlyList<LocalLarpInstallation>>> GetInstallationsAsync(CancellationToken cancellationToken = default)
     {
+        await RefreshExecutablePathsAsync(cancellationToken).ConfigureAwait(false);
         List<LocalLarpInstallation> list = [];
 
         Result<IReadOnlyList<string>> managedResult = await GetInstalledTagsAsync(cancellationToken).ConfigureAwait(false);
@@ -342,6 +345,7 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
             return Result<LocalLarpInstallation>.Failure("runtime.invalid_path", "Installation path cannot be empty.");
         }
 
+        await RefreshExecutablePathsAsync(cancellationToken).ConfigureAwait(false);
         string fullRoot = NormalizeRoot(Path.GetFullPath(rootDirectoryPath.Trim().Trim('"')));
         if (!Directory.Exists(fullRoot))
         {
@@ -365,7 +369,7 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
 
         string runtimeId = detection?.Runtime.Id ?? RuntimeIds.LarpAmd;
         string? channelId = detection?.ChannelId;
-        string exe = ResolveExternalPackageExecutable(fullRoot)!;
+        string exe = FindExecutable(fullRoot, detection?.Runtime.PackageLayout.ExecutableRelativePaths ?? DefaultExecutableRelativePaths)!;
         List<ExternalInstallationRecord> records = await LoadExternalRecordsAsync(cancellationToken).ConfigureAwait(false);
         int existingIndex = records.FindIndex(r =>
             string.Equals(NormalizeRoot(r.RootPath), fullRoot, StringComparison.OrdinalIgnoreCase));
@@ -403,11 +407,12 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
     /// </summary>
     internal static Result ValidateExternalPackage(string root, RuntimePackageLayout? layout = null)
     {
-        if (ResolveExternalPackageExecutable(root) is null)
+        IReadOnlyList<string> executables = layout?.ExecutableRelativePaths is { Count: > 0 } own ? own : DefaultExecutableRelativePaths;
+        if (FindExecutable(root, executables) is null)
         {
             return Result.Failure(
                 "runtime.package_missing_exe",
-                $"'{root}' is not a larp package: bin{Path.DirectorySeparatorChar}larp.exe was not found.");
+                $"'{root}' is not a larp package: {string.Join(" / ", executables.Select(ToNativePath))} was not found.");
         }
 
         IReadOnlyList<string> requiredDirectories = layout?.RequiredDirectories ?? ["bin/shader-replace"];
@@ -455,6 +460,7 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
     {
         try
         {
+            await RefreshExecutablePathsAsync(cancellationToken).ConfigureAwait(false);
             List<MissingLarpInstallation> missing = [];
             List<ExternalInstallationRecord> records = await LoadExternalRecordsAsync(cancellationToken).ConfigureAwait(false);
             List<ExternalInstallationRecord> kept = [];
@@ -593,11 +599,33 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
         Directory.Delete(path, recursive: true);
     }
 
-    private static string? ResolveExternalPackageExecutable(string root)
+    /// <summary>
+    /// Where the runtimes keep their program, relative to the package root: larp's <c>bin/larp.exe</c> and every
+    /// <c>executableRelativePaths</c> of the catalog (VODKA's <c>vodka.exe</c> sits at the root). Refreshed from the
+    /// catalog by the async entry points; the defaults alone until then.
+    /// </summary>
+    private IReadOnlyList<string> _executableRelativePaths = DefaultExecutableRelativePaths;
+
+    private static readonly string[] DefaultExecutableRelativePaths = ["bin/larp.exe"];
+
+    private async Task RefreshExecutablePathsAsync(CancellationToken cancellationToken)
     {
-        string exe = Path.Combine(root, "bin", "larp.exe");
-        return File.Exists(exe) ? exe : null;
+        if (_catalog is null)
+        {
+            return;
+        }
+
+        RuntimeCatalog catalog = (await _catalog.GetCatalogAsync(cancellationToken).ConfigureAwait(false)).Catalog;
+        _executableRelativePaths = [.. DefaultExecutableRelativePaths
+            .Concat(catalog.Runtimes.SelectMany(static r => r.PackageLayout.ExecutableRelativePaths))
+            .Select(static p => p.Replace('\\', '/'))
+            .Distinct(StringComparer.OrdinalIgnoreCase)];
     }
+
+    private string? ResolveExternalPackageExecutable(string root) => FindExecutable(root, _executableRelativePaths);
+
+    private static string? FindExecutable(string root, IEnumerable<string> relativePaths) =>
+        relativePaths.Select(p => Path.Combine(root, ToNativePath(p))).FirstOrDefault(File.Exists);
 
     private static string NormalizeRoot(string path) =>
         Path.TrimEndingDirectorySeparator(path.Trim());
@@ -726,26 +754,20 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
         }
     }
 
-    private static string? ResolveExecutableInRoot(string runtimeDir)
+    private string? ResolveExecutableInRoot(string runtimeDir)
     {
         if (!Directory.Exists(runtimeDir))
         {
             return null;
         }
 
-        string binCandidate = Path.Combine(runtimeDir, "bin", "larp.exe");
-        if (File.Exists(binCandidate))
+        if (FindExecutable(runtimeDir, [.. _executableRelativePaths, "larp.exe"]) is { } direct)
         {
-            return binCandidate;
+            return direct;
         }
 
-        string rootCandidate = Path.Combine(runtimeDir, "larp.exe");
-        if (File.Exists(rootCandidate))
-        {
-            return rootCandidate;
-        }
-
-        return Directory.EnumerateFiles(runtimeDir, "larp.exe", SearchOption.AllDirectories).FirstOrDefault();
+        HashSet<string> names = new(_executableRelativePaths.Select(static p => Path.GetFileName(p)), StringComparer.OrdinalIgnoreCase);
+        return Directory.EnumerateFiles(runtimeDir, "*.exe", SearchOption.AllDirectories).FirstOrDefault(f => names.Contains(Path.GetFileName(f)));
     }
 
     private static string GetFolderName(string rootPath)

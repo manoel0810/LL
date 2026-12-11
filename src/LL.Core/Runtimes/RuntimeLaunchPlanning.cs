@@ -141,6 +141,40 @@ public static partial class RuntimeLaunchPlanner
 
     private static readonly string[] TriggerStrengths = ["strong", "medium", "weak", "off"];
 
+    /// <summary>
+    /// For runtimes whose <c>LARP_MFG_UNLOCKER</c> names the DLL (<see cref="RuntimeCapabilities.MfgUnlockerTakesDllPath"/>):
+    /// replaces LL's <c>0</c>/<c>1</c> switch with the DLL path, or removes it when the unlocker is off or not installed.
+    /// </summary>
+    public static void ApplyMfgUnlockerPath(
+        RuntimeCapabilities capabilities,
+        IDictionary<string, string> environment,
+        string programDirectory,
+        Func<string, bool> fileExists)
+    {
+        ArgumentNullException.ThrowIfNull(capabilities);
+        ArgumentNullException.ThrowIfNull(environment);
+        ArgumentNullException.ThrowIfNull(fileExists);
+        if (!capabilities.MfgUnlockerTakesDllPath)
+        {
+            return;
+        }
+
+        bool wanted = environment.TryGetValue("LARP_MFG_UNLOCKER", out string? flag) && flag == "1";
+        string? ownDll = environment.TryGetValue("LARP_MFG_UNLOCKER_DLL", out string? own) && !string.IsNullOrWhiteSpace(own) ? own.Trim() : null;
+        environment.Remove("LARP_MFG_UNLOCKER");
+        environment.Remove("LARP_MFG_UNLOCKER_DLL");
+        if (!wanted)
+        {
+            return;
+        }
+
+        string dll = ownDll ?? Path.Combine(programDirectory, "mfg", "MFGUnlocker.dll");
+        if (fileExists(dll))
+        {
+            environment["LARP_MFG_UNLOCKER"] = dll;
+        }
+    }
+
     /// <summary><c>larp-amd</c> and catalog forks of it: the mapper's plan plus the flags the runtime declares.</summary>
     public static Result<LarpInvocationPlan> BuildLarpAmdLineage(
         RuntimeManifest manifest,

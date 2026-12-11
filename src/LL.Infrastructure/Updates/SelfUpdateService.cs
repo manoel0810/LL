@@ -72,6 +72,13 @@ public sealed class SelfUpdateService : ISelfUpdateService
     {
         ArgumentNullException.ThrowIfNull(release);
 
+        // No point downloading ~110 MB that could not be installed here.
+        if (Environment.ProcessPath is { } runningExe
+            && EnsurePublishedBuild(Path.GetFullPath(_paths.AppBaseDirectory), Path.GetFileName(runningExe)) is { IsFailure: true } devBuild)
+        {
+            return Result<string>.Failure(devBuild.Error!);
+        }
+
         string ridToken = ResolveCurrentRidToken();
         ReleaseAssetInfo? asset = MatchPlatformAsset(release.Assets, ridToken);
 
@@ -228,8 +235,40 @@ public sealed class SelfUpdateService : ISelfUpdateService
     }
 
     /// <summary>Checks that the staged payload can replace the running install before LL shuts down.</summary>
+    /// <summary>
+    /// The release zips are self-contained (they carry .NET: <c>hostfxr</c>, <c>coreclr</c>, and a runtimeconfig with
+    /// <c>includedFrameworks</c>). A <c>dotnet build</c> output is framework-dependent. Copying a release over a build
+    /// output leaves a mix that the next build turns into "You must install .NET", so self-update only runs from a
+    /// published (self-contained) LL. Without a runtimeconfig (single-file publish) the folder counts as published.
+    /// </summary>
+    public static Result EnsurePublishedBuild(string installDirectory, string entryFileName)
+    {
+        string runtimeConfig = Path.Combine(installDirectory, Path.GetFileNameWithoutExtension(entryFileName) + ".runtimeconfig.json");
+        try
+        {
+            if (!File.Exists(runtimeConfig) || File.ReadAllText(runtimeConfig).Contains("\"includedFrameworks\"", StringComparison.Ordinal))
+            {
+                return Result.Success();
+            }
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+        {
+            return Result.Success(); // unreadable: let the write probe decide
+        }
+
+        return Result.Failure(
+            "self_update.dev_build",
+            $"LL is running from a development build in '{installDirectory}' (it uses the .NET installed on this PC). Update it with git and dotnet build, or use a release package from GitHub.");
+    }
+
     public static Result ValidateInstall(string payloadDirectory, string installDirectory, string entryFileName)
     {
+        Result published = EnsurePublishedBuild(installDirectory, entryFileName);
+        if (published.IsFailure)
+        {
+            return published;
+        }
+
         if (!File.Exists(Path.Combine(payloadDirectory, entryFileName)))
         {
             return Result.Failure(

@@ -22,6 +22,43 @@ public sealed class RuntimeManifestParserTests
         }
         """;
 
+    [Fact]
+    public void Parse_SetupStep_KeepsTheScriptArgumentsAndCompletionFiles()
+    {
+        string json = MinimalValid.Replace(
+            "\"packageLayout\": { \"executableRelativePaths\": [\"bin/larp.exe\"] }",
+            "\"packageLayout\": { \"executableRelativePaths\": [\"vida.exe\"], \"setup\": { \"script\": \"scripts/get.ps1\", \"arguments\": [\"-Destination\", \"{installDir}\", \"-Components\", \"D3D12,DLSS\"], \"completedWhenFilesExist\": [\"D3D12/D3D12Core.dll\"] } }",
+            StringComparison.Ordinal);
+
+        Result<RuntimeManifest> parsed = RuntimeManifestParser.Parse(json);
+
+        Assert.True(parsed.IsSuccess, parsed.Error?.Message);
+        RuntimeSetupStep setup = parsed.Value.PackageLayout.Setup!;
+        Assert.Equal("scripts/get.ps1", setup.ScriptRelativePath);
+        Assert.Equal(["-Destination", RuntimeSetupStep.InstallDirectoryToken, "-Components", "D3D12,DLSS"], setup.Arguments);
+        Assert.Equal(["D3D12/D3D12Core.dll"], setup.CompletedWhenFilesExist);
+    }
+
+    [Theory]
+    [InlineData("\"script\": \"../get.ps1\", \"completedWhenFilesExist\": [\"a.dll\"]")]
+    [InlineData("\"script\": \"C:/get.ps1\", \"completedWhenFilesExist\": [\"a.dll\"]")]
+    [InlineData("\"script\": \"scripts/get.cmd\", \"completedWhenFilesExist\": [\"a.dll\"]")]
+    [InlineData("\"script\": \"scripts/get.ps1\", \"arguments\": [\"; Remove-Item x\"], \"completedWhenFilesExist\": [\"a.dll\"]")]
+    [InlineData("\"script\": \"scripts/get.ps1\", \"arguments\": [\"$(calc)\"], \"completedWhenFilesExist\": [\"a.dll\"]")]
+    [InlineData("\"script\": \"scripts/get.ps1\"")]
+    public void Parse_SetupStep_RejectsScriptsOutsideThePackageAndShellText(string setupBody)
+    {
+        string json = MinimalValid.Replace(
+            "\"packageLayout\": { \"executableRelativePaths\": [\"bin/larp.exe\"] }",
+            $"\"packageLayout\": {{ \"executableRelativePaths\": [\"bin/larp.exe\"], \"setup\": {{ {setupBody} }} }}",
+            StringComparison.Ordinal);
+
+        Result<RuntimeManifest> parsed = RuntimeManifestParser.Parse(json);
+
+        Assert.True(parsed.IsFailure);
+        Assert.Contains("packageLayout.setup", parsed.Error!.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("forgejo", "https://git.example.org", "https://git.example.org/")]
     [InlineData("gitea", "https://git.example.org/", "https://git.example.org/")]

@@ -59,7 +59,7 @@ Managed installations share the workspace `data/` (saves) but each runtime gets 
 ### Pre-Configured Local Installation Import
 Users who already maintain an unpacked `larp` folder (for example `larp-amd-fix-4.2`) can register its root path directly via `RegisterExternalInstallationAsync`:
 - **Runtime detection**: the folder is matched to a catalog runtime and channel (`ll-runtime.json` → `BUILD.txt` patterns → marker files by priority → `larp-amd`) and both are stored in `external-runtimes.json`. Records written before multi-runtime (no runtime) are detected again whenever they are listed.
-- **Package validation** (`LarpRuntimeManager.ValidateExternalPackage`): the root must contain `bin/larp.exe` (`runtime.package_missing_exe`), plus the detected runtime's `requiredDirectories` and one of its `metadataFilesAny` — for `larp-amd`, `bin/shader-replace/` and `BUILD.txt` or `options.ini`; LarpCity also accepts `settings.ini` (`runtime.package_incomplete`). Picking the package's `bin/` folder is normalized to its parent; re-registering the same root reuses the existing record.
+- **Package validation** (`LarpRuntimeManager.ValidateExternalPackage`): the root must contain the detected runtime's `executableRelativePaths` (default `bin/larp.exe`; VODKA `vodka.exe`) (`runtime.package_missing_exe`), plus the detected runtime's `requiredDirectories` and one of its `metadataFilesAny` — for `larp-amd`, `bin/shader-replace/` and `BUILD.txt` or `options.ini`; LarpCity also accepts `settings.ini` (`runtime.package_incomplete`). Picking the package's `bin/` folder is normalized to its parent; re-registering the same root reuses the existing record.
 - Detects `BUILD.txt`, `game-dir.txt`, `launcher.ini`, and `options.ini` at the installation root.
 - Hydrates LL's `LaunchProfile` from the existing `options.ini`. When launched from LL, a local folder keeps its own `options.ini`, `cache/` and `logs/`, but `LARP_DATA_DIR` is the shared workspace `data/` so saves follow the user across runtimes. While the shared folder has no saves, LL copies the newest local folder `data/` (without `cache/`) into it once; the local folder itself is never changed.
 
@@ -77,11 +77,11 @@ On every launch, before the library and installation list load, LL calls `ILarpR
 - On Windows, deleted folders go to the **Recycle Bin** (recoverable); elsewhere they are removed. The active pointer is cleared if it targeted the deleted installation.
 
 ### Closing the Game ("Fechar jogo")
-While a session runs, the hero **Iniciar com larp** button becomes **Fechar jogo** (`ILarpProcessRunner.RequestCloseAsync`):
+While a session runs, the hero **Jogar** button becomes **Fechar jogo** (`ILarpProcessRunner.RequestCloseAsync`):
 1. **Graceful first** — on Windows LL sends the larp window a normal close (`CloseMainWindow`, i.e. `WM_CLOSE`, same as clicking X); on macOS/Linux it sends `SIGTERM` to the wrapper. Nothing is killed, so the title can shut down and save normally.
 2. If larp is still running after 15 s, or there is no window to close, the button turns into **Forçar fechamento**, which cancels the run and kills the process tree.
 3. A session closed on the user's request is reported as *Jogo fechado pelo usuário (código N)* and never produces crash advice, whatever exit code the title returns on shutdown.
-When the session ends the button returns to **Iniciar com larp** (re-enabled; previously it stayed disabled).
+When the session ends the button returns to **Jogar** (re-enabled; previously it stayed disabled).
 
 ### Save Backup & Restore
 larp keeps each title's state under `LARP_DATA_DIR` as `data/<TitleId>/` (`saves/`, `storage/`, `settings.ini`, `crashes.log`). The Play **Saves do jogo** card (`ISaveBackupService` → `ZipSaveBackupService`) works on the active installation's data folder:

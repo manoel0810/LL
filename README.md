@@ -1,6 +1,6 @@
 # LL — Larp Launcher
 
-**A desktop launcher, configurator and updater for the `larp` family of Xbox Series X|S compatibility layers: [larp-amd](https://github.com/iceboerg00/larp-amd), [LarpCity](https://git.larpcity.xyz/larpcity/larp) and the experimental [LarpCity Neo](https://git.larpcity.xyz/larpcity/larpcity-neo).**
+**A desktop launcher, configurator and updater for the `larp` family of Xbox Series X|S compatibility layers: [larp-amd](https://github.com/iceboerg00/larp-amd), [LarpCity](https://git.larpcity.xyz/larpcity/larp), and the experimental [LarpCity Neo](https://git.larpcity.xyz/larpcity/larpcity-neo) and [VODKA](https://github.com/skuza-oss/vodka).**
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![CI](https://github.com/manoel0810/LL/actions/workflows/ci.yml/badge.svg)](https://github.com/manoel0810/LL/actions/workflows/ci.yml)
@@ -23,7 +23,7 @@ Running a `larp` build by hand means picking the right package for your GPU, ver
 - **Settings without editing files.** Graphics, controls and DualSense options, shown only when the selected runtime supports them, with a live preview of the command LL will run.
 - **Hardware-aware defaults.** Detects your GPU, VRAM and RAM, recommends a runtime and channel, and suggests Series X or Series S presets.
 - **Diagnostics.** Explains common crash codes and builds a log bundle with your user name and paths removed.
-- **Self-update.** LL updates itself from its GitHub Releases, verified by SHA-256.
+- **Self-update.** LL updates itself from its GitHub Releases, verified by SHA-256 (release packages only; a build made with `dotnet build` is updated through git).
 - **Languages.** Portuguese (Brazil) and English, from plain JSON files in `locales/`. New translations need no code changes.
 
 ## Supported runtimes
@@ -33,12 +33,13 @@ Running a `larp` build by hand means picking the right package for your GPU, ver
 | **larp-amd** | [iceboerg00/larp-amd](https://github.com/iceboerg00/larp-amd) (GitHub) | Windows | The original runtime and LL's default. |
 | **LarpCity** | [larpcity/larp](https://git.larpcity.xyz/larpcity/larp) (Forgejo) | Windows NVIDIA, Windows AMD, Windows Arc, Linux (Proton) | `FULL` and incremental `UPDATE` packages; Arc is release-candidate only for now. |
 | **LarpCity Neo** *(Experimental)* | [larpcity/larpcity-neo](https://git.larpcity.xyz/larpcity/larpcity-neo) (Forgejo) | Windows NVIDIA, Windows AMD | Test builds of a rewrite: `FULL` only, English only, fewer options. Never recommended by default. |
+| **VODKA** *(Experimental)* | [skuza-oss/vodka](https://github.com/skuza-oss/vodka) (GitHub) | Windows NVIDIA | NVIDIA RTX and an AVX2 CPU only. Its zip leaves out the Direct3D 12 Agility SDK, DLSS, Streamline, FSR, XeSS and SDL3, so LL runs the package's own `scripts/get-runtimes.ps1` after installing (and before a launch if they are missing). That script downloads them from Microsoft, NVIDIA, AMD, Intel and SDL and checks each file's SHA-256 and signature. Never recommended by default. |
 
 Runtimes are described by JSON manifests in [`runtimes-catalog/`](runtimes-catalog/). Drop your own manifest in `<workspace>/runtimes-catalog/` to add a fork or override a bundled one, without rebuilding LL. The format is documented in [`docs/MULTI_RUNTIME_EVOLUTION_PLAN.md`](docs/MULTI_RUNTIME_EVOLUTION_PLAN.md).
 
 ### Experimental runtimes
 
-A runtime marked experimental (currently LarpCity Neo) shows an **Experimental** badge everywhere it appears and a warning in Updates. It installs into its own folder and never changes your other installations, but it plays with the same saves as everything else, so back up your saves (Play → save backups) before trying it.
+A runtime marked experimental (currently LarpCity Neo and VODKA) shows an **Experimental** badge everywhere it appears and a warning in Updates. It installs into its own folder and never changes your other installations, but it plays with the same saves as everything else, so back up your saves (Play → save backups) before trying it.
 
 ## Download
 
@@ -93,6 +94,7 @@ Contributor and AI-assistant rules are in [`AGENTS.md`](AGENTS.md), [`CLAUDE.md`
 
 - **[iceboerg00/larp-amd](https://github.com/iceboerg00/larp-amd)**: compatibility layer with AMD/NVIDIA/Intel fixes (`GPL-3.0-or-later`).
 - **[LarpCity](https://git.larpcity.xyz/larpcity)**: the LarpCity and LarpCity Neo runtimes.
+- **[skuza-oss/vodka](https://github.com/skuza-oss/vodka)**: the VODKA runtime (`GPL-3.0`).
 - **larp** and **VIctory** contributors: the original Xbox Series compatibility layer work.
 - **[4lwayz/portwatch-vi](https://github.com/4lwayz/portwatch-vi)**: visual design inspiration.
 

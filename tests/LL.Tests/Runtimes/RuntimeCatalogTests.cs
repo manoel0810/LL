@@ -1,3 +1,4 @@
+using LL.Core.Common;
 using LL.Core.Hardware;
 using LL.Core.Runtimes;
 using LL.Core.Updates;
@@ -193,6 +194,69 @@ public sealed class RuntimeCatalogTests
         Assert.Equal("larpcity-neo", neo.Source.Repository);
         Assert.False(neo.Capabilities.SupportsIncrementalUpdate);
         Assert.False(neo.Capabilities.SupportsLangFlag);
+    }
+
+    [Fact]
+    public void Vodka_IsAnExperimentalNvidiaRuntimeThatFinishesItsOwnInstall()
+    {
+        RuntimeManifest vodka = RuntimeTestData.LoadBundled(RuntimeIds.Vodka);
+
+        Assert.True(vodka.IsExperimental);
+        Assert.Equal(("skuza-oss", "vodka"), (vodka.Source.Owner, vodka.Source.Repository));
+        RuntimeChannelSpec channel = Assert.Single(vodka.Channels);
+        Assert.Equal([GpuVendor.Nvidia], channel.GpuVendors);
+        Assert.Equal(["vodka.exe"], vodka.PackageLayout.ExecutableRelativePaths);
+        Assert.Equal("scripts/get-runtimes.ps1", vodka.PackageLayout.Setup?.ScriptRelativePath);
+        Assert.Contains("D3D12/D3D12Core.dll", vodka.PackageLayout.Setup!.CompletedWhenFilesExist);
+        Assert.True(vodka.Capabilities.MfgUnlockerTakesDllPath);
+        Assert.True(vodka.Capabilities.SupportsCardBudgetFlag);
+        Assert.False(vodka.Capabilities.SupportsLangFlag);
+
+        // Asset names of the real v0.5.5 release.
+        LarpReleaseInfo release = RuntimeTestData.Release("v0.5.5", false, "vodka-win64.zip", "SHA256SUMS.txt");
+        Result<RuntimeAssetSelection> selection = RuntimeReleaseMatcher.SelectAssets(channel, release, RuntimeInstallMode.Full);
+        Assert.True(selection.IsSuccess, selection.Error?.Message);
+        Assert.Equal("vodka-win64.zip", selection.Value.Package.Name);
+    }
+
+    [Fact]
+    public void Vodka_IsNeverOfferedForAnAmdCard()
+    {
+        RuntimeCatalog catalog = RuntimeCatalog.Create([RuntimeTestData.LoadBundled(RuntimeIds.LarpAmd), RuntimeTestData.LoadBundled(RuntimeIds.Vodka)]);
+
+        IReadOnlyList<RuntimeRecommendation> recommendations = catalog.RecommendRuntimes(RuntimeTestData.Hardware(HostOs.Windows, GpuVendor.Amd));
+
+        Assert.DoesNotContain(recommendations, static r => r.Runtime.Id == RuntimeIds.Vodka);
+    }
+
+    [Theory]
+    [InlineData(true, true, "mfg")]
+    [InlineData(true, false, null)]
+    [InlineData(false, true, null)]
+    public void ApplyMfgUnlockerPath_PassesTheDllInsteadOfASwitch(bool wanted, bool installed, string? expectedFolder)
+    {
+        string program = Path.Combine(Path.GetTempPath(), "vodka");
+        string dll = Path.Combine(program, "mfg", "MFGUnlocker.dll");
+        Dictionary<string, string> env = new() { ["LARP_MFG_UNLOCKER"] = wanted ? "1" : "0", ["LARP_DLSS_PATH"] = "x" };
+
+        RuntimeLaunchPlanner.ApplyMfgUnlockerPath(new RuntimeCapabilities { MfgUnlockerTakesDllPath = true }, env, program, p => installed && p == dll);
+
+        Assert.Equal(expectedFolder is null ? null : dll, env.GetValueOrDefault("LARP_MFG_UNLOCKER"));
+        Assert.Equal("x", env["LARP_DLSS_PATH"]);
+    }
+
+    [Fact]
+    public void ApplyMfgUnlockerPath_PrefersTheUsersDllAndLeavesOtherRuntimesAlone()
+    {
+        Dictionary<string, string> vodka = new() { ["LARP_MFG_UNLOCKER"] = "1", ["LARP_MFG_UNLOCKER_DLL"] = @"D:\own\MFGUnlocker.dll" };
+        Dictionary<string, string> city = new(vodka);
+
+        RuntimeLaunchPlanner.ApplyMfgUnlockerPath(new RuntimeCapabilities { MfgUnlockerTakesDllPath = true }, vodka, "C:\\vodka", static _ => true);
+        RuntimeLaunchPlanner.ApplyMfgUnlockerPath(RuntimeCapabilities.None, city, "C:\\city", static _ => true);
+
+        Assert.Equal(@"D:\own\MFGUnlocker.dll", vodka["LARP_MFG_UNLOCKER"]);
+        Assert.False(vodka.ContainsKey("LARP_MFG_UNLOCKER_DLL"));
+        Assert.Equal("1", city["LARP_MFG_UNLOCKER"]);
     }
 
     [Theory]

@@ -10,6 +10,7 @@ using LL.App.ViewModels;
 using LL.App.Views;
 using LL.Core.Abstractions;
 using LL.Core.Common;
+using LL.Core.Configuration;
 using LL.Core.Hardware;
 using LL.Core.Localization;
 using LL.Core.Updates;
@@ -160,10 +161,11 @@ public sealed class HeadlessUiRenderTests
                 darkFrame.Save(Path.Combine(scratchDir, "fixed_dark.png"));
             }
 
-            // Home release highlights are structured Markdown blocks (no raw ** / ` tokens)
-            Assert.NotEmpty(mainVm.Play.LatestReleaseHighlights);
-            Assert.All(mainVm.Play.LatestReleaseHighlights, static block =>
-                Assert.DoesNotContain(block.Spans, static s => s.Text.Contains("**", StringComparison.Ordinal) || s.Text.Contains('`')));
+            // Play hero: the title, its runtime, and the newer runtime version as one notice (no feed, no repeated alerts)
+            Assert.False(string.IsNullOrWhiteSpace(mainVm.Play.GameTitle));
+            Assert.Contains("amd-4.6.1", mainVm.Play.HeroRuntimeText, StringComparison.Ordinal);
+            Assert.True(mainVm.Play.HasUpdateAvailable);
+            Assert.False(mainVm.Play.HasStatus);
 
             Avalonia.Controls.ScrollViewer? sv = Avalonia.VisualTree.VisualExtensions.FindDescendantOfType<Avalonia.Controls.ScrollViewer>(window);
             Assert.NotNull(sv);
@@ -175,9 +177,7 @@ public sealed class HeadlessUiRenderTests
                 homeBottomFrame.Save(Path.Combine(scratchDir, "v3_home_bottom_expanded.png"));
             }
 
-            mainVm.Play.ToggleHardwareExpanded();
-            mainVm.Play.ToggleNotificationsExpanded();
-            mainVm.Play.ToggleReleasesExpanded();
+            mainVm.Play.ToggleAdvancedExpanded();
             PumpFrames();
             sv.ScrollToEnd();
             PumpFrames();
@@ -187,9 +187,7 @@ public sealed class HeadlessUiRenderTests
                 homeCollapsedFrame.Save(Path.Combine(scratchDir, "v3_home_bottom_collapsed.png"));
             }
 
-            mainVm.Play.ToggleHardwareExpanded();
-            mainVm.Play.ToggleNotificationsExpanded();
-            mainVm.Play.ToggleReleasesExpanded();
+            mainVm.Play.ToggleAdvancedExpanded();
 
             // Installation picker dropdown with origin badges
             Avalonia.Controls.ComboBox? installCombo = Avalonia.VisualTree.VisualExtensions
@@ -264,7 +262,6 @@ public sealed class HeadlessUiRenderTests
             await saves.CreateBackupAsync();
             Assert.True(saves.HasBackups);
             saves.IsExpanded = true;
-            mainVm.Play.ToggleHardwareExpanded();
             sv.Offset = new Vector(0, 420);
             PumpFrames();
             using (Bitmap? savesFrame = window.CaptureRenderedFrame())
@@ -283,7 +280,6 @@ public sealed class HeadlessUiRenderTests
             }
             saves.CancelConfirm();
             saves.IsExpanded = false;
-            mainVm.Play.ToggleHardwareExpanded();
 
             // Unknown-source title executable: red SHA-256 banner, then the trust dialog on launch
             string fakeGameDir = Path.Combine(tempWs, "game");
@@ -311,6 +307,26 @@ public sealed class HeadlessUiRenderTests
             }
             mainVm.Play.CancelTrust();
             mainVm.Play.GameExecutablePath = originalGamePath;
+            sv.ScrollToEnd();
+            PumpFrames();
+
+            // "Falta pouco": without a title executable the hero names what is missing and Play stays off
+            mainVm.Play.GameExecutablePath = string.Empty;
+            PumpFrames();
+            Assert.Equal(PlayBlocker.Title, mainVm.Play.Blocker);
+            Assert.True(mainVm.Play.IsNotReady);
+            Assert.False(mainVm.Play.CanLaunch);
+            sv.ScrollToHome();
+            PumpFrames();
+            using (Bitmap? blockedFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(blockedFrame);
+                blockedFrame.Save(Path.Combine(scratchDir, "v13_play_blocked.png"));
+            }
+
+            mainVm.Play.GameExecutablePath = originalGamePath;
+            PumpFrames();
+            Assert.Equal(PlayBlocker.None, mainVm.Play.Blocker);
             sv.ScrollToEnd();
             PumpFrames();
 
@@ -415,10 +431,22 @@ public sealed class HeadlessUiRenderTests
             using (Bitmap? settingsFrame = window.CaptureRenderedFrame())
             {
                 Assert.NotNull(settingsFrame);
+                settingsFrame.Save(Path.Combine(scratchDir, "v17_settings_top.png"));
             }
 
-            // M4: runtime catalog card (both bundled runtimes, no skipped files)
-            Assert.Equal(3, mainVm.Settings.CatalogRuntimes.Count);
+            Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
+            PumpFrames();
+            using (Bitmap? settingsLightFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(settingsLightFrame);
+                settingsLightFrame.Save(Path.Combine(scratchDir, "v17_settings_light.png"));
+            }
+
+            Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
+            PumpFrames();
+
+            // M4: runtime catalog card (every bundled runtime, no skipped files)
+            Assert.Equal(4, mainVm.Settings.CatalogRuntimes.Count);
             Assert.False(mainVm.Settings.HasCatalogIssues);
             sv.ScrollToEnd();
             PumpFrames();
@@ -444,6 +472,27 @@ public sealed class HeadlessUiRenderTests
                 cityUpdatesFrame.Save(Path.Combine(scratchDir, "v11_updates_larpcity.png"));
             }
 
+            // Redesigned Updates: installed list with exactly one "in use" row, release list tags, one adaptive action
+            Assert.Equal(2, mainVm.Updates.InstalledRows.Count);
+            Assert.Single(mainVm.Updates.InstalledRows, static r => r.IsActive);
+            Assert.NotEmpty(mainVm.Updates.ReleaseItems);
+            Assert.True(mainVm.Updates.ReleaseItems[0].IsLatest);
+            Assert.Same(mainVm.Updates.SelectedRelease, mainVm.Updates.SelectedReleaseItem?.Release);
+            Assert.True(mainVm.Updates.CanInstallSelected);
+            Assert.False(mainVm.Updates.HasActionStatus);
+            sv.ScrollToHome();
+            foreach ((ThemeVariant theme, string name) in new[] { (ThemeVariant.Dark, "v12_updates_top_dark.png"), (ThemeVariant.Light, "v12_updates_top_light.png") })
+            {
+                Application.Current!.RequestedThemeVariant = theme;
+                PumpFrames();
+                using Bitmap? topFrame = window.CaptureRenderedFrame();
+                Assert.NotNull(topFrame);
+                topFrame.Save(Path.Combine(scratchDir, name));
+            }
+
+            Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
+            PumpFrames();
+
             mainVm.NavigateTo(LauncherSection.Graphics);
             PumpFrames();
             using (Bitmap? graphicsFrame = window.CaptureRenderedFrame())
@@ -451,6 +500,60 @@ public sealed class HeadlessUiRenderTests
                 Assert.NotNull(graphicsFrame);
                 graphicsFrame.Save(Path.Combine(scratchDir, "v11_graphics.png"));
             }
+
+            // Graphics: settings rows grouped in cards; the bottom (memory, runtime extras) and the light theme
+            sv.ScrollToEnd();
+            PumpFrames();
+            using (Bitmap? graphicsBottomFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(graphicsBottomFrame);
+                graphicsBottomFrame.Save(Path.Combine(scratchDir, "v14_graphics_bottom.png"));
+            }
+
+            sv.ScrollToHome();
+            Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
+            PumpFrames();
+            using (Bitmap? graphicsLightFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(graphicsLightFrame);
+                graphicsLightFrame.Save(Path.Combine(scratchDir, "v14_graphics_light.png"));
+            }
+
+            Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
+            PumpFrames();
+
+            // Diagnostics (larp-amd): crash advice with its fix buttons, one override changed, then light theme
+            state.UpdateLastCrashAdvice(new LL.Core.Diagnostics.CrashAdvice(
+                "amd_shader_compiler",
+                "crash.amd_shader_compiler",
+                new Dictionary<string, string> { ["exitCode"] = "0xC0000005" },
+                LL.Core.Diagnostics.RecommendedFixAction.UpdateLarpOrSetWaveLanes32));
+            mainVm.Diagnostics.NoMods = true;
+            mainVm.NavigateTo(LauncherSection.Diagnostics);
+            PumpFrames();
+            Assert.True(mainVm.Diagnostics.ShowShaderOptions);
+            Assert.True(mainVm.Diagnostics.CanUseWave32FromAdvice);
+            Assert.Equal(1, mainVm.Diagnostics.ChangedOverrideCount);
+            using (Bitmap? diagnosticsFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(diagnosticsFrame);
+                diagnosticsFrame.Save(Path.Combine(scratchDir, "v16_diagnostics_advice.png"));
+            }
+
+            Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
+            PumpFrames();
+            using (Bitmap? diagnosticsLightFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(diagnosticsLightFrame);
+                diagnosticsLightFrame.Save(Path.Combine(scratchDir, "v16_diagnostics_light.png"));
+            }
+
+            Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
+            mainVm.Diagnostics.DismissAdviceCommand.Execute(null);
+            mainVm.Diagnostics.ResetDefaultsCommand.Execute(null);
+            Assert.False(mainVm.Diagnostics.HasLastAdvice);
+            Assert.False(mainVm.Diagnostics.HasOverrides);
+            PumpFrames();
 
             // M5: Controls for LarpCity in pt-BR (verifies DualSense touchpad, haptics & trigger strength labels)
             string larpCityExeDir = Path.Combine(tempWs, "runtimes", LL.Core.Runtimes.RuntimeIds.LarpCity, "windows-amd", "v1.3.0", "bin");
@@ -477,6 +580,35 @@ public sealed class HeadlessUiRenderTests
                 controlsFrame.Save(Path.Combine(scratchDir, "v11_controls_larpcity.png"));
             }
 
+            // Controls: custom light-bar colour (hex box + swatch), scrolled to the DualSense card, then light theme
+            mainVm.Controls.SelectedLightbarModeChoice = mainVm.Controls.LightbarModeOptions[1];
+            mainVm.Controls.LightbarColorText = "FF2E7E";
+            Assert.Equal("FF2E7E", state.Profile.DualSenseLightbar);
+            Avalonia.Controls.ScrollViewer? controlsScroll = Avalonia.VisualTree.VisualExtensions.FindDescendantOfType<Avalonia.Controls.ScrollViewer>(window);
+            mainVm.Controls.MouseSensitivity = 1.35;
+            PumpFrames();
+            controlsScroll?.ScrollToEnd();
+            PumpFrames();
+            using (Bitmap? controlsBottomFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(controlsBottomFrame);
+                controlsBottomFrame.Save(Path.Combine(scratchDir, "v15_controls_dualsense.png"));
+            }
+
+            controlsScroll?.ScrollToHome();
+            Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
+            PumpFrames();
+            using (Bitmap? controlsLightFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(controlsLightFrame);
+                controlsLightFrame.Save(Path.Combine(scratchDir, "v15_controls_light.png"));
+            }
+
+            Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
+            mainVm.Controls.SelectedLightbarModeChoice = mainVm.Controls.LightbarModeOptions[0];
+            mainVm.Controls.ResetMouseSensitivityCommand.Execute(null);
+            PumpFrames();
+
             // English (en-US): every section renders from the second official catalog (M1.5)
             Assert.True(loc.SetLocale("en-US"));
             Assert.Equal("Play", loc.Translate("nav.play"));
@@ -500,6 +632,56 @@ public sealed class HeadlessUiRenderTests
             wizard.Close();
 
             window.Close();
+        }
+        finally
+        {
+            if (Directory.Exists(tempWs))
+            {
+                Directory.Delete(tempWs, recursive: true);
+            }
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task RenderSplash_DarkAndLightThemes_ShowsTheBrandVersionAndLoadingText()
+    {
+        string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string tempWs = Path.Combine(Path.GetTempPath(), $"ll-ui-splash-{Guid.NewGuid():N}");
+        try
+        {
+            using ServiceProvider provider = global::LL.App.App.BuildServiceProvider(new WorkspacePaths(repoRoot, tempWs));
+            ILocalizationService loc = provider.GetRequiredService<ILocalizationService>();
+            Loc.SetCurrent(loc);
+
+            // Same preparation as a real start, with English saved as the user's language.
+            Assert.True((await provider.GetRequiredService<IUserSettingsStore>().SaveAsync(new UserSettings { LocaleCode = "en-US" })).IsSuccess);
+            await global::LL.App.App.PrepareSplashAsync(provider, loc);
+            Assert.Equal("Loading your runtimes and settings...", loc.Translate("splash.loading"));
+            loc.SetLocale("pt-BR");
+            string scratchDir = Environment.GetEnvironmentVariable("LL_UI_SCREENSHOT_DIR") ?? Path.Combine(tempWs, "frames");
+            Directory.CreateDirectory(scratchDir);
+
+            foreach ((ThemeVariant theme, string name) in new[] { (ThemeVariant.Dark, "splash_dark.png"), (ThemeVariant.Light, "splash_light.png") })
+            {
+                Application.Current!.RequestedThemeVariant = theme;
+                SplashWindow splash = new() { DataContext = new SplashViewModel(loc) };
+                splash.Show();
+                PumpFrames();
+
+                string[] texts = [.. Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(splash)
+                    .OfType<Avalonia.Controls.TextBlock>()
+                    .Select(static t => t.Text ?? string.Empty)];
+                Assert.Contains("Carregando seus runtimes e configurações...", texts);
+                Assert.Contains($"v{UpdatesViewModel.CurrentAppVersion.ToString(3)}", texts);
+                Assert.DoesNotContain(texts, static t => t.Contains("[missing:", StringComparison.Ordinal));
+                using (Bitmap? frame = splash.CaptureRenderedFrame())
+                {
+                    Assert.NotNull(frame);
+                    frame.Save(Path.Combine(scratchDir, name));
+                }
+
+                splash.Close();
+            }
         }
         finally
         {

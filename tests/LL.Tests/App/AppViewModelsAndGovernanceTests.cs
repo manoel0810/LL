@@ -173,7 +173,7 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
             new SaveBackupsViewModel(Substitute.For<ISaveBackupService>(), Substitute.For<IPlatformShell>(), localization, state),
             localization,
             state);
-        DiagnosticsViewModel diagVm = new(state, Substitute.For<ILogBundler>(), localization, paths);
+        DiagnosticsViewModel diagVm = new(state, Substitute.For<ILogBundler>(), Substitute.For<IPlatformShell>(), localization, paths);
         runningProbe = () => playVm.IsProcessRunning && playVm.IsOutputCardVisible;
 
         await playVm.RefreshHardwareAsync();
@@ -616,6 +616,151 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
     }
 
     [Fact]
+    public async Task DiagnosticsViewModel_OffersTheAdvicesFix_ShowsOnlyOverridesTheRuntimeReads_AndReportsTheBundle()
+    {
+        LauncherStateStore state = StateWithBundledCatalog();
+        await state.EnsureRuntimeCatalogAsync();
+        LocalizationResolver localization = TemplateResolver();
+        ILogBundler bundler = Substitute.For<ILogBundler>();
+        IPlatformShell shell = Substitute.For<IPlatformShell>();
+        string bundle = Path.Combine(_tempDir, "logs", "ll-logs.zip");
+        bundler.CreateSanitizedBundleAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Result<string>.Success(bundle), Result<string>.Failure("logs.failed", "disk full"));
+        DiagnosticsViewModel diagnostics = new(state, bundler, shell, localization, new WorkspacePaths(_tempDir, _tempDir));
+        LauncherSection? navigated = null;
+        diagnostics.NavigateRequested += (_, section) => navigated = section;
+
+        // larp-amd: shader overrides shown, nothing changed, the literal "default" is shown as an empty box.
+        Assert.True(diagnostics.ShowShaderOptions);
+        Assert.False(diagnostics.HasOverrides);
+        Assert.Equal(string.Empty, diagnostics.AmdLeaveOut);
+
+        // The advice offers exactly its fix.
+        state.UpdateLastCrashAdvice(new CrashAdvice("amd", "crash.amd_shader_compiler", new Dictionary<string, string>(), RecommendedFixAction.UpdateLarpOrSetWaveLanes32));
+        Assert.True(diagnostics.HasLastAdvice && diagnostics.CanUseWave32FromAdvice && diagnostics.CanOpenUpdatesFromAdvice);
+        Assert.False(diagnostics.CanExportFromAdvice);
+        diagnostics.UseWave32Command.Execute(null);
+        Assert.Equal(ShaderWaveWidth.Lanes32, state.Profile.WaveWidth);
+        Assert.False(diagnostics.CanUseWave32FromAdvice);
+        Assert.Equal(1, diagnostics.ChangedOverrideCount);
+        diagnostics.OpenUpdatesCommand.Execute(null);
+        Assert.Equal(LauncherSection.Updates, navigated);
+        diagnostics.DismissAdviceCommand.Execute(null);
+        Assert.False(diagnostics.HasLastAdvice);
+        Assert.Null(state.LastCrashAdvice);
+
+        // Bundle: success shows the file and opens its folder; a failure replaces it with the error.
+        await diagnostics.ExportSanitizedLogsCommand.ExecuteAsync(null);
+        Assert.True(diagnostics.HasExportedBundle);
+        Assert.Equal("ll-logs.zip", diagnostics.ExportedBundleName);
+        await diagnostics.OpenBundleFolderCommand.ExecuteAsync(null);
+        await shell.Received(1).RevealPathAsync(bundle, Arg.Any<CancellationToken>());
+        await diagnostics.ExportSanitizedLogsCommand.ExecuteAsync(null);
+        Assert.False(diagnostics.HasExportedBundle);
+        Assert.True(diagnostics.HasExportError);
+
+        // LarpCity ignores wave width, compile threads and AMD exclusions: hidden and not counted.
+        await state.ApplyInstallationAsync(ManagedInstallation("larpcity/windows-amd/v1.3.0", RuntimeIds.LarpCity, "windows-amd"));
+        Assert.False(diagnostics.ShowShaderOptions);
+        diagnostics.NoMods = true;
+        Assert.Equal(1, diagnostics.ChangedOverrideCount);
+        diagnostics.ResetDefaultsCommand.Execute(null);
+        Assert.False(diagnostics.HasOverrides);
+    }
+
+    [Theory]
+    [InlineData(@"D:\Local\Game\game.exe", "Game")]
+    [InlineData("/home/user/Games/My Game/game.exe", "My Game")]
+    [InlineData(@"Z:\home\user\Game\game.exe", "Game")]
+    [InlineData(@"C:\game.exe", "game")]
+    [InlineData("/game.exe", "game")]
+    [InlineData("game.exe", "game")]
+    public void TitleFromExecutable_UsesTheFolderName_WhateverTheSeparatorAndHostOs(string path, string expected) =>
+        Assert.Equal(expected, PlayViewModel.TitleFromExecutable(path));
+
+    [Fact]
+    public async Task ControlsViewModel_OffersALightBarChoiceThatMatchesTheRuntime_AndHidesTriggerFollowUps()
+    {
+        LauncherStateStore state = StateWithBundledCatalog();
+        await state.EnsureRuntimeCatalogAsync();
+        LocalizationResolver localization = TemplateResolver();
+        ControlsViewModel controls = new(state, localization);
+
+        // larp-amd passes "off" to the runtime, so its default choice is "Desligada".
+        Assert.False(controls.IsLightbarCustom);
+        Assert.Contains("controls.lightbar_off", controls.LightbarModeOptions[0].Label, StringComparison.Ordinal);
+
+        // A custom colour is prefilled, previewed and stored without '#'; an unfinished one keeps the last valid colour.
+        controls.SelectedLightbarModeChoice = controls.LightbarModeOptions[1];
+        Assert.True(controls.IsLightbarCustom);
+        Assert.NotNull(controls.LightbarPreviewBrush);
+        controls.LightbarColorText = "#ff2e7e";
+        Assert.Equal("FF2E7E", state.Profile.DualSenseLightbar);
+        controls.LightbarColorText = "FF2";
+        Assert.True(controls.IsLightbarColorInvalid);
+        Assert.Null(controls.LightbarPreviewBrush);
+        Assert.Equal("FF2E7E", state.Profile.DualSenseLightbar);
+        controls.SelectedLightbarModeChoice = controls.LightbarModeOptions[0];
+        Assert.Equal("off", state.Profile.DualSenseLightbar);
+        Assert.False(controls.IsLightbarColorInvalid);
+
+        // LarpCity's bar follows the title unless a colour is set, so its default choice says so.
+        await state.ApplyInstallationAsync(ManagedInstallation("larpcity/windows-amd/v1.3.0", RuntimeIds.LarpCity, "windows-amd"));
+        Assert.Contains("controls.lightbar_follow_game", controls.LightbarModeOptions[0].Label, StringComparison.Ordinal);
+
+        // Trigger strength only while the adaptive triggers are on.
+        Assert.True(controls.ShowTriggerStrength);
+        controls.DualSenseTriggers = false;
+        Assert.False(controls.ShowTriggerStrength);
+
+        // Sensitivity reset.
+        controls.MouseSensitivity = 2.5;
+        Assert.False(controls.IsMouseSensitivityDefault);
+        controls.ResetMouseSensitivityCommand.Execute(null);
+        Assert.True(controls.IsMouseSensitivityDefault);
+        Assert.Equal(1.0, state.Profile.MouseSensitivity);
+    }
+
+    [Fact]
+    public async Task GraphicsViewModel_HidesSettingsThatDoNothing_AndAppliesTheRecommendedProfile()
+    {
+        LauncherStateStore state = StateWithBundledCatalog();
+        await state.EnsureRuntimeCatalogAsync();
+        LocalizationResolver localization = TemplateResolver();
+        GraphicsViewModel graphics = new(state, localization);
+
+        // No hardware yet: nothing to recommend.
+        Assert.False(graphics.HasRecommendation);
+
+        state.UpdateHardware(new HardwareProfile(HostOs.Windows, "CPU", 16, 32_768, 16_384, "RX 7900", GpuVendor.Amd, GpuArchitecture.Unknown, 16_384, null, null, true));
+        await state.ApplyInstallationAsync(ManagedInstallation("larpcity/windows-amd/v1.3.0", RuntimeIds.LarpCity, "windows-amd"));
+
+        // Reflex is NVIDIA-only even though LarpCity supports it.
+        Assert.False(graphics.ShowReflex);
+
+        // Frame-generation follow-ups only while frame generation is on; upscaler scale only with an upscaler.
+        graphics.SelectedFrameGenerationChoice = graphics.FrameGenerationOptions.Single(static o => o.Value == FrameGenerationMode.Off);
+        Assert.False(graphics.IsFrameGenerationOn);
+        Assert.False(graphics.ShowFrameGenMultiplierRow);
+        graphics.SelectedFrameGenerationChoice = graphics.FrameGenerationOptions.Single(static o => o.Value == FrameGenerationMode.Fsr2x);
+        Assert.True(graphics.IsFrameGenerationOn && graphics.ShowFrameGenMultiplierRow);
+        graphics.SelectedUpscalerChoice = graphics.UpscalerOptions.Single(static o => o.Value == UpscalerMode.Off);
+        Assert.False(graphics.ShowUpscalerScaleRow);
+
+        // One click back to what Play recommends for this PC.
+        Assert.True(graphics.HasRecommendation);
+        graphics.SelectedConsoleChoice = graphics.ConsoleOptions.Single(static o => o.Value == ConsoleProfile.SeriesS);
+        Assert.False(graphics.IsRecommendedApplied);
+        graphics.ApplyRecommendedCommand.Execute(null);
+        Assert.True(graphics.IsRecommendedApplied);
+
+        // The Advanced accordion starts collapsed.
+        Assert.False(graphics.IsAdvancedExpanded);
+        graphics.ToggleAdvancedExpandedCommand.Execute(null);
+        Assert.True(graphics.IsAdvancedExpanded);
+    }
+
+    [Fact]
     public async Task OptionChoiceViewModels_RebuildTranslatedLabelsWhenCatalogsLoadAfterConstruction()
     {
         // App.axaml.cs resolves MainWindowViewModel (and its child VMs) before InitializeStartupAsync calls LoadCatalogs.
@@ -626,7 +771,7 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         LocalizationResolver localization = new();
         ControlsViewModel controls = new(state, localization);
         GraphicsViewModel graphics = new(state, localization);
-        DiagnosticsViewModel diagnostics = new(state, Substitute.For<ILogBundler>(), localization, new WorkspacePaths(_tempDir, _tempDir));
+        DiagnosticsViewModel diagnostics = new(state, Substitute.For<ILogBundler>(), Substitute.For<IPlatformShell>(), localization, new WorkspacePaths(_tempDir, _tempDir));
 
         Assert.Contains(controls.TriggerStrengthOptions, static o => o.Label.StartsWith("[missing:", StringComparison.Ordinal));
 
@@ -665,7 +810,22 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         await vm.OpenRuntimeCatalogFolderAsync();
         Assert.True(Directory.Exists(paths.UserRuntimeCatalogDirectory));
         await shell.Received(1).RevealPathAsync(paths.UserRuntimeCatalogDirectory, Arg.Any<CancellationToken>());
+
+        // Each runtime links to its own project page (no hard-coded larp-amd button any more).
+        RuntimeCatalogEntry larpCity = vm.CatalogRuntimes.Single(static r => r.Id == RuntimeIds.LarpCity);
+        Assert.Equal("larpcity/larp", larpCity.SourceText);
+        Assert.True(larpCity.HasProjectUrl);
+        await vm.OpenRuntimeProjectCommand.ExecuteAsync(larpCity);
+        await shell.Received(1).OpenUrlAsync("https://git.larpcity.xyz/larpcity/larp", Arg.Any<CancellationToken>());
     }
+
+    [Theory]
+    [InlineData(RuntimeSourceKind.GitHub, null, null, "https://github.com/owner/repo")]
+    [InlineData(RuntimeSourceKind.Forgejo, "https://git.example.org/", null, "https://git.example.org/owner/repo")]
+    [InlineData(RuntimeSourceKind.Forgejo, null, null, null)]
+    [InlineData(RuntimeSourceKind.GitHub, null, "https://example.org/fork", "https://example.org/fork")]
+    public void SettingsViewModel_ProjectUrlPrefersTheHomepage_ThenTheRepository(RuntimeSourceKind kind, string? baseUrl, string? homepage, string? expected) =>
+        Assert.Equal(expected, SettingsViewModel.ProjectUrlOf(new RuntimeSource("owner", "repo", homepage, kind, baseUrl is null ? null : new Uri(baseUrl))));
 
     [Fact]
     public async Task ExperimentalRuntime_IsMarkedInUpdatesAndSettingsAndWarnsWhenSelected()
@@ -788,16 +948,20 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         PlayViewModel playVm = provider.GetRequiredService<PlayViewModel>();
         LauncherStateStore state = provider.GetRequiredService<LauncherStateStore>();
 
-        Assert.Equal(6, playVm.CarouselSlides.Count);
-        Assert.Equal(0, playVm.ActiveSlideIndex);
-        playVm.NextSlide();
-        Assert.Equal(1, playVm.ActiveSlideIndex);
-        playVm.PreviousSlide();
-        Assert.Equal(0, playVm.ActiveSlideIndex);
+        // No marketing slides: the library holds only titles the user added
+        Assert.Empty(playVm.LibraryTitles);
+        Assert.False(playVm.HasLibraryTitles);
 
+        await playVm.AddCustomTitleSlideAsync(string.Empty, @"D:\Local\Game\game.exe");
+        CarouselSlideItem added = Assert.Single(playVm.LibraryTitles);
+        Assert.Equal("Game", added.Title);
+        Assert.True(added.IsActive);
+        Assert.Equal("Game", playVm.GameTitle);
+
+        // Adding a cover for the same executable updates that entry instead of duplicating it
         await playVm.AddCustomTitleSlideAsync("My Title", @"D:\Local\Game\game.exe");
-        Assert.Equal(7, playVm.CarouselSlides.Count);
-        Assert.Equal("My Title", playVm.ActiveSlide?.Title);
+        Assert.Equal("My Title", Assert.Single(playVm.LibraryTitles).Title);
+        Assert.Equal("My Title", playVm.GameTitle);
 
         playVm.LocalInstallationPathInput = extRoot;
         await playVm.ImportLocalInstallationAsync();
@@ -901,8 +1065,11 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         await mainVm.Play.RefreshInstallationsAsync();
         Assert.Empty(mainVm.Play.Installations);
 
-        // 6 default carousel slides
-        Assert.Equal(6, mainVm.Play.CarouselSlides.Count);
+        Assert.Empty(mainVm.Play.LibraryTitles);
+        // No runtime yet: the hero says so first, before the missing title
+        Assert.Equal(PlayBlocker.Runtime, mainVm.Play.Blocker);
+        Assert.True(mainVm.Play.IsBlockedByRuntime);
+        Assert.False(mainVm.Play.IsReady);
         Assert.Contains(UpdatesViewModel.CurrentAppVersion.ToString(3), mainVm.AppVersionTag, StringComparison.Ordinal);
 
         // Collapsible sidebar toggles & persists
@@ -911,11 +1078,10 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         Assert.True(mainVm.IsSidebarCollapsed);
         Assert.Equal(86.0, mainVm.SidebarWidth);
 
-        // Collapsible Home alert/release groups
-        mainVm.Play.ToggleNotificationsExpanded();
-        Assert.False(mainVm.Play.IsNotificationsExpanded);
-        mainVm.Play.ToggleReleasesExpanded();
-        Assert.False(mainVm.Play.IsReleasesExpanded);
+        // Advanced (command line) starts collapsed
+        Assert.False(mainVm.Play.IsAdvancedExpanded);
+        mainVm.Play.ToggleAdvancedExpanded();
+        Assert.True(mainVm.Play.IsAdvancedExpanded);
 
         // Clicking a notification navigates directly and closes drawer
         mainVm.ToggleNotifications();
@@ -1154,6 +1320,93 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
             .Returns(Result<LarpReleaseInfo?>.Success(null));
         await vm.CheckForUpdatesAsync();
         Assert.Contains("updates.self_up_to_date", vm.SelfUpdateMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UpdatesViewModel_MarksInstalledAndActiveVersions_AndOnlyOffersActionsThatDoSomething()
+    {
+        static LarpReleaseInfo Release(string tag, int daysAgo) => new(
+            tag, tag, DateTimeOffset.UtcNow.AddDays(-daysAgo), string.Empty,
+            [new ReleaseAssetInfo($"larp-amd-{tag}.zip", 1, "https://example.invalid/" + tag, "sha256:" + new string('a', 64))]);
+
+        LarpReleaseInfo newest = Release("amd-4.7", 1);
+        LarpReleaseInfo current = Release("amd-4.6", 5);
+        LarpReleaseInfo older = Release("amd-4.5", 9);
+        static LocalLarpInstallation Installed(string tag) => new(
+            "larp-amd/" + tag, tag, "C:/ll/runtimes/larp-amd/" + tag, "C:/ll/runtimes/larp-amd/" + tag + "/bin/larp.exe",
+            "C:/ll/data", "C:/ll/data/options.ini", IsManaged: true, RuntimeId: RuntimeIds.LarpAmd, ChannelId: "windows-amd");
+
+        LocalLarpInstallation installedCurrent = Installed("amd-4.6");
+        LocalLarpInstallation installedOlder = Installed("amd-4.5");
+        LocalLarpInstallation active = installedCurrent;
+
+        ILarpUpdateService larpUpdater = Substitute.For<ILarpUpdateService>();
+        larpUpdater.FetchReleasesAsync(Arg.Any<RuntimeManifest>(), Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<LarpReleaseInfo>>.Success([newest, current, older]));
+        ILarpRuntimeManager runtimeManager = Substitute.For<ILarpRuntimeManager>();
+        runtimeManager.GetInstallationsAsync(Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<LocalLarpInstallation>>.Success([installedCurrent, installedOlder]));
+        runtimeManager.GetActiveInstallationAsync(Arg.Any<CancellationToken>())
+            .Returns(_ => Result<LocalLarpInstallation?>.Success(active));
+        runtimeManager.ActivateTagAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                active = call.Arg<string>() == installedOlder.Id ? installedOlder : installedCurrent;
+                return Result.Success();
+            });
+
+        UpdatesViewModel vm = new(larpUpdater, runtimeManager, Substitute.For<ISelfUpdateService>(), new LocalizationResolver(), StateWithBundledCatalog(), Substitute.For<IAppShutdown>());
+        await vm.RefreshLocalStateAsync();
+        vm.SelectedRuntime = vm.RuntimeOptions.Single(o => o.Manifest.Id == RuntimeIds.LarpAmd);
+        await vm.CheckForUpdatesAsync();
+
+        // Installed list: one row "in use", the other offers "Usar"
+        Assert.Equal(2, vm.InstalledRows.Count);
+        Assert.True(vm.InstalledRows.Single(r => r.Choice.Installation.Id == installedCurrent.Id).IsActive);
+        Assert.True(vm.InstalledRows.Single(r => r.Choice.Installation.Id == installedOlder.Id).CanUse);
+
+        // Release list: newest is "latest" and installable; idle "ready" text is not shown as an action status
+        Assert.Equal(["amd-4.7", "amd-4.6", "amd-4.5"], vm.ReleaseItems.Select(r => r.TagName));
+        Assert.True(vm.ReleaseItems[0].IsLatest);
+        Assert.False(vm.ReleaseItems[0].IsInstalled);
+        Assert.True(vm.ReleaseItems[1].IsActive);
+        Assert.False(vm.ReleaseItems[1].ShowInstalled);
+        Assert.True(vm.ReleaseItems[2].ShowInstalled);
+        Assert.Same(newest, vm.SelectedRelease);
+        Assert.True(vm.CanInstallSelected);
+        Assert.False(vm.CanUseSelectedRelease);
+        Assert.False(vm.HasActionStatus);
+        Assert.Contains("updates.install_tag", vm.InstallButtonText, StringComparison.Ordinal);
+
+        // The version in use: nothing to install and nothing to switch to
+        vm.SelectedReleaseItem = vm.ReleaseItems[1];
+        Assert.Same(current, vm.SelectedRelease);
+        Assert.False(vm.CanInstallSelected);
+        Assert.False(vm.CanUseSelectedRelease);
+        Assert.True(vm.IsSelectedReleaseActive);
+        Assert.Contains("updates.already_installed", vm.InstallButtonText, StringComparison.Ordinal);
+
+        // Installed but not in use: no reinstall, one click to switch
+        vm.SelectedReleaseItem = vm.ReleaseItems[2];
+        Assert.False(vm.CanInstallSelected);
+        Assert.True(vm.CanUseSelectedRelease);
+        await vm.UseSelectedReleaseAsync();
+        await runtimeManager.Received(1).ActivateTagAsync(installedOlder.Id, Arg.Any<CancellationToken>());
+        Assert.True(vm.InstalledRows.Single(r => r.Choice.Installation.Id == installedOlder.Id).IsActive);
+        Assert.True(vm.ReleaseItems.Single(r => r.TagName == "amd-4.5").IsActive);
+        Assert.True(vm.IsActionStatusSuccess);
+        Assert.False(vm.IsActionStatusError);
+
+        // Using the row already in use does nothing
+        await vm.UseInstallationAsync(vm.InstalledRows.Single(r => r.IsActive));
+        await runtimeManager.Received(1).ActivateTagAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+
+        // A failed fetch keeps the old list and shows a list notice, never an action error
+        larpUpdater.FetchReleasesAsync(Arg.Any<RuntimeManifest>(), Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<LarpReleaseInfo>>.Failure("github.offline", "GitHub offline"));
+        await vm.CheckForUpdatesAsync();
+        Assert.True(vm.HasListNotice);
+        Assert.False(vm.HasActionStatus);
     }
 
     [Fact]

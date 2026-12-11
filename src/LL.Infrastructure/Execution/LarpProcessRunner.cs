@@ -7,6 +7,7 @@ using LL.Core.Diagnostics;
 using LL.Core.Runtimes;
 using LL.Core.Updates;
 using LL.Infrastructure.System;
+using LL.Infrastructure.Updates;
 
 namespace LL.Infrastructure.Execution;
 
@@ -74,6 +75,19 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
                 $"Title executable '{titleExecutable}' was not found. Select the game folder that contains {LarpConfigMapper.TitleExecutableName}.");
         }
 
+        // A runtime whose zip leaves part of itself out (VODKA: Direct3D 12 Agility SDK...) is completed first.
+        if (_runtimeCatalog is not null
+            && (await _runtimeCatalog.GetCatalogAsync(cancellationToken).ConfigureAwait(false)).Catalog.Find(layout.RuntimeId) is { PackageLayout.Setup: not null } setupRuntime)
+        {
+            Result setup = await new RuntimePackageSetup(_processExecutor)
+                .EnsureAsync(layout.RootPath, setupRuntime.PackageLayout, outputLog, cancellationToken)
+                .ConfigureAwait(false);
+            if (setup.IsFailure)
+            {
+                return Result<LarpRunOutcome>.Failure(setup.Error!);
+            }
+        }
+
         if (_runtimeManager is not null
             && await _runtimeManager.AdoptLocalSavesAsync(cancellationToken).ConfigureAwait(false) is { IsSuccess: true, Value: { } adopted })
         {
@@ -100,6 +114,12 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
         foreach (KeyValuePair<string, string> kvp in optionsEnv.Variables)
         {
             env[kvp.Key] = kvp.Value;
+        }
+
+        if (_runtimeCatalog is not null
+            && (await _runtimeCatalog.GetCatalogAsync(cancellationToken).ConfigureAwait(false)).Catalog.Find(layout.RuntimeId) is { } launchedRuntime)
+        {
+            RuntimeLaunchPlanner.ApplyMfgUnlockerPath(launchedRuntime.Capabilities, env, binDirectory, File.Exists);
         }
 
         if (await ReadsUserEnvFileAsync(layout.RuntimeId, cancellationToken).ConfigureAwait(false))
