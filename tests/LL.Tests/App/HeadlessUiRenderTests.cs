@@ -489,6 +489,27 @@ public sealed class HeadlessUiRenderTests
                 graphicsFrame.Save(Path.Combine(scratchDir, "v11_graphics.png"));
             }
 
+            // Graphics: settings rows grouped in cards; the bottom (memory, runtime extras) and the light theme
+            sv.ScrollToEnd();
+            PumpFrames();
+            using (Bitmap? graphicsBottomFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(graphicsBottomFrame);
+                graphicsBottomFrame.Save(Path.Combine(scratchDir, "v14_graphics_bottom.png"));
+            }
+
+            sv.ScrollToHome();
+            Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
+            PumpFrames();
+            using (Bitmap? graphicsLightFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(graphicsLightFrame);
+                graphicsLightFrame.Save(Path.Combine(scratchDir, "v14_graphics_light.png"));
+            }
+
+            Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
+            PumpFrames();
+
             // M5: Controls for LarpCity in pt-BR (verifies DualSense touchpad, haptics & trigger strength labels)
             string larpCityExeDir = Path.Combine(tempWs, "runtimes", LL.Core.Runtimes.RuntimeIds.LarpCity, "windows-amd", "v1.3.0", "bin");
             Directory.CreateDirectory(Path.Combine(larpCityExeDir, "shader-replace"));

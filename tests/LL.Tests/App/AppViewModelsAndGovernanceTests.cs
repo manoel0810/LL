@@ -616,6 +616,45 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
     }
 
     [Fact]
+    public async Task GraphicsViewModel_HidesSettingsThatDoNothing_AndAppliesTheRecommendedProfile()
+    {
+        LauncherStateStore state = StateWithBundledCatalog();
+        await state.EnsureRuntimeCatalogAsync();
+        LocalizationResolver localization = TemplateResolver();
+        GraphicsViewModel graphics = new(state, localization);
+
+        // No hardware yet: nothing to recommend.
+        Assert.False(graphics.HasRecommendation);
+
+        state.UpdateHardware(new HardwareProfile(HostOs.Windows, "CPU", 16, 32_768, 16_384, "RX 7900", GpuVendor.Amd, GpuArchitecture.Unknown, 16_384, null, null, true));
+        await state.ApplyInstallationAsync(ManagedInstallation("larpcity/windows-amd/v1.3.0", RuntimeIds.LarpCity, "windows-amd"));
+
+        // Reflex is NVIDIA-only even though LarpCity supports it.
+        Assert.False(graphics.ShowReflex);
+
+        // Frame-generation follow-ups only while frame generation is on; upscaler scale only with an upscaler.
+        graphics.SelectedFrameGenerationChoice = graphics.FrameGenerationOptions.Single(static o => o.Value == FrameGenerationMode.Off);
+        Assert.False(graphics.IsFrameGenerationOn);
+        Assert.False(graphics.ShowFrameGenMultiplierRow);
+        graphics.SelectedFrameGenerationChoice = graphics.FrameGenerationOptions.Single(static o => o.Value == FrameGenerationMode.Fsr2x);
+        Assert.True(graphics.IsFrameGenerationOn && graphics.ShowFrameGenMultiplierRow);
+        graphics.SelectedUpscalerChoice = graphics.UpscalerOptions.Single(static o => o.Value == UpscalerMode.Off);
+        Assert.False(graphics.ShowUpscalerScaleRow);
+
+        // One click back to what Play recommends for this PC.
+        Assert.True(graphics.HasRecommendation);
+        graphics.SelectedConsoleChoice = graphics.ConsoleOptions.Single(static o => o.Value == ConsoleProfile.SeriesS);
+        Assert.False(graphics.IsRecommendedApplied);
+        graphics.ApplyRecommendedCommand.Execute(null);
+        Assert.True(graphics.IsRecommendedApplied);
+
+        // The Advanced accordion starts collapsed.
+        Assert.False(graphics.IsAdvancedExpanded);
+        graphics.ToggleAdvancedExpandedCommand.Execute(null);
+        Assert.True(graphics.IsAdvancedExpanded);
+    }
+
+    [Fact]
     public async Task OptionChoiceViewModels_RebuildTranslatedLabelsWhenCatalogsLoadAfterConstruction()
     {
         // App.axaml.cs resolves MainWindowViewModel (and its child VMs) before InitializeStartupAsync calls LoadCatalogs.
