@@ -810,7 +810,22 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         await vm.OpenRuntimeCatalogFolderAsync();
         Assert.True(Directory.Exists(paths.UserRuntimeCatalogDirectory));
         await shell.Received(1).RevealPathAsync(paths.UserRuntimeCatalogDirectory, Arg.Any<CancellationToken>());
+
+        // Each runtime links to its own project page (no hard-coded larp-amd button any more).
+        RuntimeCatalogEntry larpCity = vm.CatalogRuntimes.Single(static r => r.Id == RuntimeIds.LarpCity);
+        Assert.Equal("larpcity/larp", larpCity.SourceText);
+        Assert.True(larpCity.HasProjectUrl);
+        await vm.OpenRuntimeProjectCommand.ExecuteAsync(larpCity);
+        await shell.Received(1).OpenUrlAsync("https://git.larpcity.xyz/larpcity/larp", Arg.Any<CancellationToken>());
     }
+
+    [Theory]
+    [InlineData(RuntimeSourceKind.GitHub, null, null, "https://github.com/owner/repo")]
+    [InlineData(RuntimeSourceKind.Forgejo, "https://git.example.org/", null, "https://git.example.org/owner/repo")]
+    [InlineData(RuntimeSourceKind.Forgejo, null, null, null)]
+    [InlineData(RuntimeSourceKind.GitHub, null, "https://example.org/fork", "https://example.org/fork")]
+    public void SettingsViewModel_ProjectUrlPrefersTheHomepage_ThenTheRepository(RuntimeSourceKind kind, string? baseUrl, string? homepage, string? expected) =>
+        Assert.Equal(expected, SettingsViewModel.ProjectUrlOf(new RuntimeSource("owner", "repo", homepage, kind, baseUrl is null ? null : new Uri(baseUrl))));
 
     [Fact]
     public async Task ExperimentalRuntime_IsMarkedInUpdatesAndSettingsAndWarnsWhenSelected()

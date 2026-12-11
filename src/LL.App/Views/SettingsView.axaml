@@ -4,102 +4,166 @@
              xmlns:loc="clr-namespace:LL.App.Localization"
              xmlns:abs="clr-namespace:LL.Core.Abstractions;assembly=LL.Core"
              x:Class="LL.App.Views.SettingsView"
-             x:DataType="vm:SettingsViewModel">
+             x:DataType="vm:SettingsViewModel"
+             x:Name="Root">
 
-  <Border Classes="ll-card">
-    <StackPanel Spacing="18">
-      <StackPanel Spacing="4">
-        <TextBlock Classes="ll-section-title" Text="{loc:Tr settings.title}" />
-        <TextBlock Classes="ll-muted" Text="{loc:Tr settings.subtitle}" />
+  <StackPanel Spacing="18">
+
+    <!-- Appearance -->
+    <Border Classes="ll-card">
+      <StackPanel Classes="ll-settings">
+        <TextBlock Classes="ll-section-title" Text="{loc:Tr settings.section_appearance}" />
+
+        <Grid Classes="ll-setting-row" ColumnDefinitions="*,Auto">
+          <StackPanel>
+            <TextBlock Classes="ll-setting-label" Text="{loc:Tr settings.language}" />
+            <TextBlock Classes="ll-setting-hint" Text="{loc:Tr settings.language_hint}" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <ComboBox Classes="ll-combo"
+                      Width="250"
+                      ItemsSource="{Binding LocaleOptions}"
+                      SelectedItem="{Binding SelectedLocale}"
+                      DisplayMemberBinding="{Binding DisplayLabel}" />
+            <Button Classes="ll-secondary ll-icon"
+                    FontSize="17"
+                    ToolTip.Tip="{loc:Tr settings.reload_locales}"
+                    Command="{Binding ReloadLocalesCommand}"
+                    Content="↻" />
+          </StackPanel>
+        </Grid>
+
+        <Grid Classes="ll-setting-row" ColumnDefinitions="*,Auto">
+          <StackPanel>
+            <TextBlock Classes="ll-setting-label" Text="{loc:Tr settings.theme}" />
+            <TextBlock Classes="ll-setting-hint" Text="{loc:Tr settings.theme_hint}" />
+          </StackPanel>
+          <ComboBox Grid.Column="1"
+                    Classes="ll-combo ll-setting-control"
+                    ItemsSource="{Binding ThemeOptions}"
+                    SelectedItem="{Binding SelectedTheme}"
+                    DisplayMemberBinding="{Binding DisplayName}" />
+        </Grid>
       </StackPanel>
+    </Border>
 
-      <!-- Setup wizard -->
-      <StackPanel Spacing="6">
-        <TextBlock Classes="ll-subhead" Text="{loc:Tr settings.wizard_label}" />
-        <Button Classes="ll-secondary"
-                HorizontalAlignment="Left"
-                Command="{Binding OpenSetupWizardCommand}"
-                Content="{loc:Tr settings.wizard_open}" />
-        <TextBlock Classes="ll-muted" Text="{loc:Tr settings.wizard_hint}" />
+    <!-- Setup and compatibility -->
+    <Border Classes="ll-card">
+      <StackPanel Classes="ll-settings">
+        <TextBlock Classes="ll-section-title" Text="{loc:Tr settings.section_setup}" />
+
+        <Grid Classes="ll-setting-row" ColumnDefinitions="*,Auto">
+          <StackPanel>
+            <TextBlock Classes="ll-setting-label" Text="{loc:Tr settings.wizard_label}" />
+            <TextBlock Classes="ll-setting-hint" Text="{loc:Tr settings.wizard_hint}" />
+          </StackPanel>
+          <Button Grid.Column="1" Classes="ll-secondary" VerticalAlignment="Center"
+                  Command="{Binding OpenSetupWizardCommand}"
+                  Content="{loc:Tr settings.wizard_open}" />
+        </Grid>
+
+        <!-- Only outside Windows: larp.exe then runs through Wine / Proton / CrossOver -->
+        <Grid Classes="ll-setting-row" ColumnDefinitions="*,Auto" IsVisible="{x:Static vm:SettingsViewModel.IsCompatibilityWrapperRelevant}">
+          <StackPanel>
+            <TextBlock Classes="ll-setting-label" Text="{loc:Tr settings.wrapper_label}" />
+            <TextBlock Classes="ll-setting-hint" Text="{loc:Tr settings.wrapper_hint}" />
+          </StackPanel>
+          <TextBox Grid.Column="1" Classes="ll-input ll-mono ll-setting-control" Watermark="{loc:Tr settings.wrapper_watermark}" Text="{Binding CompatibilityWrapperPath}" />
+        </Grid>
       </StackPanel>
+    </Border>
 
-      <!-- Language Selector (Dynamic External JSON Discovery) -->
-      <StackPanel Spacing="6">
-        <TextBlock Classes="ll-subhead" Text="{loc:Tr settings.language}" />
-        <WrapPanel Orientation="Horizontal">
-          <ComboBox Classes="ll-combo"
-                    Margin="0,0,10,8"
-                    MinWidth="260"
-                    ItemsSource="{Binding LocaleOptions}"
-                    SelectedItem="{Binding SelectedLocale}"
-                    DisplayMemberBinding="{Binding DisplayLabel}" />
-          <Button Classes="ll-secondary"
-                  Margin="0,0,0,8"
-                  Command="{Binding ReloadLocalesCommand}"
-                  Content="{loc:Tr settings.reload_locales}" />
-        </WrapPanel>
-        <TextBlock Classes="ll-muted" Text="{loc:Tr settings.language_hint}" />
+    <!-- Storage: where LL keeps everything, and how saves / shader caches behave -->
+    <Border Classes="ll-card">
+      <StackPanel Classes="ll-settings">
+        <TextBlock Classes="ll-section-title" Text="{loc:Tr settings.section_storage}" />
+
+        <Grid Classes="ll-setting-row" ColumnDefinitions="*,Auto">
+          <StackPanel>
+            <TextBlock Classes="ll-setting-label" Text="{loc:Tr settings.workspace_label}" />
+            <TextBlock Classes="ll-mono ll-muted" FontSize="12" Margin="0,2,0,0"
+                       TextTrimming="PrefixCharacterEllipsis"
+                       ToolTip.Tip="{Binding WorkspaceDirectory}"
+                       Text="{Binding WorkspaceDirectory}" />
+          </StackPanel>
+          <Button Grid.Column="1" Classes="ll-secondary" VerticalAlignment="Center"
+                  Command="{Binding OpenWorkspaceCommand}"
+                  Content="{loc:Tr settings.open_folder}" />
+        </Grid>
+
+        <StackPanel>
+          <TextBlock Classes="ll-setting-label" Text="{loc:Tr settings.saves_shared_title}" />
+          <TextBlock Classes="ll-setting-hint" Text="{loc:Tr settings.saves_shared_hint}" />
+        </StackPanel>
+
+        <StackPanel>
+          <TextBlock Classes="ll-setting-label" Text="{loc:Tr settings.shader_cache_title}" />
+          <TextBlock Classes="ll-setting-hint" Text="{loc:Tr settings.shader_cache_hint}" />
+        </StackPanel>
       </StackPanel>
+    </Border>
 
-      <!-- Theme Selector -->
-      <StackPanel Spacing="6">
-        <TextBlock Classes="ll-subhead" Text="{loc:Tr settings.theme}" />
-        <ComboBox Classes="ll-combo"
-                  ItemsSource="{Binding ThemeOptions}"
-                  SelectedItem="{Binding SelectedTheme}"
-                  DisplayMemberBinding="{Binding DisplayName}" />
-        <TextBlock Classes="ll-muted" Text="{loc:Tr settings.theme_hint}" />
-      </StackPanel>
+    <!-- Runtime catalog: bundled manifests plus the user's own (forks), with files that failed to load -->
+    <Border Classes="ll-card">
+      <StackPanel Spacing="14">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+          <StackPanel Spacing="4" VerticalAlignment="Center">
+            <TextBlock Classes="ll-section-title" Text="{loc:Tr settings.catalog_title}" />
+            <TextBlock Classes="ll-muted" FontSize="12.5" TextWrapping="Wrap" Text="{loc:Tr settings.catalog_hint}" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Button Classes="ll-secondary"
+                    ToolTip.Tip="{Binding UserCatalogDirectory}"
+                    Command="{Binding OpenRuntimeCatalogFolderCommand}"
+                    Content="{loc:Tr settings.catalog_open_folder}" />
+            <Button Classes="ll-secondary ll-icon"
+                    FontSize="17"
+                    ToolTip.Tip="{loc:Tr settings.catalog_reload}"
+                    Command="{Binding ReloadRuntimeCatalogCommand}"
+                    Content="↻" />
+          </StackPanel>
+        </Grid>
 
-      <!-- Saves are shared by every runtime; each runtime keeps its own shader cache -->
-      <StackPanel Spacing="6">
-        <TextBlock Classes="ll-subhead" Text="{loc:Tr settings.storage_title}" />
-        <TextBlock Classes="ll-muted" TextWrapping="Wrap" Text="{loc:Tr settings.saves_shared_hint}" />
-        <TextBlock Classes="ll-muted" TextWrapping="Wrap" Text="{loc:Tr settings.shader_cache_hint}" />
-      </StackPanel>
-
-      <!-- Compatibility Wrapper (macOS / Linux) -->
-      <StackPanel Spacing="6">
-        <TextBlock Classes="ll-subhead" Text="{loc:Tr settings.wrapper_label}" />
-        <TextBox Classes="ll-input" Text="{Binding CompatibilityWrapperPath}" />
-        <TextBlock Classes="ll-muted" Text="{loc:Tr settings.wrapper_hint}" />
-      </StackPanel>
-
-      <!-- Runtime catalog: bundled manifests plus the user's own (forks), with files that failed to load -->
-      <StackPanel Spacing="8">
-        <TextBlock Classes="ll-subhead" Text="{loc:Tr settings.catalog_title}" />
-        <TextBlock Classes="ll-muted" TextWrapping="Wrap" Text="{loc:Tr settings.catalog_hint}" />
         <ItemsControl ItemsSource="{Binding CatalogRuntimes}">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate>
-              <StackPanel Spacing="6" />
+              <StackPanel Spacing="8" />
             </ItemsPanelTemplate>
           </ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="vm:RuntimeCatalogEntry">
-              <Border Classes="ll-card-soft">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                  <StackPanel Spacing="2">
+              <Border Classes="ll-row">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                  <StackPanel Spacing="3" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                      <TextBlock FontWeight="SemiBold" VerticalAlignment="Center" Text="{Binding DisplayName}" />
-                      <TextBlock Classes="ll-mono ll-muted" VerticalAlignment="Center" Text="{Binding Id}" />
+                      <TextBlock FontWeight="SemiBold" VerticalAlignment="Center" ToolTip.Tip="{Binding Id}" Text="{Binding DisplayName}" />
                       <Border Classes="ll-experimental-badge" IsVisible="{Binding IsExperimental}">
                         <TextBlock Classes="ll-origin-label" Text="{loc:Tr runtime.badge_experimental}" />
                       </Border>
                     </StackPanel>
-                    <TextBlock Classes="ll-muted" TextWrapping="Wrap" Text="{Binding ChannelsText}" />
+                    <TextBlock Classes="ll-muted" FontSize="12" TextWrapping="Wrap" Text="{Binding ChannelsText}" />
                   </StackPanel>
-                  <Border Grid.Column="1" Classes="ll-origin-badge managed" IsVisible="{Binding IsBuiltIn}">
+                  <Border Grid.Column="1" Classes="ll-origin-badge managed" VerticalAlignment="Center" IsVisible="{Binding IsBuiltIn}">
                     <TextBlock Classes="ll-origin-label" Text="{Binding OriginLabel}" />
                   </Border>
-                  <Border Grid.Column="1" Classes="ll-origin-badge local" IsVisible="{Binding !IsBuiltIn}">
+                  <Border Grid.Column="1" Classes="ll-origin-badge local" VerticalAlignment="Center" IsVisible="{Binding !IsBuiltIn}">
                     <TextBlock Classes="ll-origin-label" Text="{Binding OriginLabel}" />
                   </Border>
+                  <Button Grid.Column="2"
+                          Classes="ll-secondary ll-icon"
+                          VerticalAlignment="Center"
+                          IsVisible="{Binding HasProjectUrl}"
+                          ToolTip.Tip="{Binding SourceText}"
+                          Command="{Binding #Root.((vm:SettingsViewModel)DataContext).OpenRuntimeProjectCommand}"
+                          CommandParameter="{Binding}"
+                          FontSize="16"
+                          Content="↗" />
                 </Grid>
               </Border>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
+
         <Border Classes="ll-banner-warn" IsVisible="{Binding HasCatalogIssues}">
           <StackPanel Spacing="6">
             <TextBlock Foreground="{DynamicResource LlWarningFgBrush}" FontWeight="SemiBold" Text="{loc:Tr settings.catalog_issues_title}" />
@@ -115,34 +179,9 @@
             </ItemsControl>
           </StackPanel>
         </Border>
-        <TextBlock Classes="ll-mono" TextWrapping="Wrap" Text="{Binding UserCatalogDirectory}" />
-        <WrapPanel Orientation="Horizontal">
-          <Button Classes="ll-secondary"
-                  Margin="0,0,10,0"
-                  Command="{Binding OpenRuntimeCatalogFolderCommand}"
-                  Content="{loc:Tr settings.catalog_open_folder}" />
-          <Button Classes="ll-secondary"
-                  Command="{Binding ReloadRuntimeCatalogCommand}"
-                  Content="{loc:Tr settings.catalog_reload}" />
-        </WrapPanel>
-        <TextBlock Classes="ll-muted" TextWrapping="Wrap" Text="{Binding CatalogStatus}" />
-      </StackPanel>
 
-      <!-- Workspace Directory & Repository Links -->
-      <StackPanel Spacing="6">
-        <TextBlock Classes="ll-subhead" Text="{loc:Tr settings.workspace_label}" />
-        <TextBlock Classes="ll-mono" Text="{Binding WorkspaceDirectory}" TextWrapping="Wrap" />
-        <WrapPanel Orientation="Horizontal">
-          <Button Classes="ll-secondary"
-                  Margin="0,8,10,0"
-                  Command="{Binding OpenWorkspaceCommand}"
-                  Content="{loc:Tr settings.open_workspace}" />
-          <Button Classes="ll-secondary"
-                  Margin="0,8,0,0"
-                  Command="{Binding OpenLarpRepoCommand}"
-                  Content="{loc:Tr settings.open_larp_repo}" />
-        </WrapPanel>
+        <TextBlock Classes="ll-muted" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding CatalogStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Text="{Binding CatalogStatus}" />
       </StackPanel>
-    </StackPanel>
-  </Border>
+    </Border>
+  </StackPanel>
 </UserControl>

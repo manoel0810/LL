@@ -271,11 +271,13 @@
 
       <!-- Main Viewport + Floating Notifications Drawer -->
       <Grid>
-        <ScrollViewer HorizontalScrollBarVisibility="Disabled"
+        <ScrollViewer x:Name="MainScroll"
+                      HorizontalScrollBarVisibility="Disabled"
                       VerticalScrollBarVisibility="Auto"
                       Padding="0">
           <Border Padding="24,20">
-            <TransitioningContentControl HorizontalAlignment="Stretch"
+            <TransitioningContentControl x:Name="MainContent"
+                                         HorizontalAlignment="Stretch"
                                          ClipToBounds="True"
                                          Content="{Binding CurrentContent}">
               <TransitioningContentControl.PageTransition>

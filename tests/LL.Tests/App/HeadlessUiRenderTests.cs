@@ -431,7 +431,19 @@ public sealed class HeadlessUiRenderTests
             using (Bitmap? settingsFrame = window.CaptureRenderedFrame())
             {
                 Assert.NotNull(settingsFrame);
+                settingsFrame.Save(Path.Combine(scratchDir, "v17_settings_top.png"));
             }
+
+            Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
+            PumpFrames();
+            using (Bitmap? settingsLightFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(settingsLightFrame);
+                settingsLightFrame.Save(Path.Combine(scratchDir, "v17_settings_light.png"));
+            }
+
+            Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
+            PumpFrames();
 
             // M4: runtime catalog card (every bundled runtime, no skipped files)
             Assert.Equal(4, mainVm.Settings.CatalogRuntimes.Count);
