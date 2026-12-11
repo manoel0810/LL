@@ -57,7 +57,14 @@ public static class ServiceCollectionExtensions
             sp.GetRequiredService<WorkspacePaths>(),
             useRecycleBin: true,
             sp.GetRequiredService<IRuntimeCatalogService>()));
-        services.AddSingleton<ILarpUpdateService, LarpUpdateService>();
+        services.AddSingleton(sp => new RuntimePackageSetup(sp.GetRequiredService<IProcessExecutor>()));
+        services.AddSingleton<ILarpUpdateService>(sp => new LarpUpdateService(
+            sp.GetRequiredService<IGitHubReleaseClient>(),
+            sp.GetRequiredService<ILarpRuntimeManager>(),
+            sp.GetRequiredService<WorkspacePaths>(),
+            sp.GetService<LarpRepositoryOptions>(),
+            sp.GetService<RuntimeAdapterRegistry>(),
+            sp.GetRequiredService<RuntimePackageSetup>()));
         services.AddSingleton<ISelfUpdateService, SelfUpdateService>();
         services.AddSingleton<ILarpProcessRunner>(sp => new LarpProcessRunner(
             sp.GetRequiredService<IProcessExecutor>(),

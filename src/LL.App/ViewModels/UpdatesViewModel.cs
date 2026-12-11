@@ -464,12 +464,21 @@ public sealed partial class UpdatesViewModel : ViewModelBase
 
         LarpReleaseInfo release = SelectedRelease;
         LocalLarpInstallation? updateBase = UseUpdatePackage && CanUseUpdatePackage ? _updateBase : null;
+        // A package that finishes itself (VODKA's get-runtimes.ps1) can download for minutes: show what it is doing.
+        Progress<string> setupOutput = new(line =>
+        {
+            if (!string.IsNullOrWhiteSpace(line))
+            {
+                SetStatus("updates.status_setup", new Dictionary<string, string> { ["line"] = line.Trim() });
+            }
+        });
         RuntimeInstallRequest request = new(
             runtime,
             channel,
             release,
             updateBase is null ? RuntimeInstallMode.Full : RuntimeInstallMode.IncrementalUpdate,
-            updateBase?.Id);
+            updateBase?.Id,
+            SetupOutput: setupOutput);
 
         IsBusy = true;
         DownloadProgress = 0;
@@ -851,6 +860,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
             "runtime.asset_not_found" or "runtime.asset_ambiguous" => "updates.error_asset_not_found",
             "runtime.update_base_not_found" or "runtime.update_base_mismatch" or "runtime.update_base_required" => "updates.error_update_base",
             "runtime.package_invalid" => "updates.error_package_invalid",
+            "runtime.setup_failed" or "runtime.setup_unsupported" => "updates.error_setup_failed",
             _ => null
         };
 
@@ -863,7 +873,9 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         SetStatus(key, new Dictionary<string, string>
         {
             ["channel"] = RuntimeText.Channel(_localization, channel),
-            ["executable"] = string.Join(" / ", runtime.PackageLayout.ExecutableRelativePaths)
+            ["executable"] = string.Join(" / ", runtime.PackageLayout.ExecutableRelativePaths),
+            ["script"] = runtime.PackageLayout.Setup?.ScriptRelativePath ?? string.Empty,
+            ["reason"] = error?.Message ?? string.Empty
         });
     }
 

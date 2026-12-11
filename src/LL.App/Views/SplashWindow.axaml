@@ -1,0 +1,82 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:LL.App.ViewModels"
+        xmlns:loc="clr-namespace:LL.App.Localization"
+        x:Class="LL.App.Views.SplashWindow"
+        x:DataType="vm:SplashViewModel"
+        Title="{loc:Tr app.title}"
+        Icon="avares://LL.App/Assets/ll-icon.png"
+        Width="420"
+        Height="250"
+        CanResize="False"
+        SystemDecorations="None"
+        TransparencyLevelHint="Transparent"
+        Background="Transparent"
+        WindowStartupLocation="CenterScreen">
+
+  <!-- Startup splash: shown while the main window, its view models and the first local scan are prepared. -->
+  <Border Background="{DynamicResource LlSurfaceBrush}"
+          BorderBrush="{DynamicResource LlBorderBrush}"
+          BorderThickness="1"
+          CornerRadius="{DynamicResource LlRadiusCard}"
+          Padding="32,28">
+    <Grid RowDefinitions="*,Auto,Auto">
+      <StackPanel Grid.Row="0"
+                  Orientation="Horizontal"
+                  Spacing="16"
+                  VerticalAlignment="Center">
+        <Border Width="64"
+                Height="64"
+                CornerRadius="18"
+                Background="{DynamicResource LlBgBrush}"
+                BorderBrush="{DynamicResource LlBorderStrongBrush}"
+                BorderThickness="1.5">
+          <Viewbox Width="44" Height="44">
+            <Canvas Width="34" Height="34">
+              <Path Canvas.Left="7"
+                    Canvas.Top="7"
+                    Fill="{DynamicResource LlGradientAccentBrush}"
+                    Data="M 0,1 L 5,1 L 5,17 L 12,17 L 10,21 L 0,21 Z" />
+              <Path Canvas.Left="14"
+                    Canvas.Top="4"
+                    Fill="{DynamicResource LlGradientAccentBrush}"
+                    Data="M 0,0 L 5,0 L 5,14 L 12,14 L 10,18 L 0,18 Z" />
+            </Canvas>
+          </Viewbox>
+        </Border>
+
+        <StackPanel VerticalAlignment="Center" Spacing="2">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="{loc:Tr app.brand_short}"
+                       FontFamily="{DynamicResource LlFontDisplay}"
+                       FontWeight="Black"
+                       FontSize="30"
+                       Foreground="{DynamicResource LlInkBrush}" />
+            <Border Classes="ll-banner-info" Padding="6,1" CornerRadius="6" VerticalAlignment="Center">
+              <TextBlock Classes="ll-mono"
+                         FontSize="11"
+                         Foreground="{DynamicResource LlInfoFgBrush}"
+                         Text="{Binding VersionTag}" />
+            </Border>
+          </StackPanel>
+          <TextBlock Text="{loc:Tr app.brand_tagline}"
+                     FontFamily="{DynamicResource LlFontBody}"
+                     FontWeight="SemiBold"
+                     FontSize="12"
+                     LetterSpacing="2"
+                     Foreground="{DynamicResource LlMutedBrush}" />
+        </StackPanel>
+      </StackPanel>
+
+      <ProgressBar Grid.Row="1"
+                   Classes="ll-progress"
+                   IsIndeterminate="True"
+                   Margin="0,0,0,12" />
+
+      <TextBlock Grid.Row="2"
+                 Text="{loc:Tr splash.loading}"
+                 FontSize="13"
+                 Foreground="{DynamicResource LlMutedBrush}" />
+    </Grid>
+  </Border>
+</Window>

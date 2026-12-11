@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "id": "vodka",
+  "displayName": "VODKA (skuza-oss)",
+  "badgeShort": "VODKA",
+  "adapterFamily": "generic-larp",
+  "experimental": true,
+  "source": {
+    "kind": "github",
+    "owner": "skuza-oss",
+    "repository": "vodka",
+    "homepageUrl": "https://github.com/skuza-oss/vodka"
+  },
+  "channels": [
+    {
+      "id": "windows-nvidia",
+      "labelKey": "runtime_channel.windows_nvidia",
+      "os": ["Windows"],
+      "gpuVendors": ["Nvidia"],
+      "fullAssetPattern": "^vodka-win64\\.zip$",
+      "updateAssetPattern": null,
+      "checksumAssetNames": ["SHA256SUMS.txt"]
+    }
+  ],
+  "packageLayout": {
+    "executableRelativePaths": ["vodka.exe"],
+    "requiredDirectories": ["shader-replace"],
+    "metadataFilesAny": ["CHANGELOG.md", "README.md"],
+    "isolatesCachePerRuntime": true,
+    "setup": {
+      "script": "scripts/get-runtimes.ps1",
+      "arguments": ["-Destination", "{installDir}"],
+      "completedWhenFilesExist": [
+        "D3D12/D3D12Core.dll",
+        "dlss/nvngx_dlss.dll",
+        "streamline/sl.interposer.dll",
+        "fsr/amd_fidelityfx_loader_dx12.dll",
+        "SDL3.dll"
+      ]
+    }
+  },
+  "detectionSignatures": {
+    "priority": 120,
+    "markerFilesAny": ["vodka.exe", "vodka-launcher.exe"],
+    "buildTextRegex": "(?i)\\bvodka\\b",
+    "tagRegexFromFolder": "v\\d+\\.\\d+\\.\\d+"
+  },
+  "changelogRules": {
+    "impactScopeRegex": "first\\s+launch\\s+after\\s+upgrading",
+    "fullRegex": "full\\s+(?:shader\\s+)?(?:cache\\s+)?rebuild|cache\\s+is\\s+(?:discarded|invalidated)",
+    "partialRegex": "re-?translat|recompiles?\\s+only|\\d[\\d,]*\\s+of\\s+[\\d,]*\\d\\s*\\)?\\s*(?:pipelines|programs)",
+    "noneRegex": "no\\s+shader\\s+(?:cache\\s+)?(?:impact|changes?)"
+  },
+  "capabilities": {
+    "supportsCardBudgetFlag": true,
+    "supportsLangFlag": false,
+    "supportsIncrementalUpdate": false,
+    "supportsNvProfilePathCheck": false,
+    "supportsUserEnvFile": false,
+    "supportsLinuxNativeWrapper": false,
+    "supportsDittoSrUpscaler": false,
+    "supportsReflexModes": false,
+    "supportsFrameGenMultiplier": false,
+    "supportsDualSenseTouchpad": false,
+    "supportsDualSenseHaptics": false,
+    "mfgUnlockerTakesDllPath": true
+  },
+  "extraOptions": []
+}

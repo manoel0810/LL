@@ -543,6 +543,18 @@ Baseada na documentação oficial do LarpCity (`docs/environment-variables.md`, 
 - Detecção de pasta local com prioridade 110 (acima do LarpCity): `README-NEO.txt`, `copy-from-larp.cmd`, `bin/package.txt` ou `BUILD.txt` com `neo-t<N>`; tag lida do nome da pasta (`neo-t6`).
 - Conferido ao vivo: 6 releases; NVIDIA e AMD escolhem o FULL do neo-t6 e acham o hash do zip no arquivo de checksum certo. **Não conferido**: o conteúdo real do zip (não baixei os ~130 MB); `requiredDirectories` ficou vazio por isso.
 
+**Avaliação: VODKA (`github.com/skuza-oss/vodka`, experimental)**
+- Fork do larp em Rust (GPL-3.0), só NVIDIA RTX e CPU com AVX2. Lança releases com muita frequência (v0.1.0…v0.5.5, nenhuma marcada como pré-release). Cada release tem só `vodka-win64.zip` (~17 MB, sem pasta raiz: `vodka.exe`, `vodka-launcher.exe`, `shader-replace/`, `scripts/get-runtimes.ps1`, `README.md`, `CHANGELOG.md`, `licenses/`) e `SHA256SUMS.txt`.
+- O zip não traz o Direct3D 12 Agility SDK 1.620.2 (`D3D12\` ao lado do exe; o Windows 11 24H2 não tem `ID3D12Device15`), nem DLSS, Streamline, MFG Unlocker, FSR, XeSS ou SDL3. O `scripts/get-runtimes.ps1` do próprio pacote baixa tudo isso de NuGet, NVIDIA, AMD, Intel e SDL, com SHA-256 fixo e assinatura Authenticode.
+- A linha de comando é a do larp (`run <exe> --execute --console … --card-budget … -- …`, sem `--lang`), com as mesmas variáveis `LARP_*`. A diferença é que `LARP_MFG_UNLOCKER` é o caminho da DLL, não `0`/`1`. As pastas padrão ficam ao lado do `vodka.exe` (`dlss`, `fsr`, `xess`, `streamline`, `shader-replace`).
+- **Implementado (2026-12-11)**: `runtimes-catalog/vodka.json` (família `generic-larp`, canal `windows-nvidia` só FULL, `executableRelativePaths` `vodka.exe`, `requiredDirectories` `shader-replace`, detecção por `vodka.exe` / `vodka-launcher.exe` com prioridade 120). Campos novos:
+  - `packageLayout.setup`: script `.ps1` dentro do pacote, argumentos só com tokens simples e `completedWhenFilesExist`. O LL roda o script depois de instalar e antes de ativar; se falhar, apaga a pasta nova. Também roda antes de lançar enquanto faltar algum arquivo.
+  - Capacidade `mfgUnlockerTakesDllPath`.
+  - O executável passou a vir do catálogo em `LarpRuntimeManager` (antes era fixo em `bin/larp.exe`).
+  - Instalações de canal único ficam em `runtimes/vodka/<tag>/`.
+  - Correção (2026-12-11): a primeira instalação pelo app falhou sem aviso visível. O LL chama o Windows PowerShell 5.1, que deixa `$PSScriptRoot` vazio nos valores padrão do `param()`, e o `get-runtimes.ps1` quebrava no `Join-Path` da primeira linha. O manifesto agora passa `-Destination {installDir}` (o token vira a pasta da instalação). A tela de Atualizações mostra as linhas do script durante a instalação e o status ficou logo abaixo da barra de progresso. Um teste roda o PowerShell de verdade com um script de mesmo `param()`.
+- Conferido ao vivo: a v0.5.5 escolhe `vodka-win64.zip`, e o hash do `SHA256SUMS.txt` bate com o `digest` do GitHub. A lista de arquivos do zip foi lida pelo diretório central, sem baixar o pacote. **Não conferido**: o `get-runtimes.ps1` de verdade não foi executado (nos testes, um executor falso faz o papel do PowerShell), e o jogo não foi aberto.
+
 **Ficou fora da M4**
 - Checagem `nv-profile` no Diagnóstico (`supportsNvProfilePathCheck`): precisa de elevação (UAC) e de confirmar os argumentos do `nv-profile` no pacote do LarpCity. Também não incluí `RuntimeId`/`ChannelId` no pacote de logs.
 - Modal "Adicionar fork do GitHub" (opcional no §6): hoje o fork entra copiando um `.json` para a pasta aberta pelo cartão e recarregando.

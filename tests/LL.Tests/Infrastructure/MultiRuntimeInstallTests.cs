@@ -572,6 +572,186 @@ public sealed class MultiRuntimeInstallTests : IDisposable
         Assert.True(File.Exists(Path.Combine(listed.RootPath, "LarpNeo.exe")));
     }
 
+    private static readonly string[] VodkaSetupFiles =
+        ["D3D12/D3D12Core.dll", "dlss/nvngx_dlss.dll", "streamline/sl.interposer.dll", "fsr/amd_fidelityfx_loader_dx12.dll", "SDL3.dll"];
+
+    /// <summary>Same top level as the real v0.5.5 <c>vodka-win64.zip</c>: no root folder, <c>vodka.exe</c> beside its folders.</summary>
+    private LarpReleaseInfo VodkaRelease()
+    {
+        (string url, string sha) = Package("vodka", new Dictionary<string, string>
+        {
+            ["vodka.exe"] = "vodka-0.5.5",
+            ["vodka-launcher.exe"] = "gui",
+            ["README.md"] = "# VODKA",
+            ["CHANGELOG.md"] = "## v0.5.5",
+            ["LICENSE"] = "GPL-3.0",
+            ["scripts/get-runtimes.ps1"] = "param()",
+            ["licenses/D3D12MA-LICENSE.txt"] = "MIT",
+            ["shader-replace/0123456789abcdef.pixel.dxil"] = "dxil"
+        });
+        _texts["https://github.com/vodka/SHA256SUMS.txt"] = $"{sha}  vodka-win64.zip\n";
+        return new LarpReleaseInfo("v0.5.5", "v0.5.5", DateTimeOffset.UtcNow, string.Empty,
+            [
+                new ReleaseAssetInfo("vodka-win64.zip", 1, url),
+                new ReleaseAssetInfo("SHA256SUMS.txt", 1, "https://github.com/vodka/SHA256SUMS.txt")
+            ],
+            RuntimeId: RuntimeIds.Vodka);
+    }
+
+    /// <summary>A stand-in for PowerShell: records the call and, when <paramref name="exitCode"/> is 0, writes the runtimes.</summary>
+    private static IProcessExecutor FakeSetupScript(List<ProcessStartSpec> calls, int exitCode = 0)
+    {
+        IProcessExecutor executor = Substitute.For<IProcessExecutor>();
+        executor.RunAsync(Arg.Any<ProcessStartSpec>(), Arg.Any<IProgress<string>?>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                ProcessStartSpec spec = call.ArgAt<ProcessStartSpec>(0);
+                calls.Add(spec);
+                if (exitCode == 0)
+                {
+                    foreach (string file in VodkaSetupFiles)
+                    {
+                        string target = Path.Combine(spec.WorkingDirectory!, file.Replace('/', Path.DirectorySeparatorChar));
+                        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                        File.WriteAllText(target, "dll");
+                    }
+                }
+
+                return Task.FromResult(Result<ProcessExecutionResult>.Success(
+                    new ProcessExecutionResult(exitCode, string.Empty, exitCode == 0 ? string.Empty
+                        : "Download failed for 'https://api.nuget.org/x'\nAt get-runtimes.ps1:93 char:39\n    + FullyQualifiedErrorId : RuntimeException\n")));
+            });
+        return executor;
+    }
+
+    [Fact]
+    public async Task Full_Vodka_RunsItsSetupScriptThenListsVodkaExe()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return; // the setup script only runs on Windows
+        }
+
+        RuntimeManifest vodka = RuntimeTestData.LoadBundled(RuntimeIds.Vodka);
+        List<ProcessStartSpec> calls = [];
+        LarpUpdateService updater = new(_client, _manager, _paths, setup: new RuntimePackageSetup(FakeSetupScript(calls)));
+
+        Result<RuntimeInstallOutcome> result = await updater.InstallReleaseAsync(
+            new RuntimeInstallRequest(vodka, vodka.FindChannel("windows-nvidia")!, VodkaRelease(), RuntimeInstallMode.Full));
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal("vodka/v0.5.5", result.Value.Installation.Id); // one channel: no channel folder
+        LocalLarpInstallation listed = Assert.Single((await _manager.GetInstallationsAsync()).Value, static i => i.RuntimeId == RuntimeIds.Vodka);
+        Assert.Equal(Path.Combine(listed.RootPath, "vodka.exe"), listed.ExecutablePath);
+        Assert.Equal(_paths.DataDirectory, listed.DataDirectoryPath);
+
+        ProcessStartSpec script = Assert.Single(calls);
+        Assert.EndsWith("powershell.exe", script.FileName, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(Path.Combine(listed.RootPath, "scripts", "get-runtimes.ps1"), script.Arguments[script.Arguments.ToList().IndexOf("-File") + 1]);
+        // Windows PowerShell 5.1 leaves $PSScriptRoot empty in the script's param defaults: the folder must be passed.
+        Assert.Equal(listed.RootPath, script.Arguments[script.Arguments.ToList().IndexOf("-Destination") + 1]);
+        Assert.Equal(listed.RootPath, script.WorkingDirectory!.TrimEnd(Path.DirectorySeparatorChar));
+        Assert.True(RuntimePackageSetup.IsComplete(listed.RootPath, vodka.PackageLayout));
+    }
+
+    [Fact]
+    public async Task Setup_RunsTheScriptInWindowsPowerShellWithTheInstallFolder()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        // Same parameter default as VODKA's get-runtimes.ps1, which fails in Windows PowerShell 5.1 without -Destination.
+        string root = Path.Combine(_tempDir, "pkg with space");
+        Directory.CreateDirectory(Path.Combine(root, "scripts"));
+        await File.WriteAllTextAsync(Path.Combine(root, "scripts", "get.ps1"), """
+            param([string]$Destination = (Join-Path $PSScriptRoot '..'), [string[]]$Components = @('D3D12'))
+            $ErrorActionPreference = 'Stop'
+            New-Item -ItemType Directory -Force -Path (Join-Path $Destination 'D3D12') | Out-Null
+            Set-Content -LiteralPath (Join-Path $Destination 'D3D12\D3D12Core.dll') -Value ($Components -join ',')
+            Write-Host "Verified runtime files are in '$Destination'."
+            """);
+        RuntimePackageLayout layout = new(["vodka.exe"], [], [], Setup: new RuntimeSetupStep(
+            "scripts/get.ps1", ["-Destination", RuntimeSetupStep.InstallDirectoryToken, "-Components", "D3D12,DLSS"], ["D3D12/D3D12Core.dll"]));
+        List<string> output = [];
+
+        Result result = await new RuntimePackageSetup(new SystemProcessExecutor()).EnsureAsync(root, layout, new SyncProgress(output.Add));
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal("D3D12,DLSS", (await File.ReadAllTextAsync(Path.Combine(root, "D3D12", "D3D12Core.dll"))).Trim());
+        Assert.Contains(output, static l => l.StartsWith("Verified runtime files", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Full_Vodka_SetupFailure_LeavesNothingInstalled()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        RuntimeManifest vodka = RuntimeTestData.LoadBundled(RuntimeIds.Vodka);
+        LarpUpdateService updater = new(_client, _manager, _paths, setup: new RuntimePackageSetup(FakeSetupScript([], exitCode: 1)));
+
+        Result<RuntimeInstallOutcome> result = await updater.InstallReleaseAsync(
+            new RuntimeInstallRequest(vodka, vodka.FindChannel("windows-nvidia")!, VodkaRelease(), RuntimeInstallMode.Full));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("runtime.setup_failed", result.Error!.Code);
+        Assert.Equal("Download failed for 'https://api.nuget.org/x'", result.Error.Message); // PowerShell's message, not its last detail line
+        Assert.DoesNotContain((await _manager.GetInstallationsAsync()).Value, static i => i.RuntimeId == RuntimeIds.Vodka);
+        Assert.False(Directory.Exists(Path.Combine(_paths.RuntimesRootDirectory, "vodka", "v0.5.5")));
+        Assert.Null((await _manager.GetActiveTagAsync()).Value);
+    }
+
+    [Fact]
+    public async Task Vodka_LaunchesVodkaExeWithItsOwnFoldersAndTheMfgUnlockerDll()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        RuntimeManifest vodka = RuntimeTestData.LoadBundled(RuntimeIds.Vodka);
+        LarpUpdateService updater = new(_client, _manager, _paths, setup: new RuntimePackageSetup(FakeSetupScript([])));
+        RuntimeInstallOutcome installed = (await updater.InstallReleaseAsync(
+            new RuntimeInstallRequest(vodka, vodka.FindChannel("windows-nvidia")!, VodkaRelease(), RuntimeInstallMode.Full))).Value;
+        string root = installed.Installation.RootPath;
+        string mfg = Path.Combine(root, "mfg", "MFGUnlocker.dll");
+        Directory.CreateDirectory(Path.GetDirectoryName(mfg)!);
+        await File.WriteAllTextAsync(mfg, "dll");
+        string gameDir = Path.Combine(_tempDir, "game");
+        Directory.CreateDirectory(gameDir);
+        LarpInvocationPlan plan = LarpConfigMapper.BuildInvocationPlan(LaunchProfile.Default with { MfgUnlocker = true }, gameDir).Value;
+
+        ProcessStartSpec spec = await RunAndCaptureAsync(installed.Installation.Id, plan);
+
+        Assert.Equal(Path.Combine(root, "vodka.exe"), spec.FileName);
+        Assert.Equal("run", spec.Arguments[0]);
+        Assert.Contains("--execute", spec.Arguments);
+        Assert.Equal(_paths.DataDirectory, spec.EnvironmentVariables!["LARP_DATA_DIR"]);
+        Assert.Equal(Path.Combine(root, "dlss"), spec.EnvironmentVariables["LARP_DLSS_PATH"]);
+        Assert.Equal(mfg, spec.EnvironmentVariables["LARP_MFG_UNLOCKER"]);
+    }
+
+    [Fact]
+    public async Task LocalVodkaFolder_IsDetectedAndUsesVodkaExe()
+    {
+        string root = Path.Combine(_tempDir, "vodka-win64");
+        Directory.CreateDirectory(Path.Combine(root, "shader-replace"));
+        await File.WriteAllTextAsync(Path.Combine(root, "vodka.exe"), "vodka");
+        await File.WriteAllTextAsync(Path.Combine(root, "vodka-launcher.exe"), "gui");
+        await File.WriteAllTextAsync(Path.Combine(root, "README.md"), "# VODKA");
+
+        Result<LocalLarpInstallation> registered = await _manager.RegisterExternalInstallationAsync(root);
+
+        Assert.True(registered.IsSuccess, registered.Error?.Message);
+        Assert.Equal(RuntimeIds.Vodka, registered.Value.RuntimeId);
+        Assert.Equal(Path.Combine(root, "vodka.exe"), registered.Value.ExecutablePath);
+        Assert.Contains((await _manager.GetInstallationsAsync()).Value, i => i.Id == registered.Value.Id);
+    }
+
     [Fact]
     public async Task LocalFolders_UseTheSharedSavesAndKeepTheirOwnOptions()
     {

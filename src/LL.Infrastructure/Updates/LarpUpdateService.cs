@@ -27,7 +27,8 @@ public sealed class LarpUpdateService : ILarpUpdateService
         ILarpRuntimeManager runtimeManager,
         WorkspacePaths paths,
         LarpRepositoryOptions? options = null,
-        RuntimeAdapterRegistry? adapters = null)
+        RuntimeAdapterRegistry? adapters = null,
+        RuntimePackageSetup? setup = null)
     {
         ArgumentNullException.ThrowIfNull(releaseClient);
         ArgumentNullException.ThrowIfNull(runtimeManager);
@@ -38,7 +39,10 @@ public sealed class LarpUpdateService : ILarpUpdateService
         _paths = paths;
         _options = options ?? new LarpRepositoryOptions();
         _adapters = adapters ?? RuntimeAdapterRegistry.CreateDefault();
+        _setup = setup;
     }
+
+    private readonly RuntimePackageSetup? _setup;
 
     public Task<Result<IReadOnlyList<LarpReleaseInfo>>> FetchReleasesAsync(CancellationToken cancellationToken = default) =>
         _releaseClient.FetchReleasesAsync(_options.Owner, _options.Repository, cancellationToken);
@@ -229,6 +233,20 @@ public sealed class LarpUpdateService : ILarpUpdateService
             if (installed.IsFailure)
             {
                 return Result<RuntimeInstallOutcome>.Failure(installed.Error!);
+            }
+
+            // A package that fetches part of itself (VODKA: Direct3D 12 Agility SDK, DLSS...) finishes before it is
+            // activated; a new folder whose setup failed is removed so nothing half-installed is left behind.
+            if (_setup is not null
+                && baseInstallation is not { IsManaged: false }
+                && _paths.GetManagedInstallationDirectory(installed.Value) is { } installedRoot)
+            {
+                Result setupResult = await _setup.EnsureAsync(installedRoot, runtime.PackageLayout, request.SetupOutput, cancellationToken).ConfigureAwait(false);
+                if (setupResult.IsFailure)
+                {
+                    TryDeleteDirectory(installedRoot);
+                    return Result<RuntimeInstallOutcome>.Failure(setupResult.Error!);
+                }
             }
 
             Result activated = await _runtimeManager.ActivateTagAsync(installed.Value, cancellationToken).ConfigureAwait(false);

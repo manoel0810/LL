@@ -10,6 +10,7 @@ using LL.App.ViewModels;
 using LL.App.Views;
 using LL.Core.Abstractions;
 using LL.Core.Common;
+using LL.Core.Configuration;
 using LL.Core.Hardware;
 using LL.Core.Localization;
 using LL.Core.Updates;
@@ -417,8 +418,8 @@ public sealed class HeadlessUiRenderTests
                 Assert.NotNull(settingsFrame);
             }
 
-            // M4: runtime catalog card (both bundled runtimes, no skipped files)
-            Assert.Equal(3, mainVm.Settings.CatalogRuntimes.Count);
+            // M4: runtime catalog card (every bundled runtime, no skipped files)
+            Assert.Equal(4, mainVm.Settings.CatalogRuntimes.Count);
             Assert.False(mainVm.Settings.HasCatalogIssues);
             sv.ScrollToEnd();
             PumpFrames();
@@ -500,6 +501,56 @@ public sealed class HeadlessUiRenderTests
             wizard.Close();
 
             window.Close();
+        }
+        finally
+        {
+            if (Directory.Exists(tempWs))
+            {
+                Directory.Delete(tempWs, recursive: true);
+            }
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task RenderSplash_DarkAndLightThemes_ShowsTheBrandVersionAndLoadingText()
+    {
+        string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string tempWs = Path.Combine(Path.GetTempPath(), $"ll-ui-splash-{Guid.NewGuid():N}");
+        try
+        {
+            using ServiceProvider provider = global::LL.App.App.BuildServiceProvider(new WorkspacePaths(repoRoot, tempWs));
+            ILocalizationService loc = provider.GetRequiredService<ILocalizationService>();
+            Loc.SetCurrent(loc);
+
+            // Same preparation as a real start, with English saved as the user's language.
+            Assert.True((await provider.GetRequiredService<IUserSettingsStore>().SaveAsync(new UserSettings { LocaleCode = "en-US" })).IsSuccess);
+            await global::LL.App.App.PrepareSplashAsync(provider, loc);
+            Assert.Equal("Loading your runtimes and settings...", loc.Translate("splash.loading"));
+            loc.SetLocale("pt-BR");
+            string scratchDir = Environment.GetEnvironmentVariable("LL_UI_SCREENSHOT_DIR") ?? Path.Combine(tempWs, "frames");
+            Directory.CreateDirectory(scratchDir);
+
+            foreach ((ThemeVariant theme, string name) in new[] { (ThemeVariant.Dark, "splash_dark.png"), (ThemeVariant.Light, "splash_light.png") })
+            {
+                Application.Current!.RequestedThemeVariant = theme;
+                SplashWindow splash = new() { DataContext = new SplashViewModel(loc) };
+                splash.Show();
+                PumpFrames();
+
+                string[] texts = [.. Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(splash)
+                    .OfType<Avalonia.Controls.TextBlock>()
+                    .Select(static t => t.Text ?? string.Empty)];
+                Assert.Contains("Carregando seus runtimes e configurações...", texts);
+                Assert.Contains($"v{UpdatesViewModel.CurrentAppVersion.ToString(3)}", texts);
+                Assert.DoesNotContain(texts, static t => t.Contains("[missing:", StringComparison.Ordinal));
+                using (Bitmap? frame = splash.CaptureRenderedFrame())
+                {
+                    Assert.NotNull(frame);
+                    frame.Save(Path.Combine(scratchDir, name));
+                }
+
+                splash.Close();
+            }
         }
         finally
         {

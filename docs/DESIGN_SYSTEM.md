@@ -115,6 +115,8 @@ Bundled font assets in `LL.App/Assets/Fonts/` ensure identical rendering across 
 
 ## 5. Core Screen Anatomy
 
+0. **Startup Splash** (`Views/SplashWindow.axaml`, 420×250, no system chrome, transparent window): one `LlSurfaceBrush` card with the `LlRadiusCard` radius and an `LlBorderBrush` border. It holds the gradient LL mark in a 64px `LlBgBrush` tile, **LL** in `LlFontDisplay` Black 30 with the version in an `ll-banner-info` mono pill, and the `LARP LAUNCHER` tagline in `LlMutedBrush`. Below them are an indeterminate `ProgressBar.ll-progress` (Vice gradient on `LlTrackBrush`) and `splash.loading`. It follows the theme like the main window.
+
 1. **Play (Start)**
    - **Hero Game Carousel (Minecraft-Launcher-Inspired)**: Full-bleed `22px` hero showcase using horizontal `PageSlide` transitions, original Vice/Sunset banners (plus optional user-supplied BYOF custom covers), prev/next arrows, animated indicator dots, recommended profile badge, and gradient **Launch** CTA.
    - **Local Installation & BYOF Selector**: Switcher for managed runtimes or pre-configured external local `larp` folders (hydrating `options.ini`, `BUILD.txt`, `game-dir.txt`, `launcher.ini` non-destructively) + executable picker.

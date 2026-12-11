@@ -97,6 +97,12 @@
                      Value="{Binding DownloadProgress}"
                      IsVisible="{Binding IsBusy}" />
 
+        <!-- Install / rollback status right under the button that started it -->
+        <TextBlock Classes="ll-muted"
+                   Text="{Binding StatusMessage}"
+                   TextWrapping="Wrap"
+                   IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
         <!-- Package, integrity source and FULL / UPDATE choice -->
         <Border Classes="ll-card-soft" IsVisible="{Binding HasSelectedRelease}">
           <StackPanel Spacing="8">
@@ -200,8 +206,6 @@
                     Content="{loc:Tr updates.activate_rollback}" />
           </WrapPanel>
         </StackPanel>
-
-        <TextBlock Classes="ll-muted" Text="{Binding StatusMessage}" />
       </StackPanel>
     </Border>
 

@@ -164,12 +164,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _state.UpdateThemePreference(preference, persist);
         if (Application.Current is { } app)
         {
-            ThemeVariant variant = preference switch
-            {
-                ThemeModePreference.Dark => ThemeVariant.Dark,
-                ThemeModePreference.Light => ThemeVariant.Light,
-                _ => ThemeVariant.Default
-            };
+            ThemeVariant variant = ToThemeVariant(preference);
 
             if (Dispatcher.UIThread.CheckAccess())
             {
@@ -181,6 +176,13 @@ public sealed partial class SettingsViewModel : ViewModelBase
             }
         }
     }
+
+    public static ThemeVariant ToThemeVariant(ThemeModePreference preference) => preference switch
+    {
+        ThemeModePreference.Dark => ThemeVariant.Dark,
+        ThemeModePreference.Light => ThemeVariant.Light,
+        _ => ThemeVariant.Default
+    };
 
     [RelayCommand]
     public async Task ReloadLocalesAsync(CancellationToken cancellationToken = default)
