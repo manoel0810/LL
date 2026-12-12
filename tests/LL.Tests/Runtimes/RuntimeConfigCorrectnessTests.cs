@@ -200,6 +200,29 @@ public sealed class RuntimeConfigCorrectnessTests : IDisposable
     }
 
     [Fact]
+    public void ProfileValues_OnlyUpdateKeysThePackageDeclares_AndNeverCreateAFileForAnotherRuntime()
+    {
+        Dictionary<string, string> values = new() { ["stream_budget"] = "3000", ["xess_fg"] = "2", ["fg_proxy"] = "on" };
+
+        // larp-amd 4.7.1's launch2.ps1 stops at a key it does not know: an older package without fg_proxy keeps none.
+        IniDocument package = Ini("; shipped\nstream_budget = default\nxess_fg = off\ngpu_debug = on\n");
+        IReadOnlyList<string> set = OptionsIniUpdate.Apply(package, fileExists: true, RuntimeAdapterFamily.LarpAmd, values);
+        Assert.Equal(["stream_budget", "xess_fg"], set);
+        string written = IniParser.Serialize(package);
+        Assert.Contains("; shipped", written, StringComparison.Ordinal);
+        Assert.Contains("gpu_debug = on", written, StringComparison.Ordinal);
+        Assert.DoesNotContain("fg_proxy", written, StringComparison.Ordinal);
+
+        // Nothing changes: nothing to write.
+        Assert.Empty(OptionsIniUpdate.Apply(package, true, RuntimeAdapterFamily.LarpAmd, new Dictionary<string, string> { ["xess_fg"] = "2" }));
+
+        // No file: larp-amd gets LL's keys, a LarpCity or catalog-only runtime gets no file at all.
+        Assert.Equal(3, OptionsIniUpdate.Apply(IniDocument.Empty(), false, RuntimeAdapterFamily.LarpAmd, values).Count);
+        Assert.Empty(OptionsIniUpdate.Apply(IniDocument.Empty(), false, RuntimeAdapterFamily.LarpCity, values));
+        Assert.Empty(OptionsIniUpdate.Apply(IniDocument.Empty(), false, RuntimeAdapterFamily.GenericLarp, values));
+    }
+
+    [Fact]
     public void AntiLag2_IsAnOptionLlSets_OnTheRuntimeOptionsPage()
     {
         Assert.Equal("LARP_ANTILAG2", RuntimeOptionOverrides.SettingsEnvironment["antilag2"]);

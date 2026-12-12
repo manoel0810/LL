@@ -440,8 +440,19 @@ public sealed partial class LauncherStateStore : ObservableObject
     public async Task<Result> SaveOptionsIniAsync(CancellationToken cancellationToken = default)
     {
         string optionsPath = ActiveInstallation?.OptionsIniPath ?? Path.Combine(_paths.DataDirectory, "options.ini");
-        Result<IniDocument> loaded = await _configSerializer.LoadAsync(optionsPath, cancellationToken).ConfigureAwait(false);
-        IniDocument doc = loaded.IsSuccess ? loaded.Value : IniDocument.Empty();
+        bool exists = File.Exists(optionsPath);
+        IniDocument doc = IniDocument.Empty();
+        if (exists)
+        {
+            // A file LL cannot read is left as it is, never replaced by one holding only LL's keys.
+            Result<IniDocument> loaded = await _configSerializer.LoadAsync(optionsPath, cancellationToken).ConfigureAwait(false);
+            if (loaded.IsFailure)
+            {
+                return Result.Failure("options.unreadable", $"{optionsPath}: {loaded.Error!.Message}");
+            }
+
+            doc = loaded.Value;
+        }
 
         Result<LarpInvocationPlan> planResult = await BuildInvocationPlanAsync(
             string.IsNullOrWhiteSpace(GameExecutablePath) ? "game.exe" : GameExecutablePath,
@@ -451,12 +462,11 @@ public sealed partial class LauncherStateStore : ObservableObject
             return Result.Failure(planResult.Error!);
         }
 
-        foreach (KeyValuePair<string, string> kvp in planResult.Value.OptionsIniValues)
-        {
-            doc.SetValue(kvp.Key, kvp.Value);
-        }
-
-        return await _configSerializer.SaveAsync(optionsPath, doc, cancellationToken).ConfigureAwait(false);
+        RuntimeAdapterFamily family = ResolveActiveRuntime()?.Manifest.AdapterFamily ?? RuntimeAdapterFamily.LarpAmd;
+        IReadOnlyList<string> set = OptionsIniUpdate.Apply(doc, exists, family, planResult.Value.OptionsIniValues);
+        return set.Count == 0
+            ? Result.Success()
+            : await _configSerializer.SaveAsync(optionsPath, doc, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Loads the runtime catalog once so launch plans can be built synchronously (CLI preview).</summary>

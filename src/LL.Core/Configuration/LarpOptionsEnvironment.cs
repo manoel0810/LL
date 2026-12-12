@@ -274,3 +274,45 @@ public static class RuntimeOptionsEnvironment
             _ => LarpOptionsEnvironmentMapper.Build(options, binDirectory, xessAvailable, logsDirectory)
         };
 }
+
+/// <summary>
+/// How LL's profile values go into an installation's <c>options.ini</c> without breaking what the package shipped:
+/// every other line stays, and only keys the file already declares are set, since a start script may stop at a key
+/// it does not know (larp-amd's <c>launch2.ps1</c>: <c>not an option</c>). Without a file, only larp-amd (whose
+/// keys LL writes) gets a new one; other runtimes get none, so nothing they never read starts being translated.
+/// </summary>
+public static class OptionsIniUpdate
+{
+    /// <returns>The keys set (empty: nothing to write).</returns>
+    public static IReadOnlyList<string> Apply(
+        IniDocument document,
+        bool fileExists,
+        RuntimeAdapterFamily family,
+        IReadOnlyDictionary<string, string> values)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(values);
+        if (!fileExists && family != RuntimeAdapterFamily.LarpAmd)
+        {
+            return [];
+        }
+
+        List<string> set = [];
+        foreach ((string key, string value) in values)
+        {
+            string? current = document.GetValue(key);
+            if (fileExists && current is null)
+            {
+                continue; // a key this package does not know
+            }
+
+            if (!string.Equals(current?.Trim(), value, StringComparison.OrdinalIgnoreCase))
+            {
+                document.SetValue(key, value);
+                set.Add(key);
+            }
+        }
+
+        return set;
+    }
+}

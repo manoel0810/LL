@@ -372,6 +372,31 @@ public sealed class RuntimeOptionsTests : IDisposable
     }
 
     /// <summary>A downloaded 4.7: program under runtimes/, options.ini and the game's settings in the shared data/.</summary>
+    [Fact]
+    public async Task SavingTheProfile_KeepsThePackagesFile_AndLeavesAnUnreadableOneAlone()
+    {
+        LocalLarpInstallation installation = await CreateInstallationAsync();
+        LauncherStateStore state = new(new FileConfigSerializer(), Substitute.For<IUserSettingsStore>(), Paths);
+        await state.ApplyInstallationAsync(installation);
+        Directory.CreateDirectory(Path.GetDirectoryName(installation.OptionsIniPath)!);
+        await File.WriteAllTextAsync(installation.OptionsIniPath, "; shipped\nstream_budget = default\ngpu_debug = on\n");
+
+        state.UpdateProfile(state.Profile with { StreamBudgetMb = 3000 });
+        Assert.True((await state.SaveOptionsIniAsync()).IsSuccess);
+        string saved = await File.ReadAllTextAsync(installation.OptionsIniPath);
+        Assert.Contains("; shipped", saved, StringComparison.Ordinal);
+        Assert.Contains("stream_budget = 3000", saved, StringComparison.Ordinal);
+        Assert.Contains("gpu_debug = on", saved, StringComparison.Ordinal);
+        Assert.DoesNotContain("fg_proxy", saved, StringComparison.Ordinal); // not a key of this package
+
+        const string Broken = "stream_budget = default\nthis line has no equals sign\n";
+        await File.WriteAllTextAsync(installation.OptionsIniPath, Broken);
+        Result refused = await state.SaveOptionsIniAsync();
+        Assert.True(refused.IsFailure);
+        Assert.Equal("options.unreadable", refused.Error!.Code);
+        Assert.Equal(Broken, await File.ReadAllTextAsync(installation.OptionsIniPath));
+    }
+
     private async Task<LocalLarpInstallation> CreateInstallationAsync()
     {
         string root = Path.Combine(_tempDir, "ws", "runtimes", "larp-amd", "amd-4.7");
