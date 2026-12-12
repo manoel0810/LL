@@ -41,7 +41,7 @@ Instead of asking users to manually extract zip archives and copy `data/` every 
 1. Download the selected release `.zip` from GitHub Releases into a staging temp folder.
 2. Verify the SHA-256 digest. LL reads GitHub's own per-asset `digest` (`sha256:…`, present on every current asset), a `SHA256SUMS` / `SHA256SUMS.txt` / `<asset>.sha256` file, and checksum tables in the release notes (`<hash>  <file>` or `<file>   <HASH>`, as LarpCity publishes them). The legacy tag-only flow verifies when a digest exists; the runtime-aware flow (below) **requires** one and refuses the install when published sources disagree.
 3. Extract into `runtimes/larp/<tag>/` (legacy) or `runtimes/<runtime>/[<channel>/]<tag>/` (multi-runtime).
-4. Ensure `data/` resides outside the versioned folder (pointed via `LARP_DATA_DIR` or junction/symlinked cleanly into the active runtime directory) so **user saves and `.ini` settings are never overwritten or deleted**.
+4. Ensure `data/` resides outside the versioned folder (pointed via `LARP_DATA_DIR` or junction/symlinked cleanly into the active runtime directory) so **user saves and `.ini` settings are never overwritten or deleted**. Configuration files are kept per installation in `config/` (see *Configuration per Installation*).
 5. Update `active-runtime.json` pointer to `<tag>`. Rollback simply switches this pointer back to a previously installed `<tag>`.
 
 ### Multi-Runtime Installs (FULL and UPDATE)
@@ -54,6 +54,14 @@ Instead of asking users to manually extract zip archives and copy `data/` every 
 - The new installation is activated; its id (`larpcity/windows-amd/v1.3.0`, `larp-amd/amd-4.6.1`) is what `active-runtime.json` stores. Ids are validated segment by segment, so they cannot leave `runtimes/` or alias the legacy `runtimes/larp/`.
 
 ### Shader Cache per Runtime
+### Configuration per Installation (`config/`)
+Each runtime, and each version of one, may write and read its configuration files its own way, so **only the saves are shared**; configuration belongs to one installation (runtime + version) and is never edited by another (`RuntimeConfigIsolation`, `RuntimeConfigStore`):
+- **Folder**: `config/<runtime>/[<channel>/]<tag>/` mirrors the managed installation's folder under `runtimes/` (legacy `config/larp/<tag>/`); a local folder gets `config/local/<folder>-<8 hex of its path>/`. Each holds `installation.json` (id, runtime).
+- **`options.ini`, `controls.ini`, `launcher.ini`** of a managed installation live in its config folder (`LocalLarpInstallation.OptionsIniPath`). A local folder keeps them in its own root, as its package does.
+- **Title files below `LARP_DATA_DIR`** (`7952987A/settings.ini` — the in-game F10 menu — and `7952987A/title-values.ini`) cannot move, since larp reads them only beside the saves. The installation's copy is put in `data/` right before each session and the file the game left is taken back right after it, whatever the outcome (`SwapInAsync` / `SwapOutAsync` around the process). `data/.ll-config-owner.json` records whose copy is there and each file's SHA-256 as last synced, so a session that never gave its file back (LL closed while the game ran) is taken back before the next session, and an edit made on *Opções do runtime* since is never overwritten by the unchanged file. An installation with no copy of its own starts the session without the file (the runtime's own defaults).
+- **New version / first use**: a missing file starts as a copy of the newest one of the **same runtime** (never of another runtime), so updating keeps the user's settings while each version keeps its own copy from then on. The first time ever, the shared files of `data/` become the installation's in use and are kept once, untouched, in `config/_before-isolation/`. Nothing is deleted: removing an installation leaves its `config/` folder.
+- The log bundle includes `config/**/*.ini`.
+
 Managed installations share the workspace `data/` (saves) but each runtime gets its own `cache/<runtime>/` (`LARP_CACHE_DIR`), so switching runtimes never invalidates another runtime's shaders. `larp-amd` keeps using the legacy `data/cache/` while that folder exists, so existing users do not recompile. Local folders keep their own `cache/` as before.
 
 ### Pre-Configured Local Installation Import
@@ -109,7 +117,7 @@ LL knows exactly one authentic title executable: SHA-256 `e95020b2fa4a721db3df59
 
 ### Runtime Options Declared by the Runtime (`launcher-options.json`)
 larp-amd 4.7 ships its own launcher (`launcher.cmd` → `bin/launcher2.ps1`) whose ~165 options are described in `bin/launcher-options.json` (tabs → sections → rows: `k` key, `src` source, `l` label, `a` text, `c` choices, `names`, `free`, `restart`, `rec`, `dflt`, `card`, `cardChoices`, `needs {id, on|off, why}`, `custom {pattern, ph}`, `slider`, `ph`). LL reads that file for **any** installation that ships it beside its executable (`RuntimeOptionsManifestParser`; hidden tabs, `soon` rows, unknown sources and unsafe keys are left out) and shows the options on **Opções do runtime**. Each source is written where the runtime reads it, keeping every other line (`RuntimeOptionsStore`):
-- `settings` → the title's `settings.ini` in the data folder (`<LARP_DATA_DIR>/7952987A/settings.ini`, shared by every runtime; the in-game F10 menu writes the same file). A key is replaced where it stands, a new one goes under `[picture]`. `default` is shown as the game's own value from `title-values.ini`, which larp writes at each start.
+- `settings` → the installation's own copy of the title's `settings.ini` (`config/<installation>/7952987A/settings.ini`, put in `<LARP_DATA_DIR>/7952987A/` for its sessions, see *Configuration per Installation*; the in-game F10 menu writes the same file). A key is replaced where it stands, a new one goes under `[picture]`. `default` is shown as the game's own value from the installation's `title-values.ini`, which larp writes at each start.
 - `options` → the installation's `options.ini`.
 - `controls` → `controls.ini` beside `options.ini` (the keys of mouse and keyboard; passed as `LARP_CONTROLS_INI`).
 - `launcher` → `launcher.ini` beside `options.ini` (console on its first line, as upstream), translated at launch as above.

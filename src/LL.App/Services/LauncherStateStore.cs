@@ -31,12 +31,15 @@ public sealed partial class LauncherStateStore : ObservableObject
     // preferences, per-runtime profiles, newer fields) are written back unchanged.
     private UserSettings _loadedSettings = UserSettings.Default;
 
+    private readonly IRuntimeConfigStore? _configStore;
+
     public LauncherStateStore(
         IConfigSerializer configSerializer,
         IUserSettingsStore userSettingsStore,
         WorkspacePaths paths,
         IRuntimeCatalogService? runtimeCatalog = null,
-        RuntimeAdapterRegistry? runtimeAdapters = null)
+        RuntimeAdapterRegistry? runtimeAdapters = null,
+        IRuntimeConfigStore? configStore = null)
     {
         ArgumentNullException.ThrowIfNull(configSerializer);
         ArgumentNullException.ThrowIfNull(userSettingsStore);
@@ -47,6 +50,7 @@ public sealed partial class LauncherStateStore : ObservableObject
         _paths = paths;
         _runtimeCatalog = runtimeCatalog;
         _runtimeAdapters = runtimeAdapters ?? RuntimeAdapterRegistry.CreateDefault();
+        _configStore = configStore;
     }
 
     [ObservableProperty]
@@ -334,6 +338,13 @@ public sealed partial class LauncherStateStore : ObservableObject
 
         if (installation is not null)
         {
+            // The installation's own configuration (options.ini, ...) exists before it is read or written: a new
+            // version starts from its runtime's latest one. Without it LL simply starts from an empty file.
+            if (_configStore is not null)
+            {
+                _ = await _configStore.EnsureAsync(installation, cancellationToken).ConfigureAwait(false);
+            }
+
             _suppressAutoSave = true;
             try
             {

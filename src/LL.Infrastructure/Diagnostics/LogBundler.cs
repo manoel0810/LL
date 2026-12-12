@@ -61,6 +61,16 @@ public sealed class LogBundler : ILogBundler
                 }
             }
 
+            // Each installation's own configuration (config/<runtime>/<version>/...).
+            if (Directory.Exists(_paths.ConfigRootDirectory))
+            {
+                foreach (string ini in Directory.EnumerateFiles(_paths.ConfigRootDirectory, "*.ini", SearchOption.AllDirectories))
+                {
+                    string relative = Path.GetRelativePath(_paths.ConfigRootDirectory, ini).Replace('\\', '/');
+                    filesToPack.Add((ini, $"config/{relative}"));
+                }
+            }
+
             if (filesToPack.Count == 0)
             {
                 return Result<string>.Failure("logs.no_files_found", "No log or configuration files were found to bundle.");

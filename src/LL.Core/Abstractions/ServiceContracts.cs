@@ -25,6 +25,27 @@ public interface IConfigSerializer
 }
 
 /// <summary>
+/// Keeps each installation's configuration (runtime + version) apart: see <see cref="RuntimeConfigIsolation"/>.
+/// </summary>
+public interface IRuntimeConfigStore
+{
+    /// <summary>The installation's own configuration folder.</summary>
+    public string GetConfigDirectory(LocalLarpInstallation installation);
+
+    /// <summary>
+    /// Makes sure the installation has its configuration: a missing file starts as a copy of the newest one of the
+    /// same runtime (never of another runtime). The first time ever, the shared title files become the installation's.
+    /// </summary>
+    public Task<Result> EnsureAsync(LocalLarpInstallation installation, CancellationToken cancellationToken = default);
+
+    /// <summary>Before a session: takes back the previous owner's changed title files, then puts this installation's in place.</summary>
+    public Task<Result> SwapInAsync(LocalLarpInstallation installation, CancellationToken cancellationToken = default);
+
+    /// <summary>After a session: takes the title files the game changed back to their installation.</summary>
+    public Task<Result> SwapOutAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>
 /// Reads and writes the options a runtime's own launcher declares (<c>launcher-options.json</c> beside its executable)
 /// in the files the runtime reads them from: the title's <c>settings.ini</c> in the data folder, and <c>options.ini</c>,
 /// <c>controls.ini</c> and <c>launcher.ini</c> together in the installation's options folder.

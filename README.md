@@ -64,7 +64,7 @@ Everything lives in the workspace folder, outside the app folder, so updating LL
 
 ### Runtime options
 
-Runtimes that ship their own list of options (`bin/launcher-options.json`, larp-amd from 4.7 on) get them on **Runtime options**: the game's graphics settings (the same as the in-game F10 menu), display, upscaling and frames, mouse and keyboard keys and the maintenance switches, only those for your GPU. Each change is saved at once in the file the runtime reads (`data\7952987A\settings.ini`, `options.ini`, `controls.ini`, `launcher.ini`). Options LL already has on Graphics and Controls are not repeated there.
+Runtimes that ship their own list of options (`bin/launcher-options.json`, larp-amd from 4.7 on) get them on **Runtime options**: the game's graphics settings (the same as the in-game F10 menu), display, upscaling and frames, mouse and keyboard keys and the maintenance switches, only those for your GPU. Each change is saved at once in the file the runtime reads (`settings.ini`, `options.ini`, `controls.ini`, `launcher.ini`), kept for that runtime and version only: each installation has its own configuration in `%LOCALAPPDATA%\LL\config\` (a new version starts from the previous one's), and only the saves are shared. Options LL already has on Graphics and Controls are not repeated there.
 
 ### Anonymous error reports
 

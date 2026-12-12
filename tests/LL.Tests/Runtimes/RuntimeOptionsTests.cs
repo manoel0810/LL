@@ -242,7 +242,8 @@ public sealed class RuntimeOptionsTests : IDisposable
         LocalLarpInstallation installation = await CreateInstallationAsync();
         string data = installation.DataDirectoryPath;
         await File.WriteAllTextAsync(Path.Combine(data, "7952987A", "title-values.ini"), "frame_rate = 30\n");
-        RuntimeOptionsStore store = new();
+        RuntimeOptionsStore store = new(new RuntimeConfigStore(Paths));
+        string config = Paths.GetInstallationConfigDirectory(installation.RootPath, isManaged: true);
 
         Result<RuntimeOptionsSnapshot?> loaded = await store.LoadAsync(installation);
         Assert.True(loaded.IsSuccess);
@@ -259,13 +260,15 @@ public sealed class RuntimeOptionsTests : IDisposable
         });
 
         Assert.True(saved.IsSuccess);
-        string settings = await File.ReadAllTextAsync(Path.Combine(data, "7952987A", "settings.ini"));
+        // Everything lands in the installation's own configuration, never in the shared data folder.
+        string settings = await File.ReadAllTextAsync(Path.Combine(config, "7952987A", "settings.ini"));
+        Assert.DoesNotContain("frame_rate", await File.ReadAllTextAsync(Path.Combine(data, "7952987A", "settings.ini")), StringComparison.Ordinal);
         Assert.Contains("[picture]", settings, StringComparison.Ordinal);
         Assert.Contains("frame_rate = 60", settings, StringComparison.Ordinal);
         Assert.Contains("; the game's file", settings, StringComparison.Ordinal);
         Assert.Contains("pipeline_wait = 8", await File.ReadAllTextAsync(installation.OptionsIniPath), StringComparison.Ordinal);
-        Assert.Contains("move_up = W, Up", await File.ReadAllTextAsync(Path.Combine(data, "controls.ini")), StringComparison.Ordinal);
-        Assert.Equal(["x", "perf_overlay = small"], (await File.ReadAllTextAsync(Path.Combine(data, "launcher.ini"))).TrimEnd().Split(Environment.NewLine));
+        Assert.Contains("move_up = W, Up", await File.ReadAllTextAsync(Path.Combine(config, "controls.ini")), StringComparison.Ordinal);
+        Assert.Equal(["x", "perf_overlay = small"], (await File.ReadAllTextAsync(Path.Combine(config, "launcher.ini"))).TrimEnd().Split(Environment.NewLine));
 
         Result refused = await store.SaveAsync(installation, new Dictionary<string, string> { ["options:x"] = "a\nb = c" });
         Assert.True(refused.IsFailure);
@@ -303,7 +306,8 @@ public sealed class RuntimeOptionsTests : IDisposable
         IReadOnlyDictionary<string, string> env = spec!.EnvironmentVariables!;
         Assert.Equal("mini", env["LARP_PERF_OVERLAY"]);
         Assert.Equal("1", env["LARP_DEFER_LISTS"]);
-        Assert.Equal(Path.Combine(paths.DataDirectory, "controls.ini"), env["LARP_CONTROLS_INI"]);
+        // The once-shared data/ files became this installation's own (config/larp/amd-4.7/).
+        Assert.Equal(Path.Combine(paths.GetInstallationConfigDirectory(paths.GetRuntimeDirectory("amd-4.7"), isManaged: true), "controls.ini"), env["LARP_CONTROLS_INI"]);
         Assert.Equal(paths.DataDirectory, env["LARP_DATA_DIR"]);
     }
 
@@ -311,10 +315,9 @@ public sealed class RuntimeOptionsTests : IDisposable
     public async Task Page_ShowsTheRuntimesOptionsForThisCard_LeavesOutLlsOwn_AndSavesChanges()
     {
         LocalLarpInstallation installation = await CreateInstallationAsync();
-        WorkspacePaths paths = new(Path.Combine(_tempDir, "app"), Path.Combine(_tempDir, "ws"));
-        LauncherStateStore state = new(new FileConfigSerializer(), Substitute.For<IUserSettingsStore>(), paths);
+        LauncherStateStore state = new(new FileConfigSerializer(), Substitute.For<IUserSettingsStore>(), Paths);
         state.UpdateHardware(new HardwareProfile(HostOs.Windows, "cpu", 16, 32768, 0, "Radeon", GpuVendor.Amd, GpuArchitecture.Unknown, 16384, null, null, false));
-        RuntimeOptionsViewModel vm = new(state, new RuntimeOptionsStore(), new LocalizationResolver());
+        RuntimeOptionsViewModel vm = new(state, new RuntimeOptionsStore(new RuntimeConfigStore(Paths)), new LocalizationResolver());
 
         await state.ApplyInstallationAsync(installation);
         await vm.ActivateAsync();
@@ -344,9 +347,10 @@ public sealed class RuntimeOptionsTests : IDisposable
         key.TextValue = "Up";
         await vm.ActivateAsync(); // flushes what is pending, then reads the files again
 
-        Assert.Contains("frame_rate = 60", await File.ReadAllTextAsync(Path.Combine(installation.DataDirectoryPath, "7952987A", "settings.ini")), StringComparison.Ordinal);
+        string config = Paths.GetInstallationConfigDirectory(installation.RootPath, isManaged: true);
+        Assert.Contains("frame_rate = 60", await File.ReadAllTextAsync(Path.Combine(config, "7952987A", "settings.ini")), StringComparison.Ordinal);
         Assert.Contains("pipeline_wait = 4", await File.ReadAllTextAsync(installation.OptionsIniPath), StringComparison.Ordinal);
-        Assert.Contains("move_up = Up", await File.ReadAllTextAsync(Path.Combine(installation.DataDirectoryPath, "controls.ini")), StringComparison.Ordinal);
+        Assert.Contains("move_up = Up", await File.ReadAllTextAsync(Path.Combine(config, "controls.ini")), StringComparison.Ordinal);
         Assert.Equal("60", vm.Tabs.SelectMany(t => t.Groups).SelectMany(g => g.Rows).Single(r => r.Key == "frame_rate").SelectedChoice!.Value);
     }
 
@@ -356,7 +360,7 @@ public sealed class RuntimeOptionsTests : IDisposable
         LocalLarpInstallation installation = await CreateInstallationAsync();
         File.Delete(Path.Combine(installation.RootPath, "bin", RuntimeOptionsManifest.FileName));
         LauncherStateStore state = new(new FileConfigSerializer(), Substitute.For<IUserSettingsStore>(), new WorkspacePaths(_tempDir, _tempDir));
-        RuntimeOptionsViewModel vm = new(state, new RuntimeOptionsStore(), new LocalizationResolver());
+        RuntimeOptionsViewModel vm = new(state, new RuntimeOptionsStore(new RuntimeConfigStore(Paths)), new LocalizationResolver());
 
         await state.ApplyInstallationAsync(installation);
         await vm.ActivateAsync();
@@ -378,6 +382,9 @@ public sealed class RuntimeOptionsTests : IDisposable
         await File.WriteAllTextAsync(Path.Combine(root, "bin", RuntimeOptionsManifest.FileName), Manifest);
         await File.WriteAllTextAsync(Path.Combine(data, "options.ini"), "gpu_debug = on\n");
         await File.WriteAllTextAsync(Path.Combine(data, "7952987A", "settings.ini"), "; the game's file\n[picture]\nfirst_person = off\n");
-        return new LocalLarpInstallation("larp-amd/amd-4.7", "amd-4.7", root, Path.Combine(root, "bin", "larp.exe"), data, Path.Combine(data, "options.ini"), IsManaged: true);
+        string options = Path.Combine(Paths.GetInstallationConfigDirectory(root, isManaged: true), "options.ini");
+        return new LocalLarpInstallation("larp-amd/amd-4.7", "amd-4.7", root, Path.Combine(root, "bin", "larp.exe"), data, options, IsManaged: true);
     }
+
+    private WorkspacePaths Paths => new(Path.Combine(_tempDir, "app"), Path.Combine(_tempDir, "ws"));
 }

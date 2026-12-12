@@ -8,14 +8,23 @@ using LL.Core.Updates;
 namespace LL.Infrastructure.Runtimes;
 
 /// <summary>
-/// File side of <see cref="IRuntimeOptionsStore"/>. The paths follow the launch layout: <c>settings.ini</c> and
-/// <c>title-values.ini</c> below the data folder larp is given (<c>LARP_DATA_DIR</c>), and <c>controls.ini</c> and
-/// <c>launcher.ini</c> beside the installation's <c>options.ini</c> (the shared <c>data/</c> for downloaded runtimes,
-/// the folder itself for a local one, where the runtime's own launcher keeps them).
+/// File side of <see cref="IRuntimeOptionsStore"/>. Everything is the installation's own (see
+/// <see cref="RuntimeConfigIsolation"/>): <c>settings.ini</c> and <c>title-values.ini</c> in its configuration folder
+/// (put beside the saves only while it runs), and <c>controls.ini</c> and <c>launcher.ini</c> beside its
+/// <c>options.ini</c> (its configuration folder for a downloaded runtime, the folder itself for a local one, where the
+/// runtime's own launcher keeps them).
 /// </summary>
 public sealed class RuntimeOptionsStore : IRuntimeOptionsStore
 {
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+
+    private readonly IRuntimeConfigStore _configStore;
+
+    public RuntimeOptionsStore(IRuntimeConfigStore configStore)
+    {
+        ArgumentNullException.ThrowIfNull(configStore);
+        _configStore = configStore;
+    }
 
     public async Task<Result<RuntimeOptionsSnapshot?>> LoadAsync(LocalLarpInstallation installation, CancellationToken cancellationToken = default)
     {
@@ -34,6 +43,12 @@ public sealed class RuntimeOptionsStore : IRuntimeOptionsStore
             if (manifest.IsFailure)
             {
                 return Result<RuntimeOptionsSnapshot?>.Failure(manifest.Error!);
+            }
+
+            Result ensured = await _configStore.EnsureAsync(installation, cancellationToken).ConfigureAwait(false);
+            if (ensured.IsFailure)
+            {
+                return Result<RuntimeOptionsSnapshot?>.Failure(ensured.Error!);
             }
 
             Paths paths = PathsOf(installation);
@@ -80,6 +95,12 @@ public sealed class RuntimeOptionsStore : IRuntimeOptionsStore
             }
 
             group[parsed.Key] = value.Trim();
+        }
+
+        Result ensured = await _configStore.EnsureAsync(installation, cancellationToken).ConfigureAwait(false);
+        if (ensured.IsFailure)
+        {
+            return ensured;
         }
 
         Paths paths = PathsOf(installation);
@@ -136,9 +157,10 @@ public sealed class RuntimeOptionsStore : IRuntimeOptionsStore
     public static string LauncherPathOf(string optionsIniPath) =>
         Path.Combine(Path.GetDirectoryName(optionsIniPath) ?? string.Empty, RuntimeOptionFiles.LauncherFileName);
 
-    private static Paths PathsOf(LocalLarpInstallation installation) => new(
-        Path.Combine(installation.DataDirectoryPath, RuntimeOptionFiles.SettingsRelativePath),
-        Path.Combine(installation.DataDirectoryPath, RuntimeOptionFiles.GameValuesRelativePath),
+    /// <summary>The title files are the installation's own copies (put beside the saves only while it runs).</summary>
+    private Paths PathsOf(LocalLarpInstallation installation) => new(
+        Path.Combine(_configStore.GetConfigDirectory(installation), RuntimeOptionFiles.SettingsRelativePath),
+        Path.Combine(_configStore.GetConfigDirectory(installation), RuntimeOptionFiles.GameValuesRelativePath),
         installation.OptionsIniPath,
         ControlsPathOf(installation.OptionsIniPath),
         LauncherPathOf(installation.OptionsIniPath));
