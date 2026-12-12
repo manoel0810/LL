@@ -51,6 +51,17 @@
     "partialRegex": "re-?translat|recompiles?\\s+only|\\d[\\d,]*\\s+of\\s+[\\d,]*\\d\\s*\\)?\\s*(?:pipelines|programs)",
     "noneRegex": "no\\s+shader\\s+(?:cache\\s+)?(?:impact|changes?)"
   },
+  "unreadEnvironment": [
+    "LARP_AMD_LEAVE_OUT",
+    "LARP_ANTILAG2",
+    "LARP_DARK_TITLE",
+    "LARP_EXPOSURE",
+    "LARP_FG_HUDLESS",
+    "LARP_MOUSE_INVERT_Y",
+    "LARP_MOUSE_SENS",
+    "LARP_VEHICLE_AUTO_CENTER",
+    "LARP_WHEEL_SCROLL_INVERT"
+  ],
   "capabilities": {
     "supportsCardBudgetFlag": true,
     "supportsLangFlag": false,

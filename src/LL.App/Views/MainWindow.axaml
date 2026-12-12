@@ -157,6 +157,23 @@
           </Button>
 
           <Button Classes="ll-nav-pill"
+                  Classes.active="{Binding IsRuntimeOptionsActive}"
+                  ToolTip.Tip="{loc:Tr nav.runtime_options}"
+                  Command="{Binding NavigateToCommand}"
+                  CommandParameter="{x:Static vm:LauncherSection.RuntimeOptions}">
+            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+              <Path Width="16" Height="16" Stretch="Uniform"
+                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                    StrokeThickness="2"
+                    Data="M 4,6 H 20 M 4,12 H 20 M 4,18 H 20 M 9,4 V 8 M 15,10 V 14 M 7,16 V 20" />
+              <TextBlock Text="{loc:Tr nav.runtime_options}"
+                         Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                         IsVisible="{Binding !IsSidebarCollapsed}"
+                         VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="ll-nav-pill"
                   Classes.active="{Binding IsUpdatesActive}"
                   ToolTip.Tip="{loc:Tr nav.updates}"
                   Command="{Binding NavigateToCommand}"
@@ -384,6 +401,48 @@
             <Button Classes="ll-danger"
                     Command="{Binding Play.ConfirmDeleteInstallationCommand}"
                     Content="{loc:Tr runtime.delete_confirm}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- Reset LL to a clean install: what stays, what goes, explicit acknowledgement -->
+    <Border Grid.Column="0"
+            Grid.ColumnSpan="2"
+            ZIndex="43"
+            Classes="ll-modal-scrim"
+            IsVisible="{Binding Settings.IsResetDialogOpen}">
+      <Border Classes="ll-modal">
+        <StackPanel Spacing="14">
+          <TextBlock Classes="ll-section-title" TextWrapping="Wrap" Text="{loc:Tr settings.reset_dialog_title}" />
+          <Border Classes="ll-banner-error">
+            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource LlErrorFgBrush}" Text="{loc:Tr settings.reset_dialog_intro}" />
+          </Border>
+          <StackPanel Spacing="4">
+            <TextBlock Classes="ll-setting-label" Text="{loc:Tr settings.reset_keeps_title}" />
+            <TextBlock FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource LlInkSecondaryBrush}" Text="{loc:Tr settings.reset_keeps}" />
+          </StackPanel>
+          <StackPanel Spacing="4">
+            <TextBlock Classes="ll-setting-label" Text="{loc:Tr settings.reset_removes_title}" />
+            <TextBlock FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource LlInkSecondaryBrush}" Text="{loc:Tr settings.reset_removes}" />
+          </StackPanel>
+          <TextBlock FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource LlInkSecondaryBrush}" Text="{loc:Tr settings.reset_after}" />
+          <Border Classes="ll-banner-warn" IsVisible="{Binding Settings.IsResetBlockedByGame}">
+            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource LlWarningFgBrush}" Text="{loc:Tr settings.reset_game_running}" />
+          </Border>
+          <CheckBox Classes="ll-check" IsChecked="{Binding Settings.ResetUnderstood}" IsEnabled="{Binding !Settings.IsResetting}">
+            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource LlInkSecondaryBrush}" Text="{loc:Tr settings.reset_understood}" />
+          </CheckBox>
+          <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource LlInkSecondaryBrush}"
+                     IsVisible="{Binding Settings.HasResetStatus}" Text="{Binding Settings.ResetStatus}" />
+          <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+            <Button Classes="ll-secondary"
+                    IsEnabled="{Binding !Settings.IsResetting}"
+                    Command="{Binding Settings.CancelResetCommand}"
+                    Content="{loc:Tr settings.reset_cancel}" />
+            <Button Classes="ll-danger"
+                    Command="{Binding Settings.ConfirmResetCommand}"
+                    Content="{loc:Tr settings.reset_confirm}" />
           </StackPanel>
         </StackPanel>
       </Border>

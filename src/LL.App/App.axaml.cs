@@ -12,7 +12,9 @@ using LL.Core.Configuration;
 using LL.Core.Diagnostics;
 using LL.Core.Localization;
 using LL.Infrastructure.DependencyInjection;
+using LL.Core.Maintenance;
 using LL.Infrastructure.Diagnostics;
+using LL.Infrastructure.Maintenance;
 using LL.Infrastructure.System;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -35,11 +37,6 @@ public sealed partial class App : Application
             ILocalizationService localization = _serviceProvider.GetRequiredService<ILocalizationService>();
             Loc.SetCurrent(localization);
 
-            // An exception that escapes the UI thread is reported (when the user allows it) and then ends the app as before;
-            // the SDK itself catches what escapes other threads and tasks.
-            IErrorReporter reporter = _serviceProvider.GetRequiredService<IErrorReporter>();
-            Dispatcher.UIThread.UnhandledException += (_, e) => reporter.ReportException(e.Exception, "ui-thread");
-
             desktop.Exit += (_, _) => _serviceProvider?.Dispose();
             Dispatcher.UIThread.Post(() => _ = StartAsync(desktop, _serviceProvider, localization));
         }
@@ -50,6 +47,9 @@ public sealed partial class App : Application
     /// <summary>Longest the splash waits for the first load (sizes, hardware, news feed) before the window opens anyway.</summary>
     private static readonly TimeSpan SplashMaxWait = TimeSpan.FromSeconds(6);
 
+    /// <summary>Longest a reset waits for the LL that asked for it to close.</summary>
+    private static readonly TimeSpan ResetWaitForPrevious = TimeSpan.FromSeconds(20);
+
     private static async Task StartAsync(
         IClassicDesktopStyleApplicationLifetime desktop,
         ServiceProvider serviceProvider,
@@ -58,12 +58,29 @@ public sealed partial class App : Application
         // The splash's texts come from locales/*.json and the user's language and theme: load those few small files
         // first, so it never shows [missing:...] keys or the wrong theme.
         await PrepareSplashAsync(serviceProvider, localization).ConfigureAwait(true);
-        SplashWindow splash = new() { DataContext = new SplashViewModel(localization) };
+        SplashViewModel splashVm = new(localization);
+        SplashWindow splash = new() { DataContext = splashVm };
         desktop.MainWindow = splash;
         splash.Show();
 
         // Let the splash paint before every view is built behind it.
         await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Background);
+
+        // A reset asked for in Settings runs here, on the splash, before any service opens a file of the workspace.
+        WorkspacePaths paths = serviceProvider.GetRequiredService<WorkspacePaths>();
+        if (WorkspaceResetService.IsPending(paths))
+        {
+            splashVm.BeginReset();
+            Progress<WorkspaceResetProgress> progress = new(splashVm.ReportReset);
+            await Task.Run(() => WorkspaceResetService.RunPending(paths, ResetWaitForPrevious, progress)).ConfigureAwait(true);
+            splashVm.EndReset();
+        }
+
+        // An exception that escapes the UI thread is reported (when the user allows it) and then ends the app as before;
+        // the SDK itself catches what escapes other threads and tasks.
+        IErrorReporter reporter = serviceProvider.GetRequiredService<IErrorReporter>();
+        Dispatcher.UIThread.UnhandledException += (_, e) => reporter.ReportException(e.Exception, "ui-thread");
+
         await ShowMainWindowAsync(desktop, splash, serviceProvider).ConfigureAwait(true);
     }
 
@@ -130,6 +147,7 @@ public sealed partial class App : Application
         services.AddSingleton<PlayViewModel>();
         services.AddSingleton<GraphicsViewModel>();
         services.AddSingleton<ControlsViewModel>();
+        services.AddSingleton<RuntimeOptionsViewModel>();
         services.AddSingleton<UpdatesViewModel>();
         services.AddSingleton<DiagnosticsViewModel>();
         services.AddSingleton<SettingsViewModel>();

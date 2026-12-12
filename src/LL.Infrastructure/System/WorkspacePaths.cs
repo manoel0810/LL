@@ -29,6 +29,38 @@ public sealed record WorkspacePaths(string AppBaseDirectory, string WorkspaceDir
 
     public string DataDirectory => Path.Combine(WorkspaceDirectory, "data");
 
+    /// <summary>
+    /// <c>config/</c>: each installation's own configuration files (runtime + version), since every runtime and version
+    /// may write and read them its own way. The saves stay shared in <see cref="DataDirectory"/>.
+    /// </summary>
+    public string ConfigRootDirectory => Path.Combine(WorkspaceDirectory, "config");
+
+    /// <summary>The shared title files found before configuration was kept per installation, kept once as they were.</summary>
+    public string ConfigBeforeIsolationDirectory => Path.Combine(ConfigRootDirectory, "_before-isolation");
+
+    /// <summary>
+    /// Configuration folder of an installation: a managed one mirrors its folder under <c>runtimes/</c>
+    /// (<c>config/larp-amd/amd-4.7/</c>, legacy <c>config/larp/&lt;tag&gt;/</c>); a local folder gets
+    /// <c>config/local/&lt;folder&gt;-&lt;hash of its path&gt;/</c>.
+    /// </summary>
+    public string GetInstallationConfigDirectory(string installationRoot, bool isManaged)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(installationRoot);
+        string root = Path.GetFullPath(installationRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (isManaged)
+        {
+            string relative = Path.GetRelativePath(Path.GetFullPath(RuntimesRootDirectory), root);
+            if (!relative.StartsWith("..", StringComparison.Ordinal) && !Path.IsPathRooted(relative) && relative != ".")
+            {
+                return Path.Combine([ConfigRootDirectory, .. relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Select(SanitizeSegment)]);
+            }
+        }
+
+        byte[] hash = global::System.Security.Cryptography.SHA256.HashData(global::System.Text.Encoding.UTF8.GetBytes(root.ToUpperInvariant()));
+        string name = SanitizeSegment(Path.GetFileName(root));
+        return Path.Combine(ConfigRootDirectory, "local", $"{name}-{Convert.ToHexString(hash, 0, 4).ToLowerInvariant()}");
+    }
+
     public string LogsDirectory => Path.Combine(WorkspaceDirectory, "logs");
 
     public string SaveBackupsDirectory => Path.Combine(WorkspaceDirectory, "backups", "saves");

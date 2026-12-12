@@ -164,7 +164,7 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
                     root,
                     exe,
                     _paths.DataDirectory,
-                    Path.Combine(_paths.DataDirectory, "options.ini"),
+                    Path.Combine(_paths.GetInstallationConfigDirectory(root, isManaged: true), "options.ini"),
                     IsManaged: true,
                     DetectedBuildInfo: buildInfo));
             }
@@ -687,7 +687,7 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
                     root,
                     ResolveExecutableInRoot(root) ?? Path.Combine(root, "bin", "larp.exe"),
                     _paths.DataDirectory,
-                    Path.Combine(_paths.DataDirectory, "options.ini"),
+                    Path.Combine(_paths.GetInstallationConfigDirectory(root, isManaged: true), "options.ini"),
                     IsManaged: true,
                     DetectedBuildInfo: TryReadFirstLine(Path.Combine(root, "BUILD.txt")) ?? marker.Tag,
                     RuntimeId: marker.RuntimeId,

@@ -202,8 +202,16 @@ public sealed record RuntimeManifest(
     IReadOnlyList<RuntimeExtraOption> ExtraOptions,
     string? AccentToken = null,
     bool IsBuiltIn = false,
-    bool IsExperimental = false)
+    bool IsExperimental = false,
+    IReadOnlyList<string>? UnreadEnvironment = null)
 {
+    /// <summary>
+    /// <c>LARP_*</c> variables of LL's own settings this runtime does not read (manifest <c>unreadEnvironment</c>):
+    /// LL does not pass them and hides the settings that only set them.
+    /// </summary>
+    public bool Reads(string variable) =>
+        UnreadEnvironment is null || !UnreadEnvironment.Contains(variable, StringComparer.Ordinal);
+
     public RuntimeChannelSpec? FindChannel(string? channelId) =>
         channelId is null
             ? null

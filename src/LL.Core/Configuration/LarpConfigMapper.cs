@@ -116,7 +116,6 @@ public static class LarpConfigMapper
             ["LARP_VEHICLE_AUTO_CENTER"] = ToFlag(profile.VehicleAutoCenter),
             ["LARP_DS_TRIGGERS"] = ToFlag(profile.DualSenseTriggers),
             ["LARP_DS_TRIGGER_RUMBLE"] = ToFlag(profile.DualSenseTriggerRumble),
-            ["LARP_DS_LIGHTBAR"] = string.IsNullOrWhiteSpace(profile.DualSenseLightbar) ? "off" : profile.DualSenseLightbar.Trim(),
             ["LARP_DISPLAY_MODE"] = profile.DisplayMode switch
             {
                 DisplayMode.Windowed => "windowed",
@@ -132,6 +131,13 @@ public static class LarpConfigMapper
             ["LARP_MFG_UNLOCKER"] = ToFlag(profile.MfgUnlocker)
         };
 
+        // The game's own light ("auto") passes nothing: larp-amd's default is the title's dynamic light.
+        string lightbar = profile.DualSenseLightbar?.Trim() ?? string.Empty;
+        if (lightbar.Length > 0 && !lightbar.Equals("auto", StringComparison.OrdinalIgnoreCase))
+        {
+            env["LARP_DS_LIGHTBAR"] = lightbar;
+        }
+
         // "default" is a sentinel for options.ini only; upstream never exports it as an environment value.
         string amdLeaveOut = string.IsNullOrWhiteSpace(profile.AmdLeaveOut) ? "default" : profile.AmdLeaveOut.Trim();
         if (!string.Equals(amdLeaveOut, "default", StringComparison.OrdinalIgnoreCase))
@@ -139,10 +145,7 @@ public static class LarpConfigMapper
             env["LARP_AMD_LEAVE_OUT"] = amdLeaveOut;
         }
 
-        if (profile.DisplayMode == DisplayMode.Fullscreen && profile.DisplayRefreshHz is >= 24 and <= 500)
-        {
-            env["LARP_DISPLAY_REFRESH"] = profile.DisplayRefreshHz.Value.ToString(CultureInfo.InvariantCulture);
-        }
+        // LARP_DISPLAY_REFRESH is not passed: no runtime reads it (larp-amd only documents it; "fullscreen" is borderless).
 
         if (profile.HdrEnabled && profile.HdrMaxNits is >= 200 and <= 10000)
         {

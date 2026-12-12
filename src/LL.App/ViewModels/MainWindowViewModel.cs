@@ -15,7 +15,8 @@ public enum LauncherSection
     Controls = 2,
     Updates = 3,
     Diagnostics = 4,
-    Settings = 5
+    Settings = 5,
+    RuntimeOptions = 6
 }
 
 /// <summary>
@@ -31,6 +32,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         PlayViewModel play,
         GraphicsViewModel graphics,
         ControlsViewModel controls,
+        RuntimeOptionsViewModel runtimeOptions,
         UpdatesViewModel updates,
         DiagnosticsViewModel diagnostics,
         SettingsViewModel settings,
@@ -41,6 +43,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         ArgumentNullException.ThrowIfNull(play);
         ArgumentNullException.ThrowIfNull(graphics);
         ArgumentNullException.ThrowIfNull(controls);
+        ArgumentNullException.ThrowIfNull(runtimeOptions);
         ArgumentNullException.ThrowIfNull(updates);
         ArgumentNullException.ThrowIfNull(diagnostics);
         ArgumentNullException.ThrowIfNull(settings);
@@ -51,6 +54,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Play = play;
         Graphics = graphics;
         Controls = controls;
+        RuntimeOptions = runtimeOptions;
         Updates = updates;
         Diagnostics = diagnostics;
         Settings = settings;
@@ -98,6 +102,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     public PlayViewModel Play { get; }
     public GraphicsViewModel Graphics { get; }
     public ControlsViewModel Controls { get; }
+    public RuntimeOptionsViewModel RuntimeOptions { get; }
     public UpdatesViewModel Updates { get; }
     public DiagnosticsViewModel Diagnostics { get; }
     public SettingsViewModel Settings { get; }
@@ -149,6 +154,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     public bool IsPlayActive => ActiveSection == LauncherSection.Play;
     public bool IsGraphicsActive => ActiveSection == LauncherSection.Graphics;
     public bool IsControlsActive => ActiveSection == LauncherSection.Controls;
+    public bool IsRuntimeOptionsActive => ActiveSection == LauncherSection.RuntimeOptions;
     public bool IsUpdatesActive => ActiveSection == LauncherSection.Updates;
     public bool IsDiagnosticsActive => ActiveSection == LauncherSection.Diagnostics;
     public bool IsSettingsActive => ActiveSection == LauncherSection.Settings;
@@ -165,6 +171,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         {
             LauncherSection.Graphics => Graphics,
             LauncherSection.Controls => Controls,
+            LauncherSection.RuntimeOptions => RuntimeOptions,
             LauncherSection.Updates => Updates,
             LauncherSection.Diagnostics => Diagnostics,
             LauncherSection.Settings => Settings,
@@ -174,10 +181,16 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsPlayActive));
         OnPropertyChanged(nameof(IsGraphicsActive));
         OnPropertyChanged(nameof(IsControlsActive));
+        OnPropertyChanged(nameof(IsRuntimeOptionsActive));
         OnPropertyChanged(nameof(IsUpdatesActive));
         OnPropertyChanged(nameof(IsDiagnosticsActive));
         OnPropertyChanged(nameof(IsSettingsActive));
         RefreshHeaderChrome();
+
+        if (value == LauncherSection.RuntimeOptions)
+        {
+            _ = ActivateRuntimeOptionsSafeAsync();
+        }
 
         if (value == LauncherSection.Updates && !Updates.HasFetchedReleases && !Updates.IsBusy)
         {
@@ -187,6 +200,18 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     [RelayCommand]
     public void NavigateTo(LauncherSection section) => ActiveSection = section;
+
+    private async Task ActivateRuntimeOptionsSafeAsync()
+    {
+        try
+        {
+            await RuntimeOptions.ActivateAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            // The page shows what it could read; opening it must never break navigation.
+        }
+    }
 
     [RelayCommand]
     public void ToggleSidebar()
@@ -295,6 +320,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         {
             LauncherSection.Graphics => "nav.graphics",
             LauncherSection.Controls => "nav.controls",
+            LauncherSection.RuntimeOptions => "nav.runtime_options",
             LauncherSection.Updates => "nav.updates",
             LauncherSection.Diagnostics => "nav.diagnostics",
             LauncherSection.Settings => "nav.settings",

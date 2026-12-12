@@ -79,7 +79,7 @@ Calls `ci.yml` via `workflow_call`, so releases get exactly the same governance,
 
 ### Job 4: `github-release` (`contents: write`)
 1. Downloads the 8 assets (4 zips + 4 `.sha256`) and fails if any is missing.
-2. Builds the changelog with `.github/scripts/New-ReleaseNotes.ps1`: Conventional Commits since `previous_tag` grouped into *Novidades*, *Correções*, *Desempenho*, *Refatorações*, *Documentação*, *Testes*, and *Manutenção*, with commit links, a downloads section, and a compare link. The body only uses headings, bullets, bold, inline code, and links so LL's in-app Markdown renderer displays it cleanly.
+2. Builds the changelog with `.github/scripts/New-ReleaseNotes.ps1`: an optional hand-written note for the version (`docs/releases/v<version>.md`, e.g. what users should do after updating) right below the title, then Conventional Commits since `previous_tag` grouped into *Novidades*, *Correções*, *Desempenho*, *Refatorações*, *Documentação*, *Testes*, and *Manutenção*, with commit links, a downloads section, and a compare link. The body only uses headings, bullets, bold, inline code, and links so LL's in-app Markdown renderer displays it cleanly.
 3. `gh release create v<Version> --target <sha>` with the notes and assets; marked `--prerelease` for SemVer pre-release versions, otherwise `--latest`.
 
 ### How to Publish a Release

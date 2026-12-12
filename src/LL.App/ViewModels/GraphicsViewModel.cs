@@ -131,6 +131,14 @@ public sealed partial class GraphicsViewModel : ViewModelBase
     [ObservableProperty]
     private bool _showReflex;
 
+    /// <summary>Anti-Lag 2 (<c>LARP_ANTILAG2</c>): hidden on a runtime that does not read it.</summary>
+    [ObservableProperty]
+    private bool _showLowLatency = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowFgHudlessRow))]
+    private bool _showFgHudless = true;
+
     [ObservableProperty]
     private bool _showFrameGenMultiplier;
 
@@ -161,6 +169,8 @@ public sealed partial class GraphicsViewModel : ViewModelBase
     public bool IsFrameGenerationOn => SelectedFrameGeneration != FrameGenerationMode.Off;
 
     public bool ShowFrameGenMultiplierRow => ShowFrameGenMultiplier && IsFrameGenerationOn;
+
+    public bool ShowFgHudlessRow => ShowFgHudless && IsFrameGenerationOn;
 
     public bool ShowUpscalerScaleRow => ShowResolutionAndScale && SelectedUpscaler != UpscalerMode.Off;
 
@@ -253,6 +263,7 @@ public sealed partial class GraphicsViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(IsFrameGenerationOn));
         OnPropertyChanged(nameof(ShowFrameGenMultiplierRow));
+        OnPropertyChanged(nameof(ShowFgHudlessRow));
         Changed(nameof(SelectedFrameGenerationChoice));
     }
     partial void OnSelectedFrameGenPacingChanged(FrameGenPacingMode value) => Changed(nameof(SelectedFrameGenPacingChoice));
@@ -320,6 +331,8 @@ public sealed partial class GraphicsViewModel : ViewModelBase
             // Reflex is NVIDIA-only: an AMD or Intel card never sees it, even when the runtime supports it.
             ShowReflex = caps.SupportsReflexModes && ShowNvidiaOptions;
             ShowFrameGenMultiplier = caps.SupportsFrameGenMultiplier;
+            ShowLowLatency = runtime?.Reads("LARP_ANTILAG2") ?? true;
+            ShowFgHudless = runtime?.Reads("LARP_FG_HUDLESS") ?? true;
             ShowCardBudget = caps.SupportsCardBudgetFlag;
             ShowResolutionAndScale = runtime?.AdapterFamily == RuntimeAdapterFamily.LarpCity;
             ShowRuntimeLanguage = caps.SupportsLangFlag;

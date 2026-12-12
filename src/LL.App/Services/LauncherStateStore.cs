@@ -31,12 +31,15 @@ public sealed partial class LauncherStateStore : ObservableObject
     // preferences, per-runtime profiles, newer fields) are written back unchanged.
     private UserSettings _loadedSettings = UserSettings.Default;
 
+    private readonly IRuntimeConfigStore? _configStore;
+
     public LauncherStateStore(
         IConfigSerializer configSerializer,
         IUserSettingsStore userSettingsStore,
         WorkspacePaths paths,
         IRuntimeCatalogService? runtimeCatalog = null,
-        RuntimeAdapterRegistry? runtimeAdapters = null)
+        RuntimeAdapterRegistry? runtimeAdapters = null,
+        IRuntimeConfigStore? configStore = null)
     {
         ArgumentNullException.ThrowIfNull(configSerializer);
         ArgumentNullException.ThrowIfNull(userSettingsStore);
@@ -47,10 +50,15 @@ public sealed partial class LauncherStateStore : ObservableObject
         _paths = paths;
         _runtimeCatalog = runtimeCatalog;
         _runtimeAdapters = runtimeAdapters ?? RuntimeAdapterRegistry.CreateDefault();
+        _configStore = configStore;
     }
 
     [ObservableProperty]
     private LaunchProfile _profile = LaunchProfile.Default;
+
+    /// <summary>True while LL's game session runs (Play sets it); a reset waits for it to end.</summary>
+    [ObservableProperty]
+    private bool _isGameRunning;
 
     [ObservableProperty]
     private HardwareProfile? _hardware;
@@ -104,7 +112,14 @@ public sealed partial class LauncherStateStore : ObservableObject
             Result<UserSettings> result = await _userSettingsStore.LoadAsync(cancellationToken).ConfigureAwait(false);
             if (result.IsSuccess)
             {
-                UserSettings s = result.Value;
+                // Before 0.7 a stored lightbar "off" meant the game's own light on LarpCity runtimes.
+                RuntimeCatalog? catalog = _runtimeCatalog is null
+                    ? null
+                    : (await _runtimeCatalog.GetCatalogAsync(cancellationToken).ConfigureAwait(false)).Catalog;
+                UserSettings s = result.Value.MigrateLightbar(id =>
+                    catalog?.Find(id) is { } manifest
+                        ? manifest.AdapterFamily == RuntimeAdapterFamily.LarpCity
+                        : id is RuntimeIds.LarpCity or RuntimeIds.LarpCityNeo or RuntimeIds.MiniXS);
                 _loadedSettings = s;
                 ThemePreference = s.Theme;
                 LocaleCode = string.IsNullOrWhiteSpace(s.LocaleCode) ? "pt-BR" : s.LocaleCode;
@@ -334,6 +349,13 @@ public sealed partial class LauncherStateStore : ObservableObject
 
         if (installation is not null)
         {
+            // The installation's own configuration (options.ini, ...) exists before it is read or written: a new
+            // version starts from its runtime's latest one. Without it LL simply starts from an empty file.
+            if (_configStore is not null)
+            {
+                _ = await _configStore.EnsureAsync(installation, cancellationToken).ConfigureAwait(false);
+            }
+
             _suppressAutoSave = true;
             try
             {
@@ -422,8 +444,19 @@ public sealed partial class LauncherStateStore : ObservableObject
     public async Task<Result> SaveOptionsIniAsync(CancellationToken cancellationToken = default)
     {
         string optionsPath = ActiveInstallation?.OptionsIniPath ?? Path.Combine(_paths.DataDirectory, "options.ini");
-        Result<IniDocument> loaded = await _configSerializer.LoadAsync(optionsPath, cancellationToken).ConfigureAwait(false);
-        IniDocument doc = loaded.IsSuccess ? loaded.Value : IniDocument.Empty();
+        bool exists = File.Exists(optionsPath);
+        IniDocument doc = IniDocument.Empty();
+        if (exists)
+        {
+            // A file LL cannot read is left as it is, never replaced by one holding only LL's keys.
+            Result<IniDocument> loaded = await _configSerializer.LoadAsync(optionsPath, cancellationToken).ConfigureAwait(false);
+            if (loaded.IsFailure)
+            {
+                return Result.Failure("options.unreadable", $"{optionsPath}: {loaded.Error!.Message}");
+            }
+
+            doc = loaded.Value;
+        }
 
         Result<LarpInvocationPlan> planResult = await BuildInvocationPlanAsync(
             string.IsNullOrWhiteSpace(GameExecutablePath) ? "game.exe" : GameExecutablePath,
@@ -433,12 +466,11 @@ public sealed partial class LauncherStateStore : ObservableObject
             return Result.Failure(planResult.Error!);
         }
 
-        foreach (KeyValuePair<string, string> kvp in planResult.Value.OptionsIniValues)
-        {
-            doc.SetValue(kvp.Key, kvp.Value);
-        }
-
-        return await _configSerializer.SaveAsync(optionsPath, doc, cancellationToken).ConfigureAwait(false);
+        RuntimeAdapterFamily family = ResolveActiveRuntime()?.Manifest.AdapterFamily ?? RuntimeAdapterFamily.LarpAmd;
+        IReadOnlyList<string> set = OptionsIniUpdate.Apply(doc, exists, family, planResult.Value.OptionsIniValues);
+        return set.Count == 0
+            ? Result.Success()
+            : await _configSerializer.SaveAsync(optionsPath, doc, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Loads the runtime catalog once so launch plans can be built synchronously (CLI preview).</summary>

@@ -253,6 +253,7 @@ public sealed partial class PlayViewModel : ViewModelBase
     partial void OnIsLaunchingChanged(bool value)
     {
         Saves.IsGameRunning = value;
+        _state.IsGameRunning = value;
         RefreshDerivedState();
     }
 

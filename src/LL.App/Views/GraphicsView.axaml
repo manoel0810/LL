@@ -148,7 +148,7 @@
               <ComboBox Grid.Column="1" Classes="ll-combo ll-setting-control" ItemsSource="{Binding FrameGenPacingOptions}" SelectedItem="{Binding SelectedFrameGenPacingChoice}" />
             </Grid>
 
-            <Grid Classes="ll-setting-row" ColumnDefinitions="*,Auto" IsVisible="{Binding IsFrameGenerationOn}" ToolTip.Tip="fg_hudless">
+            <Grid Classes="ll-setting-row" ColumnDefinitions="*,Auto" IsVisible="{Binding ShowFgHudlessRow}" ToolTip.Tip="fg_hudless">
               <StackPanel>
                 <TextBlock Classes="ll-setting-label" Text="{loc:Tr graphics.fg_hudless_label}" />
                 <TextBlock Classes="ll-setting-hint" Text="{loc:Tr graphics.fg_hudless_hint}" />
@@ -163,7 +163,7 @@
           <StackPanel Classes="ll-settings">
             <TextBlock Classes="ll-section-title" Text="{loc:Tr graphics.section_latency}" />
 
-            <Grid Classes="ll-setting-row" ColumnDefinitions="*,Auto">
+            <Grid Classes="ll-setting-row" ColumnDefinitions="*,Auto" IsVisible="{Binding ShowLowLatency}">
               <StackPanel>
                 <TextBlock Classes="ll-setting-label" Text="{loc:Tr graphics.low_latency_label}" />
                 <TextBlock Classes="ll-setting-hint" Text="{loc:Tr graphics.low_latency_hint}" />

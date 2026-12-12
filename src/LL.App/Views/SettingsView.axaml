@@ -100,6 +100,16 @@
           <TextBlock Classes="ll-setting-label" Text="{loc:Tr settings.shader_cache_title}" />
           <TextBlock Classes="ll-setting-hint" Text="{loc:Tr settings.shader_cache_hint}" />
         </StackPanel>
+
+        <Grid Classes="ll-setting-row" ColumnDefinitions="*,Auto">
+          <StackPanel>
+            <TextBlock Classes="ll-setting-label" Text="{loc:Tr settings.reset_title}" />
+            <TextBlock Classes="ll-setting-hint" Text="{loc:Tr settings.reset_hint}" />
+          </StackPanel>
+          <Button Grid.Column="1" Classes="ll-danger" VerticalAlignment="Center"
+                  Command="{Binding OpenResetDialogCommand}"
+                  Content="{loc:Tr settings.reset_open}" />
+        </Grid>
       </StackPanel>
     </Border>
 

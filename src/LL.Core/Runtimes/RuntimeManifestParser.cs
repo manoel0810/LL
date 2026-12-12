@@ -86,6 +86,23 @@ public static partial class RuntimeManifestParser
         RuntimeDetectionSignatures detection = MapDetection(dto.DetectionSignatures, errors);
         RuntimeChangelogRules rules = MapChangelogRules(dto.ChangelogRules, errors);
         List<RuntimeExtraOption> extraOptions = MapExtraOptions(dto.ExtraOptions, errors);
+        List<string> unread = [];
+        foreach (string? variable in dto.UnreadEnvironment ?? [])
+        {
+            if (variable is null || !LarpVariableRegex().IsMatch(variable) || variable is "LARP_DATA_DIR" or "LARP_CACHE_DIR")
+            {
+                errors.Add($"unreadEnvironment '{variable}' is not a LARP_* variable of LL's settings");
+            }
+            else if (!unread.Contains(variable, StringComparer.Ordinal))
+            {
+                unread.Add(variable);
+            }
+        }
+
+        if (unread.Count > 64)
+        {
+            errors.Add("unreadEnvironment lists at most 64 variables");
+        }
 
         return new RuntimeManifest(
             dto.SchemaVersion,
@@ -102,7 +119,8 @@ public static partial class RuntimeManifestParser
             extraOptions,
             dto.AccentToken,
             isBuiltIn,
-            dto.Experimental ?? false);
+            dto.Experimental ?? false,
+            unread.Count == 0 ? null : unread);
     }
 
     private static RuntimeSource MapSource(SourceDto? dto, List<string> errors)
@@ -525,6 +543,7 @@ public static partial class RuntimeManifestParser
         public ChangelogRulesDto? ChangelogRules { get; set; }
         public RuntimeCapabilities? Capabilities { get; set; }
         public List<ExtraOptionDto>? ExtraOptions { get; set; }
+        public List<string>? UnreadEnvironment { get; set; }
         public bool? Experimental { get; set; }
     }
 

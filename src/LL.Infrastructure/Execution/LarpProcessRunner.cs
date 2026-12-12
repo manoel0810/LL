@@ -9,6 +9,8 @@ using LL.Core.Updates;
 using LL.Infrastructure.System;
 using LL.Infrastructure.Updates;
 
+using LL.Infrastructure.Runtimes;
+
 namespace LL.Infrastructure.Execution;
 
 public sealed record LarpRunnerOptions(string? CompatibilityWrapperPath = null);
@@ -26,13 +28,15 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
     private readonly ILarpRuntimeManager? _runtimeManager;
     private readonly IRuntimeCatalogService? _runtimeCatalog;
     private readonly LarpRunnerOptions _options;
+    private readonly IRuntimeConfigStore _configStore;
 
     public LarpProcessRunner(
         IProcessExecutor processExecutor,
         WorkspacePaths paths,
         LarpRunnerOptions? options = null,
         ILarpRuntimeManager? runtimeManager = null,
-        IRuntimeCatalogService? runtimeCatalog = null)
+        IRuntimeCatalogService? runtimeCatalog = null,
+        IRuntimeConfigStore? configStore = null)
     {
         ArgumentNullException.ThrowIfNull(processExecutor);
         ArgumentNullException.ThrowIfNull(paths);
@@ -42,6 +46,7 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
         _options = options ?? new LarpRunnerOptions();
         _runtimeManager = runtimeManager;
         _runtimeCatalog = runtimeCatalog;
+        _configStore = configStore ?? new RuntimeConfigStore(paths);
     }
 
     public async Task<Result<LarpRunOutcome>> RunAsync(
@@ -94,12 +99,28 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
             outputLog?.Report($"[LL] Copied {adopted.FileCount} save file(s) from '{adopted.SourceDataDirectory}' into the shared saves folder '{_paths.DataDirectory}'.");
         }
 
+        // The installation's own configuration exists before options.ini is read (a new version starts from its runtime's latest).
+        Result ensured = await _configStore.EnsureAsync(layout.Installation, cancellationToken).ConfigureAwait(false);
+        if (ensured.IsFailure)
+        {
+            return Result<LarpRunOutcome>.Failure(ensured.Error!);
+        }
+
         IniDocument? optionsIni = await TryLoadIniAsync(layout.OptionsIniPath, cancellationToken).ConfigureAwait(false);
         string binDirectory = Path.GetDirectoryName(layout.LarpExe) ?? layout.RootPath;
         bool xessAvailable =
             File.Exists(Path.Combine(binDirectory, "xess", "libxess_fg.dll")) &&
             File.Exists(Path.Combine(binDirectory, "xess", "libxell.dll"));
-        LarpOptionsEnvironment optionsEnv = LarpOptionsEnvironmentMapper.Build(optionsIni, binDirectory, xessAvailable);
+        // Each family translates options.ini as its own start script does (larp-amd's keys mean nothing to LarpCity).
+        RuntimeManifest? launchedManifest = _runtimeCatalog is null
+            ? null
+            : (await _runtimeCatalog.GetCatalogAsync(cancellationToken).ConfigureAwait(false)).Catalog.Find(layout.RuntimeId);
+        LarpOptionsEnvironment optionsEnv = RuntimeOptionsEnvironment.Build(
+            launchedManifest?.AdapterFamily ?? RuntimeAdapterFamily.LarpAmd,
+            optionsIni,
+            binDirectory,
+            xessAvailable,
+            layout.LogsDirectory);
 
         Directory.CreateDirectory(layout.DataDirectory);
         Directory.CreateDirectory(layout.CacheDirectory);
@@ -116,10 +137,13 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
             env[kvp.Key] = kvp.Value;
         }
 
-        if (_runtimeCatalog is not null
-            && (await _runtimeCatalog.GetCatalogAsync(cancellationToken).ConfigureAwait(false)).Catalog.Find(layout.RuntimeId) is { } launchedRuntime)
+        // Runtimes that declare their launcher's options (launcher-options.json beside larp.exe): the start script's own
+        // switches (launcher.ini, after options.ini as upstream) and the keys of controls.ini.
+        await ApplyDeclaredOptionsAsync(env, binDirectory, layout.OptionsIniPath, cancellationToken).ConfigureAwait(false);
+
+        if (launchedManifest is not null)
         {
-            RuntimeLaunchPlanner.ApplyMfgUnlockerPath(launchedRuntime.Capabilities, env, binDirectory, File.Exists);
+            RuntimeLaunchPlanner.ApplyMfgUnlockerPath(launchedManifest.Capabilities, env, binDirectory, File.Exists);
         }
 
         if (await ReadsUserEnvFileAsync(layout.RuntimeId, cancellationToken).ConfigureAwait(false))
@@ -170,9 +194,29 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
             ClearInheritedEnvironmentPrefix: "LARP_",
             ProcessStarted: processStarted);
 
-        Result<ProcessExecutionResult> execResult = await _processExecutor
-            .RunAsync(spec, outputLog, cancellationToken)
-            .ConfigureAwait(false);
+        // The installation's own title files (settings.ini, ...) go in beside the shared saves for this session and
+        // come back after it, whatever its outcome.
+        Result swappedIn = await _configStore.SwapInAsync(layout.Installation, cancellationToken).ConfigureAwait(false);
+        if (swappedIn.IsFailure)
+        {
+            return Result<LarpRunOutcome>.Failure(swappedIn.Error!);
+        }
+
+        Result<ProcessExecutionResult> execResult;
+        try
+        {
+            execResult = await _processExecutor
+                .RunAsync(spec, outputLog, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            Result swappedOut = await _configStore.SwapOutAsync(CancellationToken.None).ConfigureAwait(false);
+            if (swappedOut.IsFailure)
+            {
+                outputLog?.Report($"[LL] The session's settings could not be kept for its installation: {swappedOut.Error!.Message}");
+            }
+        }
 
         if (execResult.IsFailure)
         {
@@ -328,7 +372,8 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
                 Path.Combine(root, "cache"),
                 Path.Combine(root, "logs"),
                 matched.OptionsIniPath,
-                matched.RuntimeId);
+                matched.RuntimeId,
+                matched);
         }
 
         // Managed runtime: program under runtimes/, saves in the shared workspace data/ (survives updates and runtime
@@ -347,14 +392,62 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
             ? Path.GetDirectoryName(managedBin) ?? runtimeDir
             : managedBin;
 
+        // Without the manager's record (tests, a bare tag) the installation is described from its folder; its
+        // configuration is its own like any managed one's (config/<its folder under runtimes>/).
+        LocalLarpInstallation installation = matched ?? new LocalLarpInstallation(
+            runtimeTag,
+            runtimeTag,
+            managedRoot,
+            managedExe,
+            _paths.DataDirectory,
+            Path.Combine(_paths.GetInstallationConfigDirectory(managedRoot, isManaged: true), "options.ini"),
+            IsManaged: true);
+
         return new LaunchLayout(
             managedExe,
             managedRoot,
             _paths.DataDirectory,
-            _paths.GetRuntimeCacheDirectory(matched?.RuntimeId ?? RuntimeIds.LarpAmd),
+            _paths.GetRuntimeCacheDirectory(installation.RuntimeId),
             _paths.LogsDirectory,
-            matched?.OptionsIniPath ?? Path.Combine(_paths.DataDirectory, "options.ini"),
-            matched?.RuntimeId ?? RuntimeIds.LarpAmd);
+            installation.OptionsIniPath,
+            installation.RuntimeId,
+            installation);
+    }
+
+    private static async Task ApplyDeclaredOptionsAsync(
+        Dictionary<string, string> env,
+        string binDirectory,
+        string optionsIniPath,
+        CancellationToken cancellationToken)
+    {
+        string manifestPath = Path.Combine(binDirectory, RuntimeOptionsManifest.FileName);
+        if (!File.Exists(manifestPath))
+        {
+            return;
+        }
+
+        Result<RuntimeOptionsManifest> manifest = RuntimeOptionsManifestParser.Parse(
+            await File.ReadAllTextAsync(manifestPath, cancellationToken).ConfigureAwait(false));
+        if (manifest.IsFailure)
+        {
+            return;
+        }
+
+        if (manifest.Value.Declares(RuntimeOptionSource.Launcher))
+        {
+            string launcherPath = RuntimeOptionsStore.LauncherPathOf(optionsIniPath);
+            string? text = File.Exists(launcherPath) ? await File.ReadAllTextAsync(launcherPath, cancellationToken).ConfigureAwait(false) : null;
+            foreach (KeyValuePair<string, string> kvp in RuntimeLauncherSwitches.Build(RuntimeOptionFiles.ReadLauncher(text)))
+            {
+                env[kvp.Key] = kvp.Value;
+            }
+        }
+
+        string controlsPath = RuntimeOptionsStore.ControlsPathOf(optionsIniPath);
+        if (manifest.Value.Declares(RuntimeOptionSource.Controls) && File.Exists(controlsPath))
+        {
+            env["LARP_CONTROLS_INI"] = controlsPath;
+        }
     }
 
     private static async Task<IniDocument?> TryLoadIniAsync(string path, CancellationToken cancellationToken)
@@ -376,5 +469,6 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
         string CacheDirectory,
         string LogsDirectory,
         string OptionsIniPath,
-        string RuntimeId);
+        string RuntimeId,
+        LocalLarpInstallation Installation);
 }

@@ -868,6 +868,31 @@
   </Style>
 
   <!-- Small status tags: Em uso / Instalada / Mais recente / RC -->
+  <!-- Tab chip: one of a row of choices (Runtime options tabs); the selected one carries the accent -->
+  <Style Selector="Button.ll-chip">
+    <Setter Property="Background" Value="{DynamicResource LlSurfaceSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LlBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusPill}" />
+    <Setter Property="Padding" Value="14,6" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource LlInkSecondaryBrush}" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+
+  <Style Selector="Button.ll-chip:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource LlSurfaceElevatedBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LlBorderStrongBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource LlInkBrush}" />
+  </Style>
+
+  <Style Selector="Button.ll-chip.selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource LlGradientAccentBrush}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource LlOnAccentBrush}" />
+  </Style>
+
   <Style Selector="Border.ll-tag">
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="{DynamicResource LlRadiusPill}" />

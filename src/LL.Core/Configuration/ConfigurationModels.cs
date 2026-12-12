@@ -136,7 +136,11 @@ public sealed record LaunchProfile
 
     public bool DualSenseTriggerRumble { get; init; }
 
-    public string DualSenseLightbar { get; init; } = "off";
+    /// <summary>
+    /// <c>auto</c>: the game's own light (nothing passed); <c>off</c>: no light; <c>RRGGBB</c>: a colour. Settings from
+    /// before 0.7 stored <c>off</c> for the game's light on LarpCity runtimes (see <see cref="UserSettings.MigrateLightbar"/>).
+    /// </summary>
+    public string DualSenseLightbar { get; init; } = "auto";
 
     public ShaderWaveWidth WaveWidth { get; init; } = ShaderWaveWidth.Default;
 

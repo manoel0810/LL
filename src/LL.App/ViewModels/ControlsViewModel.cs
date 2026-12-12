@@ -17,7 +17,9 @@ namespace LL.App.ViewModels;
 public sealed partial class ControlsViewModel : ViewModelBase
 {
     private static readonly string[] TriggerStrengths = ["strong", "medium", "weak", "off"];
-    private const string LightbarDefaultMode = "default";
+    // Lightbar modes: the game's own light (nothing passed), off ("off") or a colour ("RRGGBB").
+    private const string LightbarGameMode = "auto";
+    private const string LightbarOffMode = "off";
     private const string LightbarCustomMode = "custom";
 
     /// <summary>Prefilled when the user first picks a custom colour, so the choice takes effect right away.</summary>
@@ -28,7 +30,7 @@ public sealed partial class ControlsViewModel : ViewModelBase
     private bool _isSyncing;
     private string? _optionsLocale;
     private string? _extraSignature;
-    private bool? _lightbarFollowsGame;
+    private string? _lightbarOptionsLocale;
 
     public ControlsViewModel(LauncherStateStore state, ILocalizationService localization)
     {
@@ -85,7 +87,7 @@ public sealed partial class ControlsViewModel : ViewModelBase
     private bool _dualSenseTriggerRumble;
 
     [ObservableProperty]
-    private string _dualSenseLightbar = "off";
+    private string _dualSenseLightbar = LightbarGameMode;
 
     [ObservableProperty]
     private bool _dualSenseTouchpad = true;
@@ -98,6 +100,10 @@ public sealed partial class ControlsViewModel : ViewModelBase
 
     [ObservableProperty]
     private bool _showDualSenseTouchpad;
+
+    /// <summary>Mouse and camera (<c>LARP_MOUSE_SENS</c>, ...): hidden on a runtime that reads them from its own file.</summary>
+    [ObservableProperty]
+    private bool _showMouseCamera = true;
 
     [ObservableProperty]
     private bool _showDualSenseHaptics;
@@ -129,21 +135,30 @@ public sealed partial class ControlsViewModel : ViewModelBase
 
     public OptionChoice<string>? SelectedLightbarModeChoice
     {
-        get => LightbarModeOptions.FirstOrDefault(c => c.Value == (IsLightbarCustom ? LightbarCustomMode : LightbarDefaultMode));
+        get => LightbarModeOptions.FirstOrDefault(c => c.Value == CurrentLightbarMode);
         set
         {
-            if (value is null || (value.Value == LightbarCustomMode) == IsLightbarCustom)
+            if (value is null || value.Value == CurrentLightbarMode)
             {
                 return;
             }
 
             IsLightbarCustom = value.Value == LightbarCustomMode;
-            if (IsLightbarCustom && NormalizeHex(LightbarColorText) is null)
+            if (IsLightbarCustom)
             {
-                LightbarColorText = LightbarStarterColor;
+                if (NormalizeHex(LightbarColorText) is null)
+                {
+                    LightbarColorText = LightbarStarterColor;
+                }
+
+                ApplyLightbar();
+            }
+            else
+            {
+                DualSenseLightbar = value.Value;
+                UpdateLightbarPreview();
             }
 
-            ApplyLightbar();
             OnPropertyChanged();
         }
     }
@@ -231,13 +246,14 @@ public sealed partial class ControlsViewModel : ViewModelBase
         return trimmed.Length == 6 && trimmed.All(Uri.IsHexDigit) ? trimmed.ToUpperInvariant() : null;
     }
 
+    private string CurrentLightbarMode =>
+        IsLightbarCustom ? LightbarCustomMode
+        : string.Equals(DualSenseLightbar?.Trim(), LightbarOffMode, StringComparison.OrdinalIgnoreCase) ? LightbarOffMode
+        : LightbarGameMode;
+
     private void ApplyLightbar()
     {
-        if (!IsLightbarCustom)
-        {
-            DualSenseLightbar = _lightbarFollowsGame == true ? "auto" : "off";
-        }
-        else if (NormalizeHex(LightbarColorText) is { } hex)
+        if (IsLightbarCustom && NormalizeHex(LightbarColorText) is { } hex)
         {
             DualSenseLightbar = hex; // an unfinished colour keeps the last valid one
         }
@@ -273,8 +289,8 @@ public sealed partial class ControlsViewModel : ViewModelBase
             RuntimeCapabilities caps = runtime?.Capabilities ?? RuntimeCapabilities.None;
             ActiveRuntime = RuntimeBadge.ForActive(_localization, _state);
             ShowDualSenseTouchpad = caps.SupportsDualSenseTouchpad;
+            ShowMouseCamera = runtime?.Reads("LARP_MOUSE_SENS") ?? true;
             ShowDualSenseHaptics = caps.SupportsDualSenseHaptics;
-            bool followsGame = _state.ResolveActiveRuntime()?.Adapter.Family == RuntimeAdapterFamily.LarpCity;
 
             if (_optionsLocale != _localization.CurrentLocaleCode)
             {
@@ -282,16 +298,16 @@ public sealed partial class ControlsViewModel : ViewModelBase
                 InputModeOptions = OptionChoices.ForEnum(_localization, "input_mode", Enum.GetValues<InputControlMode>());
                 PromptStyleOptions = OptionChoices.ForEnum(_localization, "prompt_style", Enum.GetValues<ButtonPromptStyle>());
                 TriggerStrengthOptions = [.. TriggerStrengths.Select(s => new OptionChoice<string>(s, _localization.Translate($"enum.trigger_strength.{s}")))];
-                _lightbarFollowsGame = null;
                 OnPropertyChanged(nameof(MouseSensitivityText));
             }
 
-            if (_lightbarFollowsGame != followsGame)
+            if (_lightbarOptionsLocale != _localization.CurrentLocaleCode)
             {
-                _lightbarFollowsGame = followsGame;
+                _lightbarOptionsLocale = _localization.CurrentLocaleCode;
                 LightbarModeOptions =
                 [
-                    new OptionChoice<string>(LightbarDefaultMode, _localization.Translate(followsGame ? "controls.lightbar_follow_game" : "controls.lightbar_off")),
+                    new OptionChoice<string>(LightbarGameMode, _localization.Translate("controls.lightbar_follow_game")),
+                    new OptionChoice<string>(LightbarOffMode, _localization.Translate("controls.lightbar_off")),
                     new OptionChoice<string>(LightbarCustomMode, _localization.Translate("controls.lightbar_custom"))
                 ];
             }
@@ -348,7 +364,7 @@ public sealed partial class ControlsViewModel : ViewModelBase
             VehicleAutoCenter = VehicleAutoCenter,
             DualSenseTriggers = DualSenseTriggers,
             DualSenseTriggerRumble = DualSenseTriggerRumble,
-            DualSenseLightbar = string.IsNullOrWhiteSpace(DualSenseLightbar) ? "off" : DualSenseLightbar.Trim(),
+            DualSenseLightbar = string.IsNullOrWhiteSpace(DualSenseLightbar) ? LightbarGameMode : DualSenseLightbar.Trim(),
             DualSenseTouchpad = DualSenseTouchpad,
             DualSenseHaptics = DualSenseHaptics,
             DualSenseTriggerStrength = DualSenseTriggerStrength

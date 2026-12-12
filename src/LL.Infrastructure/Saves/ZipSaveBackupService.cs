@@ -87,7 +87,7 @@ public sealed class ZipSaveBackupService : ISaveBackupService
         Directory.CreateDirectory(_paths.SaveBackupsDirectory);
         string fileName = string.Create(
             CultureInfo.InvariantCulture,
-            $"saves-{SaveBackupPolicy.ToFileLabel(installationName)}-{createdAt.ToLocalTime():yyyyMMdd-HHmmss}{(kind == SaveBackupKind.BeforeRestore ? "-auto" : string.Empty)}.zip");
+            $"saves-{SaveBackupPolicy.ToFileLabel(installationName)}-{createdAt.ToLocalTime():yyyyMMdd-HHmmss}{(kind != SaveBackupKind.Manual ? "-auto" : string.Empty)}.zip");
         string target = UniquePath(Path.Combine(_paths.SaveBackupsDirectory, fileName));
         string temp = $"{target}.{Guid.NewGuid():N}.tmp";
 

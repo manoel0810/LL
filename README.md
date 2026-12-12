@@ -62,6 +62,12 @@ Everything lives in the workspace folder, outside the app folder, so updating LL
 | `error-reports/` | Anonymous error reports waiting to be sent (only while they are allowed; deleted when you turn them off) |
 | `runtimes-catalog/`, `locales/` | Your own runtime manifests and translations |
 
+To start over, **Settings → Storage → Reset LL** deletes everything in the workspace except saves (`saves/` and `storage/` of each title) and `backups/`. It backs the saves up first, then LL closes and reopens by itself, showing progress on the splash.
+
+### Runtime options
+
+Runtimes that ship their own list of options (`bin/launcher-options.json`, larp-amd from 4.7 on) get them on **Runtime options**: the game's graphics settings (the same as the in-game F10 menu), display, upscaling and frames, mouse and keyboard keys and the maintenance switches, only those for your GPU. Each change is saved at once in the file the runtime reads (`settings.ini`, `options.ini`, `controls.ini`, `launcher.ini`), kept for that runtime and version only: each installation has its own configuration in `%LOCALAPPDATA%\LL\config\` (a new version starts from the previous one's), and only the saves are shared. Options LL already has on Graphics and Controls are not repeated there.
+
 ### Anonymous error reports
 
 LL can send anonymous error reports to its [Sentry](https://sentry.io) project, and only after you allow it: on first start it asks once, and **Settings → Privacy** turns it on or off at any time (off stops sending at once and deletes queued reports). Nothing is sent before you answer.

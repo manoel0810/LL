@@ -54,7 +54,7 @@ public sealed class LarpConfigMapperTests
         Assert.Equal("1", plan.EnvironmentVariables["LARP_MOUSE_INVERT_Y"]);
         Assert.Equal("7A5CFF", plan.EnvironmentVariables["LARP_DS_LIGHTBAR"]);
         Assert.Equal("fullscreen", plan.EnvironmentVariables["LARP_DISPLAY_MODE"]);
-        Assert.Equal("144", plan.EnvironmentVariables["LARP_DISPLAY_REFRESH"]);
+        Assert.False(plan.EnvironmentVariables.ContainsKey("LARP_DISPLAY_REFRESH")); // no runtime reads it
         Assert.Equal("1", plan.EnvironmentVariables["LARP_HDR"]);
         Assert.Equal("1000", plan.EnvironmentVariables["LARP_HDR_MAX_NITS"]);
         Assert.Equal("200", plan.EnvironmentVariables["LARP_HDR_PAPER_WHITE"]);
@@ -99,7 +99,7 @@ public sealed class LarpConfigMapperTests
         Assert.Equal("xbox", plan.EnvironmentVariables["LARP_PROMPTS"]);
         Assert.Equal("windowed", plan.EnvironmentVariables["LARP_DISPLAY_MODE"]);
         Assert.Equal("0", plan.EnvironmentVariables["LARP_DARK_TITLE"]);
-        Assert.Equal("off", plan.EnvironmentVariables["LARP_DS_LIGHTBAR"]);
+        Assert.False(plan.EnvironmentVariables.ContainsKey("LARP_DS_LIGHTBAR")); // blank: the game's own light
         Assert.Equal("1", plan.EnvironmentVariables["LARP_NO_MODS"]);
         Assert.Equal("1", plan.EnvironmentVariables["LARP_AMD_GLASS_PREPASS"]);
         Assert.Equal("default", plan.OptionsIniValues["stream_budget"]);

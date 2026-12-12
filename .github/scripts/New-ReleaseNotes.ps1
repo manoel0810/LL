@@ -6,13 +6,17 @@
 .DESCRIPTION
     The body is also rendered inside LL's own updater (MarkdownDocumentParser), so it only uses
     headings, bullets, **bold**, `code`, and links — no tables, HTML, or emoji.
+
+    A hand-written note for the version (docs/releases/v<Version>.md, e.g. what users should do after
+    updating) goes right below the title, before the commit list.
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string] $Version,
     [string] $PreviousTag = '',
     [string] $Repository = $env:GITHUB_REPOSITORY,
-    [string] $OutputPath = 'release-notes.md'
+    [string] $OutputPath = 'release-notes.md',
+    [string] $NotesDirectory = (Join-Path $PSScriptRoot '..' '..' 'docs' 'releases')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -56,6 +60,12 @@ foreach ($line in $lines) {
 $sb = [System.Text.StringBuilder]::new()
 [void] $sb.AppendLine("## LL v$Version")
 [void] $sb.AppendLine()
+
+$versionNote = Join-Path $NotesDirectory "v$Version.md"
+if (Test-Path -LiteralPath $versionNote) {
+    [void] $sb.AppendLine((Get-Content -LiteralPath $versionNote -Raw -Encoding utf8).Trim())
+    [void] $sb.AppendLine()
+}
 
 $hasChanges = $false
 foreach ($key in $sections.Keys) {
