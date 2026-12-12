@@ -5,10 +5,11 @@ using LL.Infrastructure.System;
 namespace LL.Infrastructure.Updates;
 
 /// <summary>
-/// Runs a package's own setup script (<see cref="RuntimeSetupStep"/>), such as VODKA's <c>scripts/get-runtimes.ps1</c>
-/// that downloads the Direct3D 12 Agility SDK and the upscaler runtimes its zip leaves out. The script must sit inside
-/// the installation and comes from a package whose SHA-256 LL verified; it runs in Windows PowerShell with the
-/// installation as working folder. Nothing runs when the step's files already exist.
+/// Runs a package's own setup step (<see cref="RuntimeSetupStep"/>), such as VODKA's <c>scripts/get-runtimes.ps1</c>
+/// that downloads the Direct3D 12 Agility SDK and the upscaler runtimes its zip leaves out, or MiniXS's
+/// <c>MiniXS.exe get-d3d12</c>. The script or program must sit inside the installation and comes from a package whose
+/// SHA-256 LL verified; a script runs in Windows PowerShell, a program directly, both with the installation as working
+/// folder. Nothing runs when the step's files already exist.
 /// </summary>
 public sealed class RuntimePackageSetup
 {
@@ -55,19 +56,25 @@ public sealed class RuntimePackageSetup
         string script = Path.GetFullPath(Path.Combine(fullRoot, ToNativePath(setup.ScriptRelativePath)));
         if (!script.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase) || !File.Exists(script))
         {
-            return Result.Failure("runtime.setup_failed", $"The setup script '{setup.ScriptRelativePath}' is missing from the installation.");
+            return Result.Failure("runtime.setup_failed", $"The setup step '{setup.ScriptRelativePath}' is missing from the installation.");
         }
 
-        string powershell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
         // No trailing separator: "C:\dir\" would end the quoted argument with an escaped quote.
         string installDir = fullRoot.TrimEnd(Path.DirectorySeparatorChar);
         string[] scriptArguments = [.. setup.Arguments.Select(a => a == RuntimeSetupStep.InstallDirectoryToken ? installDir : a)];
-        List<string> arguments = ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, .. scriptArguments];
         outputLog?.Report($"[LL] Finishing the installation: {setup.ScriptRelativePath} {string.Join(' ', scriptArguments)}");
 
-        Result<ProcessExecutionResult> run = await _processExecutor
-            .RunAsync(new ProcessStartSpec(powershell, arguments, fullRoot, Timeout: SetupTimeout), outputLog, cancellationToken)
-            .ConfigureAwait(false);
+        // A program step is the runtime itself (the parser only accepts one of the layout's executables), run directly;
+        // a script step goes through Windows PowerShell.
+        ProcessStartSpec spec = setup.RunsProgram
+            ? new ProcessStartSpec(script, scriptArguments, fullRoot, Timeout: SetupTimeout)
+            : new ProcessStartSpec(
+                Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"),
+                ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, .. scriptArguments],
+                fullRoot,
+                Timeout: SetupTimeout);
+
+        Result<ProcessExecutionResult> run = await _processExecutor.RunAsync(spec, outputLog, cancellationToken).ConfigureAwait(false);
         if (run.IsFailure)
         {
             return Result.Failure("runtime.setup_failed", run.Error!.Message);
@@ -75,8 +82,11 @@ public sealed class RuntimePackageSetup
 
         if (run.Value.ExitCode != 0)
         {
-            // PowerShell puts the message on the first error line ("Join-Path : ..."), then position and category lines.
-            string reason = FirstLine(run.Value.StandardError) ?? LastLine(run.Value.StandardOutput) ?? $"exit code {run.Value.ExitCode}";
+            // PowerShell puts the message on the first error line ("Join-Path : ..."), then position and category lines;
+            // a program usually ends with its reason ("Error: ...").
+            string reason = (setup.RunsProgram ? LastLine(run.Value.StandardError) : FirstLine(run.Value.StandardError))
+                ?? LastLine(run.Value.StandardOutput)
+                ?? $"exit code {run.Value.ExitCode}";
             return Result.Failure("runtime.setup_failed", reason);
         }
 

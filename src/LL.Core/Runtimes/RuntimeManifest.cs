@@ -16,6 +16,9 @@ public static class RuntimeIds
 
     /// <summary><c>skuza-oss/vodka</c>: an NVIDIA-only larp fork whose zip is completed by its own <c>scripts/get-runtimes.ps1</c>.</summary>
     public const string Vodka = "vodka";
+
+    /// <summary><c>Androtim/MiniXS</c>: a LarpCity fork published as a bare <c>MiniXS.exe</c> that fetches its own Agility SDK.</summary>
+    public const string MiniXS = "minixs";
 }
 
 /// <summary>Which adapter interprets a runtime's packages and changelogs (ADR-007, level 2).</summary>
@@ -114,6 +117,8 @@ public sealed record RuntimePackageLayout(
 /// launch while any of <see cref="CompletedWhenFilesExist"/> is missing. An argument that is exactly
 /// <see cref="InstallDirectoryToken"/> becomes the installation folder (Windows PowerShell 5.1 leaves
 /// <c>$PSScriptRoot</c> empty in a script's parameter defaults, so VODKA's script needs <c>-Destination</c>).
+/// <see cref="ScriptRelativePath"/> may instead be one of the package's own executables, run directly with the
+/// arguments (MiniXS: <c>MiniXS.exe get-d3d12</c>).
 /// </summary>
 public sealed record RuntimeSetupStep(
     string ScriptRelativePath,
@@ -121,6 +126,9 @@ public sealed record RuntimeSetupStep(
     IReadOnlyList<string> CompletedWhenFilesExist)
 {
     public const string InstallDirectoryToken = "{installDir}";
+
+    /// <summary>True when the step runs a program of the package rather than a PowerShell script.</summary>
+    public bool RunsProgram => ScriptRelativePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>How to recognise a local folder of this runtime that the user imported.</summary>

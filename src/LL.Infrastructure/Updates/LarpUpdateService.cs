@@ -208,7 +208,12 @@ public sealed class LarpUpdateService : ILarpUpdateService
             }
 
             string extractDir = Path.Combine(stagingDir, "extracted");
-            ExtractZipSafely(zipPath, extractDir);
+            Result unpacked = UnpackPackage(zipPath, package.Name, extractDir);
+            if (unpacked.IsFailure)
+            {
+                return Result<RuntimeInstallOutcome>.Failure(unpacked.Error!);
+            }
+
             string? payloadRoot = ResolvePackageRoot(extractDir, runtime.PackageLayout.ExecutableRelativePaths);
             if (payloadRoot is null)
             {
@@ -554,6 +559,34 @@ public sealed class LarpUpdateService : ILarpUpdateService
 
         string firstToken = text.Trim().Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? string.Empty;
         return ReleaseChecksums.Normalize(firstToken);
+    }
+
+    /// <summary>
+    /// Lays a verified package out in <paramref name="destinationDirectory"/>: a <c>.zip</c> is extracted, and a bare
+    /// <c>.exe</c> (MiniXS publishes only <c>MiniXS.exe</c>) becomes the folder's one file, under its release name.
+    /// </summary>
+    public static Result UnpackPackage(string downloadedFile, string packageName, string destinationDirectory)
+    {
+        if (packageName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+        {
+            ExtractZipSafely(downloadedFile, destinationDirectory);
+            return Result.Success();
+        }
+
+        // The asset name becomes a file name: nothing that could leave the folder or is not a plain name.
+        if (!packageName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+            || packageName.StartsWith('.')
+            || packageName.IndexOfAny(['/', '\\', ':']) >= 0
+            || packageName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+        {
+            return Result.Failure(
+                "runtime.package_invalid",
+                $"'{packageName}' is neither a .zip archive nor a program LL can install.");
+        }
+
+        Directory.CreateDirectory(destinationDirectory);
+        File.Move(downloadedFile, Path.Combine(destinationDirectory, packageName));
+        return Result.Success();
     }
 
     internal static void ExtractZipSafely(string zipFilePath, string destinationDirectory)

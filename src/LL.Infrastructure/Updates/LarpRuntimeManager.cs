@@ -416,7 +416,8 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
         }
 
         IReadOnlyList<string> requiredDirectories = layout?.RequiredDirectories ?? ["bin/shader-replace"];
-        IReadOnlyList<string> metadataFiles = layout?.MetadataFilesAny is { Count: > 0 } declared ? declared : ["BUILD.txt", "options.ini"];
+        // A layout with no metadata files needs none (MiniXS is one program); no layout keeps larp's own.
+        IReadOnlyList<string> metadataFiles = layout?.MetadataFilesAny ?? ["BUILD.txt", "options.ini"];
 
         List<string> missing = [];
         foreach (string directory in requiredDirectories)
@@ -427,7 +428,7 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
             }
         }
 
-        if (!metadataFiles.Any(f => File.Exists(Path.Combine(root, ToNativePath(f)))))
+        if (metadataFiles.Count > 0 && !metadataFiles.Any(f => File.Exists(Path.Combine(root, ToNativePath(f)))))
         {
             missing.Add(string.Join(" / ", metadataFiles));
         }

@@ -394,6 +394,7 @@
   "runtime_channel.windows_nvidia": "Windows · NVIDIA",
   "runtime_channel.windows_arc": "Windows · Intel Arc",
   "runtime_channel.linux_proton": "Linux · Proton",
+  "runtime_channel.windows_nvidia_amd": "Windows · NVIDIA and AMD",
   "settings_context.configuring": "Configuring for",
   "settings_context.autosave_note": "Changes save right away and apply from the next Play.",
   "option.runtime_default": "Runtime default",

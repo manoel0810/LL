@@ -752,6 +752,148 @@ public sealed class MultiRuntimeInstallTests : IDisposable
         Assert.Contains((await _manager.GetInstallationsAsync()).Value, i => i.Id == registered.Value.Id);
     }
 
+    /// <summary>Same assets as the real MiniXS v2.1.2 release: the bare program and its <c>sha256sum</c> line.</summary>
+    private LarpReleaseInfo MiniXsRelease(string tag = "v2.1.2", string? publishedDigest = null)
+    {
+        string file = Path.Combine(_tempDir, "dl", $"MiniXS-{tag}.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, $"minixs-{tag}");
+        string sha = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(file)));
+        string url = $"https://github.com/Androtim/MiniXS/releases/download/{tag}/MiniXS.exe";
+        string shaUrl = url + ".sha256";
+        _downloads[url] = file;
+        _texts[shaUrl] = $"{publishedDigest ?? sha}  MiniXS.exe\n";
+        return new LarpReleaseInfo(tag, tag, DateTimeOffset.UtcNow, string.Empty,
+            [new ReleaseAssetInfo("MiniXS.exe", 1, url), new ReleaseAssetInfo("MiniXS.exe.sha256", 1, shaUrl)],
+            RuntimeId: RuntimeIds.MiniXS);
+    }
+
+    /// <summary>A stand-in for <c>MiniXS.exe get-d3d12</c>: records the call and writes the Agility SDK beside the program.</summary>
+    private static IProcessExecutor FakeGetD3d12(List<ProcessStartSpec> calls, int exitCode = 0)
+    {
+        IProcessExecutor executor = Substitute.For<IProcessExecutor>();
+        executor.RunAsync(Arg.Any<ProcessStartSpec>(), Arg.Any<IProgress<string>?>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                ProcessStartSpec spec = call.ArgAt<ProcessStartSpec>(0);
+                calls.Add(spec);
+                if (exitCode == 0)
+                {
+                    string dll = Path.Combine(spec.WorkingDirectory!, "D3D12", "D3D12Core.dll");
+                    Directory.CreateDirectory(Path.GetDirectoryName(dll)!);
+                    File.WriteAllText(dll, "agility");
+                }
+
+                return Task.FromResult(Result<ProcessExecutionResult>.Success(new ProcessExecutionResult(
+                    exitCode,
+                    string.Empty,
+                    exitCode == 0 ? string.Empty : "Downloading Microsoft.Direct3D.D3D12 1.620.2\nError: get-d3d12 helper script exited with status 1\n")));
+            });
+        return executor;
+    }
+
+    [Fact]
+    public async Task Full_MiniXS_InstallsTheBareExeRunsItsOwnGetD3d12AndLaunchesIt()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return; // the setup step only runs on Windows
+        }
+
+        RuntimeManifest minixs = RuntimeTestData.LoadBundled(RuntimeIds.MiniXS);
+        List<ProcessStartSpec> calls = [];
+        LarpUpdateService updater = new(_client, _manager, _paths, setup: new RuntimePackageSetup(FakeGetD3d12(calls)));
+
+        Result<RuntimeInstallOutcome> result = await updater.InstallReleaseAsync(
+            new RuntimeInstallRequest(minixs, minixs.FindChannel("windows")!, MiniXsRelease(), RuntimeInstallMode.Full));
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal("minixs/v2.1.2", result.Value.Installation.Id);
+        string root = result.Value.Installation.RootPath;
+        Assert.Equal(Path.Combine(root, "MiniXS.exe"), result.Value.Installation.ExecutablePath);
+        Assert.Equal("minixs-v2.1.2", await File.ReadAllTextAsync(Path.Combine(root, "MiniXS.exe")));
+
+        // The program itself, not PowerShell, finishes the installation.
+        ProcessStartSpec setup = Assert.Single(calls);
+        Assert.Equal(Path.Combine(root, "MiniXS.exe"), setup.FileName);
+        Assert.Equal(["get-d3d12"], setup.Arguments);
+        Assert.Equal(root, setup.WorkingDirectory!.TrimEnd(Path.DirectorySeparatorChar));
+        Assert.True(RuntimePackageSetup.IsComplete(root, minixs.PackageLayout));
+
+        ProcessStartSpec launch = await RunAndCaptureAsync(result.Value.Installation.Id);
+        Assert.Equal(Path.Combine(root, "MiniXS.exe"), launch.FileName);
+        Assert.Contains("run", launch.Arguments);
+        Assert.Contains("--execute", launch.Arguments);
+        Assert.Equal(_paths.DataDirectory, launch.EnvironmentVariables!["LARP_DATA_DIR"]);
+    }
+
+    [Fact]
+    public async Task Full_MiniXS_RefusesAProgramWhoseSha256DoesNotMatch()
+    {
+        RuntimeManifest minixs = RuntimeTestData.LoadBundled(RuntimeIds.MiniXS);
+        List<ProcessStartSpec> calls = [];
+        LarpUpdateService updater = new(_client, _manager, _paths, setup: new RuntimePackageSetup(FakeGetD3d12(calls)));
+
+        Result<RuntimeInstallOutcome> result = await updater.InstallReleaseAsync(new RuntimeInstallRequest(
+            minixs, minixs.FindChannel("windows")!, MiniXsRelease(publishedDigest: new string('0', 64)), RuntimeInstallMode.Full));
+
+        Assert.True(result.IsFailure);
+        Assert.Empty(calls); // nothing unverified is ever run
+        Assert.DoesNotContain((await _manager.GetInstallationsAsync()).Value, static i => i.RuntimeId == RuntimeIds.MiniXS);
+    }
+
+    [Fact]
+    public async Task Full_MiniXS_FailedGetD3d12_LeavesNothingInstalledAndGivesTheProgramsReason()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        RuntimeManifest minixs = RuntimeTestData.LoadBundled(RuntimeIds.MiniXS);
+        LarpUpdateService updater = new(_client, _manager, _paths, setup: new RuntimePackageSetup(FakeGetD3d12([], exitCode: 1)));
+
+        Result<RuntimeInstallOutcome> result = await updater.InstallReleaseAsync(
+            new RuntimeInstallRequest(minixs, minixs.FindChannel("windows")!, MiniXsRelease(), RuntimeInstallMode.Full));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("runtime.setup_failed", result.Error!.Code);
+        Assert.Equal("Error: get-d3d12 helper script exited with status 1", result.Error.Message);
+        Assert.False(Directory.Exists(Path.Combine(_paths.RuntimesRootDirectory, "minixs", "v2.1.2")));
+    }
+
+    [Theory]
+    [InlineData("larp.zip.txt")]
+    [InlineData("..\\MiniXS.exe")]
+    [InlineData("bin/MiniXS.exe")]
+    [InlineData(".exe")]
+    public void UnpackPackage_RefusesNamesThatAreNoZipOrPlainProgram(string name)
+    {
+        string file = Path.Combine(_tempDir, "pkg.bin");
+        Directory.CreateDirectory(_tempDir);
+        File.WriteAllText(file, "x");
+
+        Result unpacked = LarpUpdateService.UnpackPackage(file, name, Path.Combine(_tempDir, "out"));
+
+        Assert.True(unpacked.IsFailure);
+        Assert.Equal("runtime.package_invalid", unpacked.Error!.Code);
+    }
+
+    [Fact]
+    public async Task LocalMiniXsFolder_WithOnlyTheProgram_IsDetectedAsMiniXS()
+    {
+        string root = Path.Combine(_tempDir, "MiniXS v2.1.2");
+        Directory.CreateDirectory(root);
+        await File.WriteAllTextAsync(Path.Combine(root, "MiniXS.exe"), "minixs");
+
+        Result<LocalLarpInstallation> registered = await _manager.RegisterExternalInstallationAsync(root);
+
+        Assert.True(registered.IsSuccess, registered.Error?.Message);
+        Assert.Equal(RuntimeIds.MiniXS, registered.Value.RuntimeId);
+        Assert.Equal("windows", registered.Value.ChannelId);
+        Assert.Equal(Path.Combine(root, "MiniXS.exe"), registered.Value.ExecutablePath);
+    }
+
     [Fact]
     public async Task LocalFolders_UseTheSharedSavesAndKeepTheirOwnOptions()
     {

@@ -95,4 +95,15 @@ public sealed class RuntimeChangelogAnalyzerTests
         string input = new string('a', 40) + "!";
         Assert.Equal(ShaderCacheImpact.Unknown, RuntimeChangelogAnalyzer.Analyze(catastrophic, input).CacheImpact);
     }
+
+    [Theory]
+    [InlineData("> **Shader-cache notice:** This release includes significant shader translator fixes, so your shader & pipeline cache will rebuild cleanly on first launch.", ShaderCacheImpact.Full)]
+    [InlineData("> **100% shader-cache compatible with `v2.1.1` and `v2.1.2`** \u2014 upgrading does not invalidate your shader or pipeline cache.", ShaderCacheImpact.None)]
+    public void MiniXS_ReadsItsShaderCacheNotice(string line, ShaderCacheImpact expected)
+    {
+        RuntimeChangelogRules rules = RuntimeTestData.LoadBundled(RuntimeIds.MiniXS).ChangelogRules;
+        string notes = $"## MiniXS\n\n{line}\n\n- Zero-cache CPU speedups and a per-list `byte_views` cache.";
+
+        Assert.Equal(expected, RuntimeChangelogAnalyzer.Analyze(rules, notes).CacheImpact);
+    }
 }
