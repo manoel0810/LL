@@ -49,12 +49,18 @@
                              FontWeight="SemiBold"
                              TextTrimming="CharacterEllipsis"
                              Text="{Binding Choice.DisplayName}" />
-                  <TextBlock Grid.Column="2"
-                             Classes="ll-tabular ll-muted"
-                             Margin="0,0,14,0"
-                             VerticalAlignment="Center"
-                             IsVisible="{Binding Choice.HasSize}"
-                             Text="{Binding Choice.SizeText}" />
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" Margin="0,0,14,0" VerticalAlignment="Center">
+                    <TextBlock Classes="ll-tabular ll-muted"
+                               VerticalAlignment="Center"
+                               IsVisible="{Binding Choice.HasSize}"
+                               ToolTip.Tip="{loc:Tr runtime.program_size_tip}"
+                               Text="{Binding Choice.SizeText}" />
+                    <TextBlock Classes="ll-tabular ll-muted"
+                               VerticalAlignment="Center"
+                               IsVisible="{Binding Choice.HasShaderCache}"
+                               ToolTip.Tip="{Binding Choice.ShaderCacheTooltip}"
+                               Text="{Binding Choice.ShaderCacheText}" />
+                  </StackPanel>
                   <Panel Grid.Column="3" VerticalAlignment="Center" MinWidth="78">
                     <Border Classes="ll-tag active" HorizontalAlignment="Right" IsVisible="{Binding IsActive}">
                       <TextBlock Text="{loc:Tr updates.badge_active}" />

@@ -945,16 +945,40 @@ public sealed class MultiRuntimeInstallTests : IDisposable
     }
 
     [Fact]
-    public async Task GetInstallationSize_AddsUpEveryFileInTheFolder()
+    public async Task DiskUsage_LocalFolder_SplitsItsOwnCacheFromTheProgram()
     {
         LocalLarpInstallation local = await RegisterLocalCityFolderAsync("sized");
-        long expected = Directory.EnumerateFiles(local.RootPath, "*", SearchOption.AllDirectories).Sum(static f => new FileInfo(f).Length);
+        string cacheFile = Path.Combine(local.RootPath, "cache", "pipelines", "blob.bin");
+        Directory.CreateDirectory(Path.GetDirectoryName(cacheFile)!);
+        await File.WriteAllBytesAsync(cacheFile, new byte[4096]);
+        long everything = Directory.EnumerateFiles(local.RootPath, "*", SearchOption.AllDirectories).Sum(static f => new FileInfo(f).Length);
 
-        Result<long> size = await _manager.GetInstallationSizeAsync(local);
+        Result<InstallationDiskUsage> usage = await _manager.GetInstallationDiskUsageAsync(local);
 
-        Assert.True(size.IsSuccess);
-        Assert.True(expected > 0);
-        Assert.Equal(expected, size.Value);
+        Assert.True(usage.IsSuccess, usage.Error?.Message);
+        Assert.Equal(4096, usage.Value.ShaderCacheBytes);
+        Assert.Equal(everything - 4096, usage.Value.ProgramBytes);
+        Assert.False(usage.Value.IsShaderCacheShared);
+    }
+
+    [Fact]
+    public async Task DiskUsage_ManagedInstallations_CountTheirRuntimesSharedCache()
+    {
+        LocalLarpInstallation city = await InstallCityNvidiaBaseAsync();
+        string cacheFile = Path.Combine(_paths.GetRuntimeCacheDirectory(RuntimeIds.LarpCity), "shaders.bin");
+        Directory.CreateDirectory(Path.GetDirectoryName(cacheFile)!);
+        await File.WriteAllBytesAsync(cacheFile, new byte[2048]);
+        string otherRuntimeCache = Path.Combine(_paths.GetRuntimeCacheDirectory(RuntimeIds.Vodka), "shaders.bin");
+        Directory.CreateDirectory(Path.GetDirectoryName(otherRuntimeCache)!);
+        await File.WriteAllBytesAsync(otherRuntimeCache, new byte[999]);
+        long folder = Directory.EnumerateFiles(city.RootPath, "*", SearchOption.AllDirectories).Sum(static f => new FileInfo(f).Length);
+
+        Result<InstallationDiskUsage> usage = await _manager.GetInstallationDiskUsageAsync(city);
+
+        Assert.True(usage.IsSuccess, usage.Error?.Message);
+        Assert.Equal(folder, usage.Value.ProgramBytes);
+        Assert.Equal(2048, usage.Value.ShaderCacheBytes); // only LarpCity's cache, not another runtime's
+        Assert.True(usage.Value.IsShaderCacheShared);
     }
 
     private static async Task<string> WriteLocalAsync(LocalLarpInstallation local, string relative, string content, DateTime writtenUtc)

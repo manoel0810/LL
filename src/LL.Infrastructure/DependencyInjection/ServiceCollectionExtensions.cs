@@ -58,6 +58,13 @@ public static class ServiceCollectionExtensions
             useRecycleBin: true,
             sp.GetRequiredService<IRuntimeCatalogService>()));
         services.AddSingleton(sp => new RuntimePackageSetup(sp.GetRequiredService<IProcessExecutor>()));
+        services.AddSingleton<IErrorReporter>(sp => new SentryErrorReporter(new ErrorReportingOptions(
+            CacheDirectory: Path.Combine(sp.GetRequiredService<WorkspacePaths>().WorkspaceDirectory, "error-reports"),
+#if DEBUG
+            Environment: "development")));
+#else
+            Environment: "production")));
+#endif
         services.AddSingleton<ILarpUpdateService>(sp => new LarpUpdateService(
             sp.GetRequiredService<IGitHubReleaseClient>(),
             sp.GetRequiredService<ILarpRuntimeManager>(),

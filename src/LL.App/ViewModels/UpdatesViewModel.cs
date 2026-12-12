@@ -362,12 +362,12 @@ public sealed partial class UpdatesViewModel : ViewModelBase
             _state.UpdateActiveRuntimeTag(activeTag.Value);
         }
 
-        IReadOnlyDictionary<string, long> sizes = await RuntimeText.MeasureAsync(_runtimeManager, _installations, cancellationToken).ConfigureAwait(true);
+        IReadOnlyDictionary<string, InstallationDiskUsage> sizes = await RuntimeText.MeasureAsync(_runtimeManager, _installations, cancellationToken).ConfigureAwait(true);
         InstalledInstallations.Clear();
         foreach (LocalLarpInstallation installation in _installations)
         {
             InstalledInstallations.Add(RuntimeText.Describe(
-                _localization, _state.RuntimeCatalog, installation, sizes.TryGetValue(installation.Id, out long size) ? size : null));
+                _localization, _state.RuntimeCatalog, installation, sizes.TryGetValue(installation.Id, out InstallationDiskUsage? size) ? size : null));
         }
 
         string? activeId = active?.Id ?? (activeTag is { IsSuccess: true } ? activeTag.Value : null);
@@ -984,7 +984,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         for (int i = 0; i < InstalledInstallations.Count; i++)
         {
             InstallationChoice item = InstalledInstallations[i];
-            InstallationChoice relabelled = RuntimeText.Describe(_localization, _state.RuntimeCatalog, item.Installation, item.SizeBytes);
+            InstallationChoice relabelled = RuntimeText.Describe(_localization, _state.RuntimeCatalog, item.Installation, item.DiskUsage);
             bool wasSelected = ReferenceEquals(SelectedInstalled, item);
             InstalledInstallations[i] = relabelled;
             if (wasSelected)

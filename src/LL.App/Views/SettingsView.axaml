@@ -103,6 +103,50 @@
       </StackPanel>
     </Border>
 
+    <!-- Privacy: anonymous error reports, off until the user allows them, with what each report carries -->
+    <Border Classes="ll-card">
+      <StackPanel Classes="ll-settings">
+        <TextBlock Classes="ll-section-title" Text="{loc:Tr settings.section_privacy}" />
+
+        <Grid Classes="ll-setting-row" ColumnDefinitions="*,Auto">
+          <StackPanel>
+            <TextBlock Classes="ll-setting-label" Text="{loc:Tr settings.error_reports_label}" />
+            <TextBlock Classes="ll-setting-hint" Text="{loc:Tr settings.error_reports_hint}" />
+          </StackPanel>
+          <ToggleSwitch Grid.Column="1" Classes="ll-toggle" VerticalAlignment="Center"
+                        AutomationProperties.Name="{loc:Tr settings.error_reports_label}"
+                        IsChecked="{Binding ErrorReportsEnabled}" />
+        </Grid>
+
+        <Grid Classes="ll-setting-row" ColumnDefinitions="*,Auto">
+          <StackPanel>
+            <TextBlock Classes="ll-setting-label" Text="{loc:Tr settings.error_reports_sent_label}" />
+            <TextBlock Classes="ll-setting-hint" Text="{loc:Tr settings.error_reports_sent_hint}" />
+          </StackPanel>
+          <Button Grid.Column="1" Classes="ll-secondary" VerticalAlignment="Center"
+                  Command="{Binding ToggleErrorReportPreviewCommand}"
+                  Content="{loc:Tr settings.error_reports_preview}" />
+        </Grid>
+
+        <Border Classes="ll-card-soft" Padding="14,12" IsVisible="{Binding IsErrorReportPreviewOpen}">
+          <StackPanel Spacing="8">
+            <ItemsControl ItemsSource="{Binding ErrorReportFields}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Grid ColumnDefinitions="150,*" Margin="0,1">
+                    <TextBlock Classes="ll-mono ll-muted" FontSize="12" Text="{Binding Key}" />
+                    <SelectableTextBlock Grid.Column="1" Classes="ll-mono" FontSize="12" TextWrapping="Wrap" Text="{Binding Value}" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Classes="ll-setting-hint" Text="{loc:Tr settings.error_reports_preview_plus}" />
+            <TextBlock Classes="ll-setting-hint" Text="{loc:Tr settings.error_reports_preview_never}" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </Border>
+
     <!-- Runtime catalog: bundled manifests plus the user's own (forks), with files that failed to load -->
     <Border Classes="ll-card">
       <StackPanel Spacing="14">

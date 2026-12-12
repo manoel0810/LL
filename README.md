@@ -59,7 +59,14 @@ Everything lives in the workspace folder, outside the app folder, so updating LL
 | `cache/<runtime>/` | Shader cache, one per runtime (runtimes can't reuse each other's cache; local folders keep their own `cache/`) |
 | `backups/saves/` | Save backups |
 | `logs/` | Game output logs |
+| `error-reports/` | Anonymous error reports waiting to be sent (only while they are allowed; deleted when you turn them off) |
 | `runtimes-catalog/`, `locales/` | Your own runtime manifests and translations |
+
+### Anonymous error reports
+
+LL can send anonymous error reports to its [Sentry](https://sentry.io) project, and only after you allow it: on first start it asks once, and **Settings → Privacy** turns it on or off at any time (off stops sending at once and deletes queued reports). Nothing is sent before you answer.
+
+A report carries LL's version, the OS, the GPU vendor and model, the active runtime with its version and channel, and either the error's type and stack trace or, when the game closes with an error, its exit code and LL's diagnosis. User names, paths and e-mail addresses are removed before it leaves; the computer name, logs, saves, settings and game files are never sent. **Settings → Privacy → What is sent** shows the exact values for your computer.
 
 ## Building from source
 

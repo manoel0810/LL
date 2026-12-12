@@ -856,15 +856,15 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
     }
 
     [Fact]
-    public async Task InstallationPickers_ShowEachFoldersSizeInsteadOfItsPath()
+    public async Task InstallationPickers_ShowEachFoldersSizeAndItsShaderCacheInsteadOfItsPath()
     {
         LocalLarpInstallation installed = ManagedInstallation("larpcity/windows-nvidia/v1.3.0", RuntimeIds.LarpCity, "windows-nvidia");
         ILarpRuntimeManager runtimeManager = Substitute.For<ILarpRuntimeManager>();
         runtimeManager.GetInstallationsAsync(Arg.Any<CancellationToken>())
             .Returns(Result<IReadOnlyList<LocalLarpInstallation>>.Success([installed]));
-        runtimeManager.GetInstallationSizeAsync(installed, Arg.Any<CancellationToken>())
-            .Returns(Result<long>.Success(3L * 1024 * 1024 * 1024 / 2));
-        UpdatesViewModel vm = new(Substitute.For<ILarpUpdateService>(), runtimeManager, Substitute.For<ISelfUpdateService>(), new LocalizationResolver(), StateWithBundledCatalog(), Substitute.For<IAppShutdown>());
+        runtimeManager.GetInstallationDiskUsageAsync(installed, Arg.Any<CancellationToken>())
+            .Returns(Result<InstallationDiskUsage>.Success(new InstallationDiskUsage(3L * 1024 * 1024 * 1024 / 2, 700L * 1024 * 1024, IsShaderCacheShared: true)));
+        UpdatesViewModel vm = new(Substitute.For<ILarpUpdateService>(), runtimeManager, Substitute.For<ISelfUpdateService>(), TemplateResolver(), StateWithBundledCatalog(), Substitute.For<IAppShutdown>());
 
         await vm.RefreshLocalStateAsync();
 
@@ -872,6 +872,52 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         Assert.True(choice.HasSize);
         Assert.Equal(1.5, double.Parse(choice.SizeText!.Split(' ')[0].Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture));
         Assert.EndsWith(" GB", choice.SizeText, StringComparison.Ordinal);
+        Assert.True(choice.HasShaderCache);
+        Assert.Equal("Shaders 700 MB", choice.ShaderCacheText);
+        Assert.Equal("LarpCity shared", choice.ShaderCacheTooltip);
+
+        // No cache yet: nothing to show for it.
+        InstallationChoice fresh = RuntimeText.Describe(new LocalizationResolver(), null, installed, new InstallationDiskUsage(1024, 0, IsShaderCacheShared: true));
+        Assert.True(fresh.HasSize);
+        Assert.False(fresh.HasShaderCache);
+    }
+
+    [Fact]
+    public void ErrorReporting_FollowsTheUsersChoiceAndReportsARuntimeCrashWithItsCode()
+    {
+        LauncherStateStore state = StateWithBundledCatalog();
+        IErrorReporter reporter = Substitute.For<IErrorReporter>();
+        using ErrorReportingCoordinator coordinator = new(reporter, state, "0.5.0");
+
+        coordinator.Start();
+        reporter.Received(1).SetEnabled(false); // not answered yet: nothing is sent
+
+        state.UpdateErrorReportsEnabled(true);
+        reporter.Received(1).SetEnabled(true);
+
+        state.UpdateLastCrashAdvice(new CrashAdvice("device_removed", "crash.device_removed", new Dictionary<string, string> { ["exitCode"] = "-1073741819" }, RecommendedFixAction.None));
+        reporter.Received(1).ReportRuntimeExit(new RuntimeExitReport(-1073741819, "device_removed"));
+
+        state.UpdateLastCrashAdvice(null); // a clean exit reports nothing
+        reporter.Received(1).ReportRuntimeExit(Arg.Any<RuntimeExitReport>());
+    }
+
+    [Fact]
+    public void SettingsPrivacySwitch_SavesTheChoiceAndShowsWhatIsSent()
+    {
+        LauncherStateStore state = StateWithBundledCatalog();
+        SettingsViewModel settings = new(TemplateResolver(), Substitute.For<ILocaleLoader>(), Substitute.For<IPlatformShell>(), state, new WorkspacePaths(_tempDir, _tempDir));
+        Assert.False(settings.ErrorReportsEnabled);
+        Assert.Null(state.ErrorReportsEnabled);
+
+        settings.ErrorReportsEnabled = true;
+        Assert.True(state.ErrorReportsEnabled);
+        settings.ErrorReportsEnabled = false;
+        Assert.False(state.ErrorReportsEnabled);
+
+        settings.ToggleErrorReportPreviewCommand.Execute(null);
+        Assert.True(settings.IsErrorReportPreviewOpen);
+        Assert.Equal(["app_version", "os", "gpu_vendor", "gpu_model", "runtime", "runtime_version", "runtime_channel"], settings.ErrorReportFields.Select(static f => f.Key));
     }
 
     [Theory]
@@ -895,7 +941,10 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
                 {
                     ["updates.package_line"] = "{asset}",
                     ["updates.mode_update"] = "UPDATE over {base}",
-                    ["updates.mode_full"] = "FULL {size}"
+                    ["updates.mode_full"] = "FULL {size}",
+                    ["runtime.shader_cache_size"] = "Shaders {size}",
+                    ["runtime.shader_cache_shared_tip"] = "{runtime} shared",
+                    ["runtime.shader_cache_local_tip"] = "local"
                 })
         ]);
         return resolver;

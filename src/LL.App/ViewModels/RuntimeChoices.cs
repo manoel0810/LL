@@ -16,16 +16,23 @@ public sealed record RuntimeChoice(RuntimeManifest Manifest, string Label)
 /// <summary>A channel of the selected runtime; <see cref="Channel"/> is null for "automatic (recommended for this hardware)".</summary>
 public sealed record ChannelChoice(RuntimeChannelSpec? Channel, string Label);
 
-/// <summary>An installed runtime with the labels its badges show and the space its folder takes.</summary>
+/// <summary>
+/// An installed runtime with the labels its badges show, the space the runtime takes (<see cref="SizeText"/>) and the
+/// space of the shader cache it plays with (<see cref="ShaderCacheText"/>, hidden while there is none).
+/// </summary>
 public sealed record InstallationChoice(
     LocalLarpInstallation Installation,
     string RuntimeLabel,
     string? ChannelLabel,
     bool IsExperimental = false,
-    long? SizeBytes = null,
-    string? SizeText = null)
+    InstallationDiskUsage? DiskUsage = null,
+    string? SizeText = null,
+    string? ShaderCacheText = null,
+    string? ShaderCacheTooltip = null)
 {
     public bool HasSize => !string.IsNullOrEmpty(SizeText);
+
+    public bool HasShaderCache => !string.IsNullOrEmpty(ShaderCacheText);
 
     public string DisplayName => Installation.DisplayName;
 
@@ -92,7 +99,7 @@ public static class RuntimeText
         ILocalizationService localization,
         RuntimeCatalog? catalog,
         LocalLarpInstallation installation,
-        long? sizeBytes = null)
+        InstallationDiskUsage? diskUsage = null)
     {
         ArgumentNullException.ThrowIfNull(installation);
 
@@ -108,13 +115,23 @@ public static class RuntimeText
             channelLabel = null;
         }
 
+        string runtimeLabel = runtime?.BadgeShort ?? installation.RuntimeId;
+        bool hasCache = diskUsage is { ShaderCacheBytes: > 0 };
         return new InstallationChoice(
             installation,
-            runtime?.BadgeShort ?? installation.RuntimeId,
+            runtimeLabel,
             channelLabel,
             runtime?.IsExperimental ?? false,
-            sizeBytes,
-            sizeBytes is { } bytes ? FormatSize(localization, bytes) : null);
+            diskUsage,
+            diskUsage is { } usage ? FormatSize(localization, usage.ProgramBytes) : null,
+            hasCache
+                ? localization.Translate("runtime.shader_cache_size", new Dictionary<string, string> { ["size"] = FormatSize(localization, diskUsage!.ShaderCacheBytes) })
+                : null,
+            hasCache
+                ? localization.Translate(
+                    diskUsage!.IsShaderCacheShared ? "runtime.shader_cache_shared_tip" : "runtime.shader_cache_local_tip",
+                    new Dictionary<string, string> { ["runtime"] = runtimeLabel })
+                : null);
     }
 
     /// <summary>Disk size in the UI language's number format (KB, MB or GB).</summary>
@@ -140,8 +157,8 @@ public static class RuntimeText
         };
     }
 
-    /// <summary>Folder sizes by installation id; installations that could not be measured are left out.</summary>
-    public static async Task<IReadOnlyDictionary<string, long>> MeasureAsync(
+    /// <summary>Program and shader cache sizes by installation id; installations that could not be measured are left out.</summary>
+    public static async Task<IReadOnlyDictionary<string, InstallationDiskUsage>> MeasureAsync(
         ILarpRuntimeManager runtimeManager,
         IEnumerable<LocalLarpInstallation> installations,
         CancellationToken cancellationToken)
@@ -149,10 +166,10 @@ public static class RuntimeText
         ArgumentNullException.ThrowIfNull(runtimeManager);
         ArgumentNullException.ThrowIfNull(installations);
 
-        Dictionary<string, long> sizes = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, InstallationDiskUsage> sizes = new(StringComparer.OrdinalIgnoreCase);
         foreach (LocalLarpInstallation installation in installations)
         {
-            Result<long>? size = await runtimeManager.GetInstallationSizeAsync(installation, cancellationToken).ConfigureAwait(false);
+            Result<InstallationDiskUsage>? size = await runtimeManager.GetInstallationDiskUsageAsync(installation, cancellationToken).ConfigureAwait(false);
             if (size is { IsSuccess: true })
             {
                 sizes[installation.Id] = size.Value;

@@ -77,6 +77,20 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         };
 
         _state.StateChanged += (_, _) => RefreshHeaderChrome();
+        _state.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(LauncherStateStore.ErrorReportsEnabled))
+            {
+                OnPropertyChanged(nameof(ShowErrorReportsPrompt));
+            }
+        };
+        Wizard.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(FirstRunWizardViewModel.IsOpen))
+            {
+                OnPropertyChanged(nameof(ShowErrorReportsPrompt));
+            }
+        };
         _localization.CurrentLocaleChanged += (_, _) => RefreshHeaderChrome();
         RefreshHeaderChrome();
     }
@@ -117,6 +131,20 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     private bool _isNotificationsOpen;
 
     public double SidebarWidth => IsSidebarCollapsed ? 86.0 : 236.0;
+
+    private bool _settingsLoaded;
+
+    /// <summary>
+    /// The one-time question about anonymous error reports: shown once the settings are loaded, while the user has not
+    /// answered, and never over the setup wizard.
+    /// </summary>
+    public bool ShowErrorReportsPrompt => _settingsLoaded && _state.ErrorReportsEnabled is null && !Wizard.IsOpen;
+
+    [RelayCommand]
+    private void AllowErrorReports() => _state.UpdateErrorReportsEnabled(true);
+
+    [RelayCommand]
+    private void DeclineErrorReports() => _state.UpdateErrorReportsEnabled(false);
 
     public bool IsPlayActive => ActiveSection == LauncherSection.Play;
     public bool IsGraphicsActive => ActiveSection == LauncherSection.Graphics;
@@ -194,6 +222,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
         await _state.LoadUserSettingsAsync(cancellationToken).ConfigureAwait(false);
+        _settingsLoaded = true;
+        OnPropertyChanged(nameof(ShowErrorReportsPrompt));
         await Settings.ReloadLocalesAsync(cancellationToken).ConfigureAwait(false);
 
         if (!string.IsNullOrWhiteSpace(_state.LocaleCode))
