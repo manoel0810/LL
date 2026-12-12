@@ -82,12 +82,27 @@ public sealed class WorkspaceResetService : IWorkspaceResetService
         }
     }
 
+    /// <summary>Whether a reset waits for this start.</summary>
+    public static bool IsPending(WorkspacePaths paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        return File.Exists(MarkerPath(paths));
+    }
+
     /// <summary>
     /// At start, before anything opens a workspace file: carries out a pending reset (after the LL that asked for it
-    /// has exited) and writes <c>logs/reset.log</c>. Returns null when no reset was pending. The marker goes even
-    /// when something could not be removed, so LL never resets in a loop.
+    /// has exited) and writes <c>logs/reset.log</c>. Returns null when no reset was pending.
+    /// <para>
+    /// What goes is first moved into <see cref="WorkspaceReset.TrashFolderName"/> (one rename per folder, instant),
+    /// then the trash is emptied with progress. The marker stays until the end, so a reset cut short (power, Task
+    /// Manager) finishes at the next start; it goes even when something could not be removed, so LL never loops.
+    /// </para>
     /// </summary>
-    public static WorkspaceResetOutcome? RunPending(WorkspacePaths paths, TimeSpan waitForPrevious)
+    public static WorkspaceResetOutcome? RunPending(
+        WorkspacePaths paths,
+        TimeSpan waitForPrevious,
+        IProgress<WorkspaceResetProgress>? progress = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(paths);
         string marker = MarkerPath(paths);
@@ -96,6 +111,7 @@ public sealed class WorkspaceResetService : IWorkspaceResetService
             return null;
         }
 
+        progress?.Report(new WorkspaceResetProgress(WorkspaceResetPhase.WaitingForPrevious, 0, 0));
         Result<WorkspaceResetRequest> request = WorkspaceReset.Deserialize(TryRead(marker));
         if (request.IsSuccess && request.Value.ProcessId != Environment.ProcessId)
         {
@@ -105,26 +121,46 @@ public sealed class WorkspaceResetService : IWorkspaceResetService
         string root = Path.GetFullPath(paths.WorkspaceDirectory);
         if (!IsSafeToClean(root, paths.AppBaseDirectory))
         {
-            TryDelete(marker, isDirectory: false);
+            TryDeleteFile(marker);
             WriteReport(paths, 0, ["(refused: the workspace is a drive root or holds LL itself)"]);
             return new WorkspaceResetOutcome(0, [root]);
         }
 
-        int removed = 0;
-        List<string> notRemoved = [];
-        foreach (string entry in SafeEntries(root))
+        // 1. Find what goes (only data/ and data-runtimes/ are looked into) and move it into the trash.
+        progress?.Report(new WorkspaceResetProgress(WorkspaceResetPhase.Preparing, 0, 0));
+        string trash = Path.Combine(root, WorkspaceReset.TrashFolderName);
+        List<string> leftInPlace = [];
+        List<string> doomed = [];
+        Collect(root, root, doomed);
+        foreach (string path in doomed)
         {
-            if (string.Equals(Path.GetFileName(entry), WorkspaceReset.MarkerFileName, StringComparison.OrdinalIgnoreCase))
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!TryMoveToTrash(path, trash))
             {
-                continue;
+                leftInPlace.Add(path); // something holds a file inside: delete it where it is
             }
-
-            Clean(root, entry, ref removed, notRemoved);
         }
 
-        TryDelete(marker, isDirectory: false);
-        WriteReport(paths, removed, notRemoved);
-        return new WorkspaceResetOutcome(removed, notRemoved);
+        // 2. Count, then delete the trash and whatever could not be moved.
+        List<string> targets = [.. leftInPlace];
+        if (Directory.Exists(trash))
+        {
+            targets.Add(trash);
+        }
+
+        int total = targets.Sum(CountEntries);
+        Remover remover = new(root, total, progress);
+        foreach (string target in targets)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            remover.Remove(target);
+        }
+
+        remover.RetryFailed();
+        progress?.Report(new WorkspaceResetProgress(WorkspaceResetPhase.Done, total, total));
+        TryDeleteFile(marker);
+        WriteReport(paths, remover.Removed, remover.Failed);
+        return new WorkspaceResetOutcome(remover.Removed, remover.Failed);
     }
 
     /// <summary>Never clean a drive root, or a folder that holds LL's own files.</summary>
@@ -142,57 +178,183 @@ public sealed class WorkspaceResetService : IWorkspaceResetService
             && !app.StartsWith(trimmed + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>Removes <paramref name="path"/> unless it is kept; a folder that leads to kept things is cleaned inside.</summary>
-    private static bool Clean(string root, string path, ref int removed, List<string> notRemoved)
+    /// <summary>The outermost paths that go: a folder that leads to something kept is looked into instead.</summary>
+    private static void Collect(string root, string directory, List<string> doomed)
     {
-        string relative = Path.GetRelativePath(root, path);
-        bool isDirectory = Directory.Exists(path);
-        bool isLink = IsLink(path);
-        ResetDecision decision = isLink ? ResetDecision.Remove : WorkspaceReset.Decide(relative);
-
-        if (decision == ResetDecision.Keep)
+        foreach (FileSystemInfo entry in SafeInfos(directory))
         {
-            return true;
-        }
-
-        if (decision == ResetDecision.Descend && isDirectory)
-        {
-            bool keptInside = false;
-            foreach (string child in SafeEntries(path))
+            if (directory == root
+                && (entry.Name.Equals(WorkspaceReset.MarkerFileName, StringComparison.OrdinalIgnoreCase)
+                    || entry.Name.Equals(WorkspaceReset.TrashFolderName, StringComparison.OrdinalIgnoreCase)))
             {
-                keptInside |= Clean(root, child, ref removed, notRemoved);
+                continue;
             }
 
-            if (keptInside)
+            bool isLink = entry.Attributes.HasFlag(FileAttributes.ReparsePoint);
+            bool isDirectory = entry is DirectoryInfo;
+            ResetDecision decision = isLink ? ResetDecision.Remove : WorkspaceReset.Decide(Path.GetRelativePath(root, entry.FullName));
+            if (decision == ResetDecision.Keep)
             {
-                return true;
+                continue;
             }
-        }
 
-        // A link (junction or symlink) is removed as itself: what it points to, maybe outside, is never followed.
-        if (isDirectory && !isLink)
-        {
-            foreach (string child in SafeEntries(path))
+            if (decision == ResetDecision.Descend && isDirectory)
             {
-                Clean(root, child, ref removed, notRemoved);
+                Collect(root, entry.FullName, doomed);
+                if (!SafeInfos(entry.FullName).Any())
+                {
+                    doomed.Add(entry.FullName); // an empty folder
+                }
+
+                continue;
             }
-        }
 
-        if (TryDelete(path, isDirectory))
-        {
-            removed++;
-            return false;
+            doomed.Add(entry.FullName);
         }
-
-        notRemoved.Add(relative);
-        return Directory.Exists(path) || File.Exists(path);
     }
 
-    private static IEnumerable<string> SafeEntries(string directory)
+    private static bool TryMoveToTrash(string path, string trash)
     {
         try
         {
-            return Directory.EnumerateFileSystemEntries(directory).ToArray();
+            Directory.CreateDirectory(trash);
+            string target = Path.Combine(trash, Guid.NewGuid().ToString("N"));
+            if (Directory.Exists(path))
+            {
+                Directory.Move(path, target); // a link is moved as itself
+            }
+            else
+            {
+                File.Move(path, target);
+            }
+
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Files and folders below (and including) <paramref name="path"/>, links counted as one.</summary>
+    private static int CountEntries(string path)
+    {
+        int count = 1;
+        Stack<string> pending = new();
+        if (Directory.Exists(path) && !IsLink(path))
+        {
+            pending.Push(path);
+        }
+
+        while (pending.Count > 0)
+        {
+            foreach (FileSystemInfo entry in SafeInfos(pending.Pop()))
+            {
+                count++;
+                if (entry is DirectoryInfo && !entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                {
+                    pending.Push(entry.FullName);
+                }
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>Deletes trees one syscall per entry, never following links, and reports progress at most every 100 ms.</summary>
+    private sealed class Remover(string root, int total, IProgress<WorkspaceResetProgress>? progress)
+    {
+        private readonly Stopwatch _sinceReport = Stopwatch.StartNew();
+        private readonly List<(string Path, bool IsDirectory)> _failed = [];
+
+        public int Removed { get; private set; }
+
+        public List<string> Failed { get; } = [];
+
+        public void Remove(string path)
+        {
+            FileSystemInfo info = Directory.Exists(path) ? new DirectoryInfo(path) : new FileInfo(path);
+            RemoveEntry(info);
+        }
+
+        private void RemoveEntry(FileSystemInfo entry)
+        {
+            bool isDirectory = entry is DirectoryInfo;
+            if (isDirectory && !entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            {
+                foreach (FileSystemInfo child in SafeInfos(entry.FullName))
+                {
+                    RemoveEntry(child);
+                }
+            }
+
+            if (TryDelete(entry.FullName, isDirectory, entry.Attributes))
+            {
+                Removed++;
+            }
+            else
+            {
+                _failed.Add((entry.FullName, isDirectory));
+            }
+
+            Tick();
+        }
+
+        /// <summary>Files held for a moment (antivirus, indexer) usually let go: one more pass after a short pause.</summary>
+        public void RetryFailed()
+        {
+            if (_failed.Count == 0)
+            {
+                return;
+            }
+
+            Thread.Sleep(500);
+            foreach ((string path, bool isDirectory) in _failed)
+            {
+                if (!Directory.Exists(path) && !File.Exists(path))
+                {
+                    Removed++;
+                    continue;
+                }
+
+                if (isDirectory && Directory.Exists(path) && !IsLink(path))
+                {
+                    try
+                    {
+                        Directory.Delete(path, recursive: true);
+                        Removed++;
+                        continue;
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        // Reported below.
+                    }
+                }
+                else if (TryDelete(path, isDirectory, FileAttributes.Normal))
+                {
+                    Removed++;
+                    continue;
+                }
+
+                Failed.Add(Path.GetRelativePath(root, path));
+            }
+        }
+
+        private void Tick()
+        {
+            if (progress is not null && _sinceReport.ElapsedMilliseconds >= 100)
+            {
+                _sinceReport.Restart();
+                progress.Report(new WorkspaceResetProgress(WorkspaceResetPhase.Removing, Math.Min(Removed + _failed.Count, total), total));
+            }
+        }
+    }
+
+    private static IEnumerable<FileSystemInfo> SafeInfos(string directory)
+    {
+        try
+        {
+            return new DirectoryInfo(directory).EnumerateFileSystemInfos().ToArray();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -212,42 +374,44 @@ public sealed class WorkspaceResetService : IWorkspaceResetService
         }
     }
 
-    private static bool TryDelete(string path, bool isDirectory)
+    private static bool TryDelete(string path, bool isDirectory, FileAttributes attributes)
     {
-        for (int attempt = 0; attempt < 5; attempt++)
+        try
         {
-            try
+            if (attributes.HasFlag(FileAttributes.ReadOnly))
             {
-                if (isDirectory)
-                {
-                    if (Directory.Exists(path))
-                    {
-                        Directory.Delete(path, recursive: false); // emptied above; a link goes as itself
-                    }
-                }
-                else if (File.Exists(path))
-                {
-                    File.SetAttributes(path, FileAttributes.Normal);
-                    File.Delete(path);
-                }
+                File.SetAttributes(path, attributes & ~FileAttributes.ReadOnly);
+            }
 
-                return true;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            if (isDirectory)
             {
-                Thread.Sleep(100 * (attempt + 1));
+                Directory.Delete(path, recursive: false); // emptied above; a link goes as itself
             }
+            else
+            {
+                File.Delete(path);
+            }
+
+            return true;
         }
-
-        return false;
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
+
+    private static void TryDeleteFile(string path) => TryDelete(path, isDirectory: false, FileAttributes.Normal);
 
     private static void WaitForExit(int processId, TimeSpan timeout)
     {
         try
         {
             using Process previous = Process.GetProcessById(processId);
-            previous.WaitForExit(timeout);
+            using Process self = Process.GetCurrentProcess();
+            if (string.Equals(previous.ProcessName, self.ProcessName, StringComparison.OrdinalIgnoreCase))
+            {
+                previous.WaitForExit(timeout); // a reused id of another program is not waited for
+            }
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or global::System.ComponentModel.Win32Exception)
         {

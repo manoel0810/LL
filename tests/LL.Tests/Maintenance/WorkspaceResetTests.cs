@@ -106,10 +106,15 @@ public sealed class WorkspaceResetTests : IDisposable
         Assert.True((await service.RequestAsync()).IsSuccess);
         Assert.Contains(Directory.GetFiles(_paths.SaveBackupsDirectory), f => f.EndsWith("-auto.zip", StringComparison.Ordinal));
 
-        WorkspaceResetOutcome? outcome = WorkspaceResetService.RunPending(_paths, TimeSpan.Zero);
+        List<WorkspaceResetProgress> reports = [];
+        WorkspaceResetOutcome? outcome = WorkspaceResetService.RunPending(_paths, TimeSpan.Zero, new SyncProgress(reports.Add));
 
         Assert.NotNull(outcome);
         Assert.Empty(outcome.NotRemoved);
+        Assert.Equal(WorkspaceResetPhase.WaitingForPrevious, reports[0].Phase);
+        Assert.Equal(WorkspaceResetPhase.Done, reports[^1].Phase);
+        Assert.Equal(100, reports[^1].Percent);
+        Assert.False(Directory.Exists(Path.Combine(ws, WorkspaceReset.TrashFolderName)));
         Assert.All(kept, f => Assert.True(File.Exists(Path.Combine(ws, f)), f));
         Assert.All(removed, f => Assert.False(File.Exists(Path.Combine(ws, f)), f));
         Assert.False(Directory.Exists(Path.Combine(ws, "runtimes")));
@@ -119,6 +124,40 @@ public sealed class WorkspaceResetTests : IDisposable
 
         // The marker is gone: a second start does nothing.
         Assert.Null(WorkspaceResetService.RunPending(_paths, TimeSpan.Zero));
+    }
+
+    [Fact]
+    public async Task AResetCutShort_FinishesAtTheNextStart()
+    {
+        string ws = _paths.WorkspaceDirectory;
+        string trashed = Path.Combine(ws, WorkspaceReset.TrashFolderName, "abc", "runtimes", "x.bin");
+        string save = Path.Combine(ws, "data", "7952987A", "saves", "s.sav");
+        foreach (string file in new[] { trashed, save })
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            await File.WriteAllTextAsync(file, "x");
+        }
+
+        await File.WriteAllTextAsync(Path.Combine(ws, WorkspaceReset.MarkerFileName),
+            WorkspaceReset.Serialize(new WorkspaceResetRequest(Environment.ProcessId, DateTimeOffset.UtcNow)));
+
+        Assert.NotNull(WorkspaceResetService.RunPending(_paths, TimeSpan.Zero));
+        Assert.False(Directory.Exists(Path.Combine(ws, WorkspaceReset.TrashFolderName)));
+        Assert.True(File.Exists(save));
+        Assert.False(WorkspaceResetService.IsPending(_paths));
+    }
+
+    [Fact]
+    public void Progress_PercentIsClamped_AndZeroWithoutATotal()
+    {
+        Assert.Equal(0, new WorkspaceResetProgress(WorkspaceResetPhase.Removing, 5, 0).Percent);
+        Assert.Equal(50, new WorkspaceResetProgress(WorkspaceResetPhase.Removing, 5, 10).Percent);
+        Assert.Equal(100, new WorkspaceResetProgress(WorkspaceResetPhase.Removing, 12, 10).Percent);
+    }
+
+    private sealed class SyncProgress(Action<WorkspaceResetProgress> report) : IProgress<WorkspaceResetProgress>
+    {
+        public void Report(WorkspaceResetProgress value) => report(value);
     }
 
     [Fact]

@@ -9,9 +9,14 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
-        // A reset asked for in Settings runs here, before anything opens a file of the workspace.
-        _ = WorkspaceResetService.RunPending(WorkspacePaths.CreateDefault(), TimeSpan.FromSeconds(30));
-        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        int exitCode = BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+
+        // Closing for a reset: end now, so no background work keeps this process (and its open files) alive while
+        // the new LL waits to clean the workspace.
+        if (WorkspaceResetService.IsPending(WorkspacePaths.CreateDefault()))
+        {
+            Environment.Exit(exitCode);
+        }
     }
 
     public static AppBuilder BuildAvaloniaApp() =>

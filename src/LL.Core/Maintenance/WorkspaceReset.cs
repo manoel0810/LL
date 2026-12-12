@@ -23,6 +23,9 @@ public static class WorkspaceReset
     /// <summary>In the workspace: a reset is pending.</summary>
     public const string MarkerFileName = ".ll-reset-pending.json";
 
+    /// <summary>In the workspace while a reset runs: what goes is moved here first, then deleted.</summary>
+    public const string TrashFolderName = ".ll-reset-trash";
+
     /// <summary>In <c>logs/</c> after a reset: what was removed and what could not be.</summary>
     public const string ReportFileName = "reset.log";
 
@@ -111,6 +114,22 @@ public enum ResetDecision
 
 /// <summary>A pending reset: the LL process that asked for it (the new one waits for it to exit).</summary>
 public sealed record WorkspaceResetRequest(int ProcessId, DateTimeOffset RequestedAt);
+
+/// <summary>Where a reset is, for the screen shown while it runs.</summary>
+public enum WorkspaceResetPhase
+{
+    WaitingForPrevious = 0,
+    Preparing = 1,
+    Removing = 2,
+    Done = 3
+}
+
+/// <summary>Progress of a reset: <paramref name="Done"/> of <paramref name="Total"/> files and folders removed.</summary>
+public sealed record WorkspaceResetProgress(WorkspaceResetPhase Phase, int Done, int Total)
+{
+    /// <summary>0–100; 0 while the total is unknown.</summary>
+    public double Percent => Total <= 0 ? 0 : Math.Clamp(Done * 100.0 / Total, 0, 100);
+}
 
 /// <summary>What a reset removed and what it could not (a file another program holds).</summary>
 public sealed record WorkspaceResetOutcome(int Removed, IReadOnlyList<string> NotRemoved);

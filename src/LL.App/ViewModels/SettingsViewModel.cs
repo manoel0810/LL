@@ -169,6 +169,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
                 return;
             }
 
+            ResetStatus = _localization.Translate("settings.reset_restarting");
             Result restarted = _reset.StartNewInstance();
             if (restarted.IsFailure)
             {

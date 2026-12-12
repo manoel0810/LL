@@ -7,7 +7,7 @@
         Title="{loc:Tr app.title}"
         Icon="avares://LL.App/Assets/ll-icon.png"
         Width="420"
-        Height="250"
+        Height="270"
         CanResize="False"
         SystemDecorations="None"
         TransparencyLevelHint="Transparent"
@@ -20,7 +20,7 @@
           BorderThickness="1"
           CornerRadius="{DynamicResource LlRadiusCard}"
           Padding="32,28">
-    <Grid RowDefinitions="*,Auto,Auto">
+    <Grid RowDefinitions="*,Auto,Auto,Auto">
       <StackPanel Grid.Row="0"
                   Orientation="Horizontal"
                   Spacing="16"
@@ -70,12 +70,24 @@
 
       <ProgressBar Grid.Row="1"
                    Classes="ll-progress"
-                   IsIndeterminate="True"
+                   IsIndeterminate="{Binding IsProgressIndeterminate}"
+                   Minimum="0"
+                   Maximum="100"
+                   Value="{Binding ProgressValue}"
                    Margin="0,0,0,12" />
 
       <TextBlock Grid.Row="2"
-                 Text="{loc:Tr splash.loading}"
+                 Text="{Binding StatusText}"
+                 TextWrapping="Wrap"
                  FontSize="13"
+                 Foreground="{DynamicResource LlMutedBrush}" />
+
+      <TextBlock Grid.Row="3"
+                 IsVisible="{Binding IsResetting}"
+                 Text="{loc:Tr splash.reset_keeps}"
+                 TextWrapping="Wrap"
+                 Margin="0,4,0,0"
+                 FontSize="12"
                  Foreground="{DynamicResource LlMutedBrush}" />
     </Grid>
   </Border>
