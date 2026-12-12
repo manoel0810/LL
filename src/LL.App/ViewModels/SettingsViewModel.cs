@@ -46,6 +46,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private readonly IPlatformShell _platformShell;
     private readonly LauncherStateStore _state;
     private readonly WorkspacePaths _paths;
+    private readonly IWorkspaceResetService? _reset;
+    private readonly IAppShutdown? _shutdown;
     private bool _isSyncing;
 
     /// <summary>Raised when the user asks to run the setup wizard again from Settings.</summary>
@@ -59,7 +61,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
         ILocaleLoader localeLoader,
         IPlatformShell platformShell,
         LauncherStateStore state,
-        WorkspacePaths paths)
+        WorkspacePaths paths,
+        IWorkspaceResetService? reset = null,
+        IAppShutdown? shutdown = null)
     {
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(localeLoader);
@@ -72,6 +76,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _platformShell = platformShell;
         _state = state;
         _paths = paths;
+        _reset = reset;
+        _shutdown = shutdown;
 
         _workspaceDirectory = paths.WorkspaceDirectory;
         _compatibilityWrapperPath = state.CompatibilityWrapperPath;
@@ -81,6 +87,13 @@ public sealed partial class SettingsViewModel : ViewModelBase
         RefreshThemeOptions();
 
         _state.StateChanged += (_, _) => SyncFromState();
+        _state.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(LauncherStateStore.IsGameRunning))
+            {
+                OnUiThread(RefreshResetState);
+            }
+        };
         _localization.CurrentLocaleChanged += (_, _) =>
         {
             RefreshLocaleOptions();
@@ -89,6 +102,105 @@ public sealed partial class SettingsViewModel : ViewModelBase
         };
         RefreshLocaleOptions();
         RefreshRuntimeCatalog();
+    }
+
+    // ---- Reset: a clean install that keeps only the saves and their backups ----
+
+    [ObservableProperty]
+    private bool _isResetDialogOpen;
+
+    /// <summary>The user ticked that they understand what goes; the reset button stays off until then.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ConfirmResetCommand))]
+    private bool _resetUnderstood;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ConfirmResetCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenResetDialogCommand))]
+    private bool _isResetting;
+
+    [ObservableProperty]
+    private string _resetStatus = string.Empty;
+
+    public bool HasResetStatus => ResetStatus.Length > 0;
+
+    public bool IsResetBlockedByGame => _state.IsGameRunning;
+
+    partial void OnResetStatusChanged(string value) => OnPropertyChanged(nameof(HasResetStatus));
+
+    private bool CanOpenReset() => _reset is not null && !IsResetting;
+
+    private bool CanConfirmReset() => ResetUnderstood && !IsResetting && !_state.IsGameRunning && _reset is not null;
+
+    [RelayCommand(CanExecute = nameof(CanOpenReset))]
+    private void OpenResetDialog()
+    {
+        ResetUnderstood = false;
+        ResetStatus = string.Empty;
+        IsResetDialogOpen = true;
+        RefreshResetState();
+    }
+
+    [RelayCommand]
+    private void CancelReset()
+    {
+        if (!IsResetting)
+        {
+            IsResetDialogOpen = false;
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanConfirmReset))]
+    private async Task ConfirmResetAsync(CancellationToken cancellationToken)
+    {
+        if (_reset is null)
+        {
+            return;
+        }
+
+        IsResetting = true;
+        ResetStatus = _localization.Translate("settings.reset_working");
+        try
+        {
+            Result requested = await _reset.RequestAsync(cancellationToken).ConfigureAwait(true);
+            if (requested.IsFailure)
+            {
+                ResetStatus = _localization.Translate("settings.reset_failed", new Dictionary<string, string> { ["reason"] = requested.Error!.Message });
+                return;
+            }
+
+            Result restarted = _reset.StartNewInstance();
+            if (restarted.IsFailure)
+            {
+                // The reset still runs at the next start; say so instead of closing.
+                ResetStatus = _localization.Translate("settings.reset_restart_manually", new Dictionary<string, string> { ["reason"] = restarted.Error!.Message });
+                return;
+            }
+
+            _shutdown?.RequestShutdown();
+        }
+        finally
+        {
+            IsResetting = false;
+        }
+    }
+
+    private void RefreshResetState()
+    {
+        OnPropertyChanged(nameof(IsResetBlockedByGame));
+        ConfirmResetCommand.NotifyCanExecuteChanged();
+    }
+
+    private static void OnUiThread(Action action)
+    {
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            action();
+        }
+        else
+        {
+            Dispatcher.UIThread.Post(action);
+        }
     }
 
     public ObservableCollection<RuntimeCatalogEntry> CatalogRuntimes { get; } = [];

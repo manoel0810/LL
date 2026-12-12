@@ -56,6 +56,10 @@ public sealed partial class LauncherStateStore : ObservableObject
     [ObservableProperty]
     private LaunchProfile _profile = LaunchProfile.Default;
 
+    /// <summary>True while LL's game session runs (Play sets it); a reset waits for it to end.</summary>
+    [ObservableProperty]
+    private bool _isGameRunning;
+
     [ObservableProperty]
     private HardwareProfile? _hardware;
 

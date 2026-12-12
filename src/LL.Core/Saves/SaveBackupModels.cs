@@ -8,7 +8,10 @@ public enum SaveBackupKind
     Manual = 0,
 
     /// <summary>Created automatically right before a restore replaced the saves.</summary>
-    BeforeRestore = 1
+    BeforeRestore = 1,
+
+    /// <summary>Created automatically right before LL was reset to a clean install.</summary>
+    BeforeReset = 2
 }
 
 /// <summary>One save backup archive (a zip of the game's <c>data/&lt;TitleId&gt;/</c> folders).</summary>

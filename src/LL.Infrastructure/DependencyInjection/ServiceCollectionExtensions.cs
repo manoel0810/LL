@@ -10,6 +10,7 @@ using LL.Infrastructure.Execution;
 using LL.Infrastructure.Hardware;
 using LL.Infrastructure.Localization;
 using LL.Infrastructure.Platform;
+using LL.Infrastructure.Maintenance;
 using LL.Infrastructure.Runtimes;
 using LL.Infrastructure.Saves;
 using LL.Infrastructure.System;
@@ -84,6 +85,9 @@ public static class ServiceCollectionExtensions
             sp.GetRequiredService<IRuntimeConfigStore>()));
         services.AddSingleton<IFileHasher, Sha256FileHasher>();
         services.AddSingleton<ISaveBackupService>(sp => new ZipSaveBackupService(sp.GetRequiredService<WorkspacePaths>()));
+        services.AddSingleton<IWorkspaceResetService>(sp => new WorkspaceResetService(
+            sp.GetRequiredService<WorkspacePaths>(),
+            sp.GetRequiredService<ISaveBackupService>()));
         services.AddSingleton<ILogBundler, LogBundler>();
         services.AddSingleton<IPlatformShell, PlatformShell>();
 

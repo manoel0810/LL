@@ -284,14 +284,14 @@ public sealed partial class SaveBackupsViewModel : ViewModelBase
         {
             string title = info.CreatedAt.ToLocalTime().ToString("g", culture);
             string details = _localization.Translate(
-                info.Kind == SaveBackupKind.BeforeRestore ? "saves.item_details_auto" : "saves.item_details",
+                info.Kind != SaveBackupKind.Manual ? "saves.item_details_auto" : "saves.item_details",
                 new Dictionary<string, string>
                 {
                     ["name"] = info.InstallationName,
                     ["count"] = Count(info.FileCount),
                     ["size"] = FormatSize(info.SizeBytes, culture)
                 });
-            Backups.Add(new SaveBackupItem(info, title, details, info.Kind == SaveBackupKind.BeforeRestore));
+            Backups.Add(new SaveBackupItem(info, title, details, info.Kind != SaveBackupKind.Manual));
         }
 
         HasBackups = Backups.Count > 0;

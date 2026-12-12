@@ -24,6 +24,16 @@ public interface IConfigSerializer
     public Task<Result> SaveAsync(string filePath, IniDocument document, CancellationToken cancellationToken = default);
 }
 
+/// <summary>Resetting LL to a clean install, keeping only the saves and their backups (see <see cref="Maintenance.WorkspaceReset"/>).</summary>
+public interface IWorkspaceResetService
+{
+    /// <summary>Backs the saves up, then leaves the reset for the next start. Nothing is removed yet.</summary>
+    public Task<Result> RequestAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Starts a new LL, which carries out the pending reset once this one has exited.</summary>
+    public Result StartNewInstance();
+}
+
 /// <summary>
 /// Keeps each installation's configuration (runtime + version) apart: see <see cref="RuntimeConfigIsolation"/>.
 /// </summary>
