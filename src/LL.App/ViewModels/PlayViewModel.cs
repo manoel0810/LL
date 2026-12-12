@@ -459,9 +459,9 @@ public sealed partial class PlayViewModel : ViewModelBase
             .GetInstallationsAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        IReadOnlyDictionary<string, long> sizes = allRes is { IsSuccess: true }
+        IReadOnlyDictionary<string, InstallationDiskUsage> sizes = allRes is { IsSuccess: true }
             ? await RuntimeText.MeasureAsync(_runtimeManager, allRes.Value, cancellationToken).ConfigureAwait(false)
-            : new Dictionary<string, long>();
+            : new Dictionary<string, InstallationDiskUsage>();
 
         Result<LocalLarpInstallation?>? activeRes = await _runtimeManager
             .GetActiveInstallationAsync(cancellationToken)
@@ -480,7 +480,7 @@ public sealed partial class PlayViewModel : ViewModelBase
                     {
                         Installations.Add(inst);
                         InstallationChoices.Add(RuntimeText.Describe(
-                            _localization, _state.RuntimeCatalog, inst, sizes.TryGetValue(inst.Id, out long size) ? size : null));
+                            _localization, _state.RuntimeCatalog, inst, sizes.TryGetValue(inst.Id, out InstallationDiskUsage? size) ? size : null));
                     }
                 }
 

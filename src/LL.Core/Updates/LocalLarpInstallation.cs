@@ -46,3 +46,10 @@ public enum MissingInstallationReason
 
 /// <summary>Saves of a local folder copied once into the shared <c>data/</c> (the folder itself is left as it was).</summary>
 public sealed record AdoptedLocalSaves(string SourceDataDirectory, string FolderName, int FileCount);
+
+/// <summary>
+/// Disk space of an installation: the runtime itself and the shader cache it plays with. Installations LL manages share
+/// one cache per runtime (<c>cache/&lt;runtime&gt;/</c>, <see cref="IsShaderCacheShared"/>); a local folder keeps its own
+/// <c>cache/</c> inside it, which <see cref="ProgramBytes"/> then leaves out.
+/// </summary>
+public sealed record InstallationDiskUsage(long ProgramBytes, long ShaderCacheBytes, bool IsShaderCacheShared);

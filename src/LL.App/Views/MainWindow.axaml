@@ -287,6 +287,25 @@
           </Border>
         </ScrollViewer>
 
+        <!-- One-time question about anonymous error reports (nothing is sent before it is answered) -->
+        <Border ZIndex="15"
+                IsVisible="{Binding ShowErrorReportsPrompt}"
+                Classes="ll-card"
+                Width="420"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Bottom"
+                Margin="0,0,24,20"
+                Padding="18,16">
+          <StackPanel Spacing="10">
+            <TextBlock FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap" Text="{loc:Tr app.error_reports_prompt_title}" />
+            <TextBlock Classes="ll-muted" FontSize="12.5" TextWrapping="Wrap" Text="{loc:Tr app.error_reports_prompt_body}" />
+            <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+              <Button Classes="ll-secondary" Command="{Binding DeclineErrorReportsCommand}" Content="{loc:Tr app.error_reports_decline}" />
+              <Button Classes="ll-primary" Command="{Binding AllowErrorReportsCommand}" Content="{loc:Tr app.error_reports_allow}" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
         <!-- Expandable Notification Center Drawer -->
         <Border ZIndex="20"
                 IsVisible="{Binding IsNotificationsOpen}"

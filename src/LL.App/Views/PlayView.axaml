@@ -225,11 +225,18 @@
                           <TextBlock Classes="ll-origin-label" Text="{loc:Tr runtime.badge_local}" />
                         </Border>
                       </StackPanel>
-                      <TextBlock Grid.Column="2"
-                                 Classes="ll-tabular ll-accordion-summary"
-                                 VerticalAlignment="Center"
-                                 IsVisible="{Binding HasSize}"
-                                 Text="{Binding SizeText}" />
+                      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <TextBlock Classes="ll-tabular ll-accordion-summary"
+                                   VerticalAlignment="Center"
+                                   IsVisible="{Binding HasSize}"
+                                   ToolTip.Tip="{loc:Tr runtime.program_size_tip}"
+                                   Text="{Binding SizeText}" />
+                        <TextBlock Classes="ll-tabular ll-accordion-summary"
+                                   VerticalAlignment="Center"
+                                   IsVisible="{Binding HasShaderCache}"
+                                   ToolTip.Tip="{Binding ShaderCacheTooltip}"
+                                   Text="{Binding ShaderCacheText}" />
+                      </StackPanel>
                     </Grid>
                   </DataTemplate>
                 </ComboBox.ItemTemplate>

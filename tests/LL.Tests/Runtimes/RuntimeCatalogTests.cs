@@ -327,4 +327,23 @@ public sealed class RuntimeCatalogTests
 
         Assert.Equal(RuntimeIds.LarpCity, detection?.Runtime.Id);
     }
+
+    [Theory]
+    [InlineData("MiniXS.exe", true)]
+    [InlineData("scripts/get.ps1", true)]
+    [InlineData("tools/other.exe", false)]
+    [InlineData("cmd.exe", false)]
+    public void Manifest_SetupStep_IsAScriptOrTheRuntimesOwnProgram(string script, bool valid)
+    {
+        string json = File.ReadAllText(Path.Combine(RuntimeTestData.CatalogDirectory, "minixs.json"))
+            .Replace("\"script\": \"MiniXS.exe\"", $"\"script\": \"{script}\"", StringComparison.Ordinal);
+
+        Result<RuntimeManifest> parsed = RuntimeManifestParser.Parse(json);
+
+        Assert.Equal(valid, parsed.IsSuccess);
+        if (valid)
+        {
+            Assert.Equal(script.EndsWith(".exe", StringComparison.Ordinal), parsed.Value.PackageLayout.Setup!.RunsProgram);
+        }
+    }
 }

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "minixs",
+  "displayName": "MiniXS (Androtim)",
+  "badgeShort": "MiniXS",
+  "adapterFamily": "larpcity",
+  "experimental": true,
+  "source": {
+    "kind": "github",
+    "owner": "Androtim",
+    "repository": "MiniXS",
+    "homepageUrl": "https://github.com/Androtim/MiniXS"
+  },
+  "channels": [
+    {
+      "id": "windows",
+      "labelKey": "runtime_channel.windows_nvidia_amd",
+      "os": ["Windows"],
+      "gpuVendors": ["Nvidia", "Amd"],
+      "fullAssetPattern": "^MiniXS\\.exe$",
+      "updateAssetPattern": null,
+      "checksumAssetNames": ["MiniXS.exe.sha256"]
+    }
+  ],
+  "packageLayout": {
+    "executableRelativePaths": ["MiniXS.exe"],
+    "requiredDirectories": [],
+    "metadataFilesAny": [],
+    "isolatesCachePerRuntime": true,
+    "setup": {
+      "script": "MiniXS.exe",
+      "arguments": ["get-d3d12"],
+      "completedWhenFilesExist": ["D3D12/D3D12Core.dll"]
+    }
+  },
+  "detectionSignatures": {
+    "priority": 115,
+    "markerFilesAny": ["MiniXS.exe"],
+    "buildTextRegex": "(?i)\\bMiniXS\\b",
+    "tagRegexFromFolder": "v\\d+\\.\\d+\\.\\d+(?:-rc\\.\\d+)?"
+  },
+  "changelogRules": {
+    "impactScopeRegex": "shader[- ]cache\\s+(?:notice|compatible)",
+    "fullRegex": "will\\s+rebuild|full\\s+(?:shader\\s+)?(?:cache\\s+)?rebuild",
+    "partialRegex": "re-?translat|recompiles?\\s+only",
+    "noneRegex": "shader[- ]cache\\s+compatible|does\\s+not\\s+invalidate"
+  },
+  "capabilities": {
+    "supportsCardBudgetFlag": true,
+    "supportsLangFlag": true,
+    "supportsIncrementalUpdate": false,
+    "supportsNvProfilePathCheck": false,
+    "supportsUserEnvFile": false,
+    "supportsLinuxNativeWrapper": false,
+    "supportsDittoSrUpscaler": true,
+    "supportsReflexModes": true,
+    "supportsFrameGenMultiplier": true,
+    "supportsDualSenseTouchpad": true,
+    "supportsDualSenseHaptics": true,
+    "mfgUnlockerTakesDllPath": false
+  },
+  "extraOptions": [
+    { "key": "LARP_NO_TEARING", "type": "bool", "section": "graphics", "default": "0", "labelKey": "opt.no_tearing" },
+    { "key": "LARP_CVV", "type": "bool", "section": "graphics", "default": "0", "gpuVendors": ["Nvidia"], "labelKey": "opt.nv_cvv" }
+  ]
+}

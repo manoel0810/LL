@@ -27,6 +27,11 @@ public sealed record UserSettings
     /// <summary>True once the first-run setup wizard was finished or dismissed; it is not shown again automatically.</summary>
     public bool FirstRunWizardCompleted { get; init; }
 
+    /// <summary>
+    /// Whether anonymous error reports may be sent: null until the user answers, and nothing is sent before that.
+    /// </summary>
+    public bool? ErrorReportsEnabled { get; init; }
+
     /// <summary>SHA-256 digests of unknown-source title executables the user explicitly chose to trust.</summary>
     public IReadOnlyList<string> TrustedTitleSha256 { get; init; } = [];
 

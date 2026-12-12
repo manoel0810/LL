@@ -282,7 +282,7 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
         }
     }
 
-    public Task<Result<long>> GetInstallationSizeAsync(LocalLarpInstallation installation, CancellationToken cancellationToken = default)
+    public Task<Result<InstallationDiskUsage>> GetInstallationDiskUsageAsync(LocalLarpInstallation installation, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(installation);
         return Task.Run(
@@ -290,26 +290,40 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
             {
                 try
                 {
-                    if (!Directory.Exists(installation.RootPath))
+                    long folder = DirectorySize(installation.RootPath, cancellationToken);
+                    if (!installation.IsManaged)
                     {
-                        return Result<long>.Success(0);
+                        // Same cache folder the runner gives a local folder: its own cache\, part of the folder's size.
+                        long ownCache = DirectorySize(Path.Combine(installation.RootPath, "cache"), cancellationToken);
+                        return Result<InstallationDiskUsage>.Success(new InstallationDiskUsage(Math.Max(0, folder - ownCache), ownCache, IsShaderCacheShared: false));
                     }
 
-                    long total = 0;
-                    foreach (FileInfo file in new DirectoryInfo(installation.RootPath).EnumerateFiles("*", SizeEnumeration))
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        total += file.Length;
-                    }
-
-                    return Result<long>.Success(total);
+                    long sharedCache = DirectorySize(_paths.GetRuntimeCacheDirectory(installation.RuntimeId), cancellationToken);
+                    return Result<InstallationDiskUsage>.Success(new InstallationDiskUsage(folder, sharedCache, IsShaderCacheShared: true));
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    return Result<long>.Failure("runtime.size_failed", ex.Message);
+                    return Result<InstallationDiskUsage>.Failure("runtime.size_failed", ex.Message);
                 }
             },
             cancellationToken);
+    }
+
+    private static long DirectorySize(string path, CancellationToken cancellationToken)
+    {
+        if (!Directory.Exists(path))
+        {
+            return 0;
+        }
+
+        long total = 0;
+        foreach (FileInfo file in new DirectoryInfo(path).EnumerateFiles("*", SizeEnumeration))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            total += file.Length;
+        }
+
+        return total;
     }
 
     private static readonly EnumerationOptions FileTreeEnumeration = new()
@@ -416,7 +430,8 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
         }
 
         IReadOnlyList<string> requiredDirectories = layout?.RequiredDirectories ?? ["bin/shader-replace"];
-        IReadOnlyList<string> metadataFiles = layout?.MetadataFilesAny is { Count: > 0 } declared ? declared : ["BUILD.txt", "options.ini"];
+        // A layout with no metadata files needs none (MiniXS is one program); no layout keeps larp's own.
+        IReadOnlyList<string> metadataFiles = layout?.MetadataFilesAny ?? ["BUILD.txt", "options.ini"];
 
         List<string> missing = [];
         foreach (string directory in requiredDirectories)
@@ -427,7 +442,7 @@ public sealed class LarpRuntimeManager : ILarpRuntimeManager
             }
         }
 
-        if (!metadataFiles.Any(f => File.Exists(Path.Combine(root, ToNativePath(f)))))
+        if (metadataFiles.Count > 0 && !metadataFiles.Any(f => File.Exists(Path.Combine(root, ToNativePath(f)))))
         {
             missing.Add(string.Join(" / ", metadataFiles));
         }

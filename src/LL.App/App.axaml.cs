@@ -9,8 +9,10 @@ using LL.App.Views;
 using LL.Core.Abstractions;
 using LL.Core.Common;
 using LL.Core.Configuration;
+using LL.Core.Diagnostics;
 using LL.Core.Localization;
 using LL.Infrastructure.DependencyInjection;
+using LL.Infrastructure.Diagnostics;
 using LL.Infrastructure.System;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -32,6 +34,11 @@ public sealed partial class App : Application
             _serviceProvider = BuildServiceProvider();
             ILocalizationService localization = _serviceProvider.GetRequiredService<ILocalizationService>();
             Loc.SetCurrent(localization);
+
+            // An exception that escapes the UI thread is reported (when the user allows it) and then ends the app as before;
+            // the SDK itself catches what escapes other threads and tasks.
+            IErrorReporter reporter = _serviceProvider.GetRequiredService<IErrorReporter>();
+            Dispatcher.UIThread.UnhandledException += (_, e) => reporter.ReportException(e.Exception, "ui-thread");
 
             desktop.Exit += (_, _) => _serviceProvider?.Dispose();
             Dispatcher.UIThread.Post(() => _ = StartAsync(desktop, _serviceProvider, localization));
@@ -103,7 +110,7 @@ public sealed partial class App : Application
         };
 
         // Theme, language and installations are ready before the window appears; a slow network does not hold it.
-        Task startup = InitializeStartupAsync(mainVm);
+        Task startup = InitializeStartupAsync(mainVm, serviceProvider.GetRequiredService<ErrorReportingCoordinator>());
         await Task.WhenAny(startup, Task.Delay(SplashMaxWait)).ConfigureAwait(true);
 
         desktop.MainWindow = window;
@@ -128,15 +135,29 @@ public sealed partial class App : Application
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<FirstRunWizardViewModel>();
         services.AddSingleton<MainWindowViewModel>();
+        services.AddSingleton(sp => new ErrorReportingCoordinator(
+            sp.GetRequiredService<IErrorReporter>(),
+            sp.GetRequiredService<LauncherStateStore>(),
+            ErrorReportingOptions.CurrentAppVersion()));
 
         return services.BuildServiceProvider();
     }
 
-    private static async Task InitializeStartupAsync(MainWindowViewModel mainVm)
+    private static async Task InitializeStartupAsync(MainWindowViewModel mainVm, ErrorReportingCoordinator errorReporting)
     {
         try
         {
             await mainVm.InitializeAsync().ConfigureAwait(false);
+        }
+        catch
+        {
+            // Startup probes must never crash the desktop UI.
+        }
+
+        // After the settings are loaded: reports start only if the user already allowed them.
+        try
+        {
+            errorReporting.Start();
         }
         catch
         {

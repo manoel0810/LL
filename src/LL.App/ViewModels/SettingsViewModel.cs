@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -9,8 +10,10 @@ using LL.App.Services;
 using LL.Core.Abstractions;
 using LL.Core.Common;
 using LL.Core.Configuration;
+using LL.Core.Diagnostics;
 using LL.Core.Localization;
 using LL.Core.Runtimes;
+using LL.Infrastructure.Diagnostics;
 using LL.Infrastructure.System;
 
 namespace LL.App.ViewModels;
@@ -72,6 +75,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
         _workspaceDirectory = paths.WorkspaceDirectory;
         _compatibilityWrapperPath = state.CompatibilityWrapperPath;
+        _errorReportsEnabled = state.ErrorReportsEnabled == true;
 
         ThemeOptions = [];
         RefreshThemeOptions();
@@ -158,6 +162,41 @@ public sealed partial class SettingsViewModel : ViewModelBase
         }
 
         ApplyTheme(value.Preference);
+    }
+
+    /// <summary>The Settings switch for anonymous error reports (off while the user has not answered).</summary>
+    [ObservableProperty]
+    private bool _errorReportsEnabled;
+
+    [ObservableProperty]
+    private bool _isErrorReportPreviewOpen;
+
+    /// <summary>What every report carries, with today's values, for "what is sent".</summary>
+    public ObservableCollection<KeyValuePair<string, string>> ErrorReportFields { get; } = [];
+
+    partial void OnErrorReportsEnabledChanged(bool value)
+    {
+        if (!_isSyncing && _state.ErrorReportsEnabled != value)
+        {
+            _state.UpdateErrorReportsEnabled(value);
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleErrorReportPreview()
+    {
+        if (!IsErrorReportPreviewOpen)
+        {
+            ErrorReportFields.Clear();
+            ErrorReportContext context = ErrorReportContext.From(
+                ErrorReportingOptions.CurrentAppVersion(), RuntimeInformation.OSDescription, _state.Hardware, _state.ActiveInstallation);
+            foreach (KeyValuePair<string, string> field in ErrorReportPreview.Fields(context))
+            {
+                ErrorReportFields.Add(field);
+            }
+        }
+
+        IsErrorReportPreviewOpen = !IsErrorReportPreviewOpen;
     }
 
     partial void OnCompatibilityWrapperPathChanged(string value)
@@ -281,6 +320,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
             SelectedTheme = ThemeOptions.FirstOrDefault(t => t.Preference == _state.ThemePreference)
                 ?? ThemeOptions.FirstOrDefault();
+            ErrorReportsEnabled = _state.ErrorReportsEnabled == true;
         }
         finally
         {

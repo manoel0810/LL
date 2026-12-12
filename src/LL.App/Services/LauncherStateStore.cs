@@ -80,6 +80,10 @@ public sealed partial class LauncherStateStore : ObservableObject
     [ObservableProperty]
     private bool _firstRunWizardCompleted;
 
+    /// <summary>Anonymous error reports: null until the user answers (nothing is sent before), then their choice.</summary>
+    [ObservableProperty]
+    private bool? _errorReportsEnabled;
+
     /// <summary>Unknown-source title executables (by SHA-256) the user chose to trust; persisted in user settings.</summary>
     public IReadOnlyList<string> TrustedTitleSha256 { get; private set; } = [];
 
@@ -108,6 +112,7 @@ public sealed partial class LauncherStateStore : ObservableObject
                 CompatibilityWrapperPath = s.CompatibilityWrapperPath ?? string.Empty;
                 SidebarCollapsed = s.SidebarCollapsed;
                 FirstRunWizardCompleted = s.FirstRunWizardCompleted;
+                ErrorReportsEnabled = s.ErrorReportsEnabled;
                 TrustedTitleSha256 = s.TrustedTitleSha256 ?? [];
                 Profile = s.ResolveProfile(ActiveRuntimeId) ?? LaunchProfile.Default;
             }
@@ -132,6 +137,7 @@ public sealed partial class LauncherStateStore : ObservableObject
             CompatibilityWrapperPath = CompatibilityWrapperPath,
             SidebarCollapsed = SidebarCollapsed,
             FirstRunWizardCompleted = FirstRunWizardCompleted,
+            ErrorReportsEnabled = ErrorReportsEnabled,
             TrustedTitleSha256 = TrustedTitleSha256
         }).WithProfile(ActiveRuntimeId, Profile);
 
@@ -293,6 +299,14 @@ public sealed partial class LauncherStateStore : ObservableObject
         }
 
         FirstRunWizardCompleted = true;
+        TriggerAutoSave();
+    }
+
+    /// <summary>Saves the user's answer about anonymous error reports; it takes effect at once.</summary>
+    public void UpdateErrorReportsEnabled(bool enabled)
+    {
+        ErrorReportsEnabled = enabled;
+        StateChanged?.Invoke(this, EventArgs.Empty);
         TriggerAutoSave();
     }
 

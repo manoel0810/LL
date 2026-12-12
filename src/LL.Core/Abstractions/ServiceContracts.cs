@@ -47,8 +47,8 @@ public interface ILarpRuntimeManager
     /// </summary>
     public Task<Result<AdoptedLocalSaves?>> AdoptLocalSavesAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Bytes the installation's folder takes on disk (for a local folder, everything inside it).</summary>
-    public Task<Result<long>> GetInstallationSizeAsync(LocalLarpInstallation installation, CancellationToken cancellationToken = default);
+    /// <summary>Bytes the installation's program and its shader cache take on disk (see <see cref="InstallationDiskUsage"/>).</summary>
+    public Task<Result<InstallationDiskUsage>> GetInstallationDiskUsageAsync(LocalLarpInstallation installation, CancellationToken cancellationToken = default);
 
     public Task<Result<LocalLarpInstallation>> RegisterExternalInstallationAsync(
         string rootDirectoryPath,

@@ -260,10 +260,10 @@ public static partial class RuntimeManifestParser
             dto.MetadataFilesAny ?? [],
             NullIfBlank(dto.UserOverrideFile),
             dto.IsolatesCachePerRuntime ?? true,
-            MapSetup(dto.Setup, errors));
+            MapSetup(dto.Setup, executables, errors));
     }
 
-    private static RuntimeSetupStep? MapSetup(SetupDto? dto, List<string> errors)
+    private static RuntimeSetupStep? MapSetup(SetupDto? dto, IReadOnlyList<string> executables, List<string> errors)
     {
         if (dto is null)
         {
@@ -272,12 +272,14 @@ public static partial class RuntimeManifestParser
 
         string script = dto.Script ?? string.Empty;
         ValidateRelativePaths([script], "packageLayout.setup.script", errors);
-        if (!script.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase))
+        // A program step may only be the runtime itself: LL already trusts and runs that file.
+        bool isRuntimeProgram = executables.Any(e => string.Equals(NormalizeSlashes(e), NormalizeSlashes(script), StringComparison.OrdinalIgnoreCase));
+        if (!script.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase) && !isRuntimeProgram)
         {
-            errors.Add("packageLayout.setup.script must be a PowerShell script (.ps1) inside the package");
+            errors.Add("packageLayout.setup.script must be a PowerShell script (.ps1) inside the package or one of packageLayout.executableRelativePaths");
         }
 
-        // Arguments go to PowerShell as-is: plain switches and values only, nothing a shell could read as code.
+        // Arguments go to the script or program as-is: plain switches and values only, nothing a shell could read as code.
         List<string> arguments = dto.Arguments ?? [];
         foreach (string argument in arguments)
         {
@@ -296,6 +298,8 @@ public static partial class RuntimeManifestParser
         ValidateRelativePaths(completedWhen, "packageLayout.setup.completedWhenFilesExist", errors);
         return new RuntimeSetupStep(script, arguments, completedWhen);
     }
+
+    private static string NormalizeSlashes(string path) => path.Replace('\\', '/').Trim('/');
 
     private static RuntimeDetectionSignatures MapDetection(DetectionDto? dto, List<string> errors)
     {
