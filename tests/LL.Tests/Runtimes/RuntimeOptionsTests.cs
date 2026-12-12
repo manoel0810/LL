@@ -298,11 +298,13 @@ public sealed class RuntimeOptionsTests : IDisposable
         ProcessStartSpec? spec = null;
         executor.RunAsync(Arg.Do<ProcessStartSpec>(s => spec = s), Arg.Any<IProgress<string>?>(), Arg.Any<CancellationToken>())
             .Returns(Result<ProcessExecutionResult>.Success(new ProcessExecutionResult(0, "ok", string.Empty)));
-        LarpProcessRunner runner = new(executor, paths, new LarpRunnerOptions());
+        // Off Windows larp.exe only runs through a compatibility wrapper (runner.wrapper_required without one).
+        LarpRunnerOptions options = OperatingSystem.IsWindows() ? new LarpRunnerOptions() : new LarpRunnerOptions("/usr/bin/wine");
+        LarpProcessRunner runner = new(executor, paths, options);
 
         Result<LarpRunOutcome> result = await runner.RunAsync("amd-4.7", LarpConfigMapper.BuildInvocationPlan(LaunchProfile.Default, titleDir).Value);
 
-        Assert.True(result.IsSuccess);
+        Assert.True(result.IsSuccess, result.Error?.Message);
         IReadOnlyDictionary<string, string> env = spec!.EnvironmentVariables!;
         Assert.Equal("mini", env["LARP_PERF_OVERLAY"]);
         Assert.Equal("1", env["LARP_DEFER_LISTS"]);
