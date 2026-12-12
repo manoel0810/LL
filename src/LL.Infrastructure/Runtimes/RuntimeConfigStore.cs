@@ -101,14 +101,29 @@ public sealed class RuntimeConfigStore : IRuntimeConfigStore
             foreach (string file in RuntimeConfigIsolation.OptionFiles)
             {
                 string own = Path.Combine(config, file);
-                // A new version starts from its runtime's latest; the first time, from the once-shared data/ file, else
-                // from the package's own options.ini.
-                string? source = NewestOfRuntime(installation, config, file)
-                    ?? Existing(Path.Combine(_paths.DataDirectory, file))
-                    ?? (file == "options.ini" ? Existing(Path.Combine(installation.RootPath, file)) : null);
-                if (!File.Exists(own) && source is not null)
+                if (File.Exists(own))
                 {
-                    CopyFile(source, own);
+                    continue;
+                }
+
+                string shared = Path.Combine(_paths.DataDirectory, file);
+                string package = Path.Combine(installation.RootPath, file);
+                if (NewestOfRuntime(installation, config, file) is { } latest)
+                {
+                    // A new version starts from its runtime's latest.
+                    CopyFile(latest, own);
+                }
+                else if (File.Exists(package))
+                {
+                    // The first time: the package's own file, with the shared values of the keys it declares.
+                    string seeded = RuntimeConfigIsolation.SeedOptions(
+                        await File.ReadAllTextAsync(package, cancellationToken).ConfigureAwait(false),
+                        File.Exists(shared) ? await File.ReadAllTextAsync(shared, cancellationToken).ConfigureAwait(false) : null);
+                    await WriteTextAsync(own, seeded, cancellationToken).ConfigureAwait(false);
+                }
+                else if (File.Exists(shared) && RuntimeConfigIsolation.TakesSharedFile(installation.RuntimeId, file))
+                {
+                    CopyFile(shared, own);
                 }
             }
         }
@@ -244,7 +259,17 @@ public sealed class RuntimeConfigStore : IRuntimeConfigStore
         File.Move(temp, destination, overwrite: true);
     }
 
-    private static string? Existing(string path) => File.Exists(path) ? path : null;
+    private static async Task WriteTextAsync(string path, string text, CancellationToken cancellationToken)
+    {
+        if (Path.GetDirectoryName(path) is { Length: > 0 } directory)
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        string temp = $"{path}.{Guid.NewGuid():N}.tmp";
+        await File.WriteAllTextAsync(temp, text, new global::System.Text.UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
+        File.Move(temp, path, overwrite: true);
+    }
 
     private static string? TryRead(string path)
     {

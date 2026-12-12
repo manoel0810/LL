@@ -617,7 +617,7 @@ public sealed class HeadlessUiRenderTests
             }
 
             // Controls: custom light-bar colour (hex box + swatch), scrolled to the DualSense card, then light theme
-            mainVm.Controls.SelectedLightbarModeChoice = mainVm.Controls.LightbarModeOptions[1];
+            mainVm.Controls.SelectedLightbarModeChoice = mainVm.Controls.LightbarModeOptions[2];
             mainVm.Controls.LightbarColorText = "FF2E7E";
             Assert.Equal("FF2E7E", state.Profile.DualSenseLightbar);
             Avalonia.Controls.ScrollViewer? controlsScroll = Avalonia.VisualTree.VisualExtensions.FindDescendantOfType<Avalonia.Controls.ScrollViewer>(window);

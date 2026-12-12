@@ -45,6 +45,9 @@
     "partialRegex": "re-?translat|recompiles?\\s+only",
     "noneRegex": "shader[- ]cache\\s+compatible|does\\s+not\\s+invalidate"
   },
+  "unreadEnvironment": [
+    "LARP_ANTILAG2"
+  ],
   "capabilities": {
     "supportsCardBudgetFlag": true,
     "supportsLangFlag": true,

@@ -239,8 +239,8 @@ public static partial class RuntimeLaunchPlanner
         // Unset, LarpCity's light bar follows the title (police lights, character colours); "off" is LL's shared
         // default, so only an explicit colour is passed.
         string lightbar = profile.DualSenseLightbar?.Trim() ?? string.Empty;
-        SetWhen(lightbar.Length > 0 && !lightbar.Equals("off", StringComparison.OrdinalIgnoreCase) && !lightbar.Equals("auto", StringComparison.OrdinalIgnoreCase),
-            "LARP_DS_LIGHTBAR", lightbar);
+        // "off" turns the light off (LarpCity reads it like larp-amd); "auto" leaves the game's own light.
+        SetWhen(lightbar.Length > 0 && !lightbar.Equals("auto", StringComparison.OrdinalIgnoreCase), "LARP_DS_LIGHTBAR", lightbar);
 
         string darkTitle = profile.DarkTitle?.Trim() ?? string.Empty;
         SetWhen(darkTitle.Length > 0 && !darkTitle.Equals("auto", StringComparison.OrdinalIgnoreCase), "LARP_DARK_TITLE", darkTitle);
@@ -416,6 +416,12 @@ public static partial class RuntimeLaunchPlanner
             }
 
             env[option.Key] = value.Value;
+        }
+
+        // What the runtime does not read is not passed (a VODKA reads mouse settings from bindings.ini, not LARP_*).
+        foreach (string variable in manifest.UnreadEnvironment ?? [])
+        {
+            env.Remove(variable);
         }
 
         return Result<LarpInvocationPlan>.Success(new LarpInvocationPlan(args, env, plan.OptionsIniValues));

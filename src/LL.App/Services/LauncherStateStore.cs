@@ -108,7 +108,14 @@ public sealed partial class LauncherStateStore : ObservableObject
             Result<UserSettings> result = await _userSettingsStore.LoadAsync(cancellationToken).ConfigureAwait(false);
             if (result.IsSuccess)
             {
-                UserSettings s = result.Value;
+                // Before 0.7 a stored lightbar "off" meant the game's own light on LarpCity runtimes.
+                RuntimeCatalog? catalog = _runtimeCatalog is null
+                    ? null
+                    : (await _runtimeCatalog.GetCatalogAsync(cancellationToken).ConfigureAwait(false)).Catalog;
+                UserSettings s = result.Value.MigrateLightbar(id =>
+                    catalog?.Find(id) is { } manifest
+                        ? manifest.AdapterFamily == RuntimeAdapterFamily.LarpCity
+                        : id is RuntimeIds.LarpCity or RuntimeIds.LarpCityNeo or RuntimeIds.MiniXS);
                 _loadedSettings = s;
                 ThemePreference = s.Theme;
                 LocaleCode = string.IsNullOrWhiteSpace(s.LocaleCode) ? "pt-BR" : s.LocaleCode;

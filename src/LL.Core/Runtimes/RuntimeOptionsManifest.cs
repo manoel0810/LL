@@ -584,7 +584,8 @@ public static class RuntimeOptionOverrides
         ["frame_generation"] = "LARP_FRAME_GENERATION",
         ["frame_generator"] = "LARP_FRAME_GENERATOR",
         ["reflex"] = "LARP_REFLEX",
-        ["texture_detail"] = "LARP_TEXTURE_DETAIL"
+        ["texture_detail"] = "LARP_TEXTURE_DETAIL",
+        ["antilag2"] = "LARP_ANTILAG2"
     };
 
     /// <summary><c>options.ini</c> keys that are LL's own choices (Graphics and Controls), besides those LL writes.</summary>

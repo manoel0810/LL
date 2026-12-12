@@ -36,6 +36,43 @@ public static class RuntimeConfigIsolation
     public static bool NeedsTakingBack(string? recordedHash, string? currentHash) =>
         currentHash is not null && !string.Equals(recordedHash, currentHash, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// The first <c>options.ini</c> of an installation: the package's own file (its runtime's keys and comments), with
+    /// the values of the once-shared <c>data/options.ini</c> for the keys the package declares. A key the package does
+    /// not know (another runtime's) is left out; an unreadable file leaves the package's text as it is.
+    /// </summary>
+    public static string SeedOptions(string packageText, string? sharedText)
+    {
+        ArgumentNullException.ThrowIfNull(packageText);
+        if (string.IsNullOrWhiteSpace(sharedText) ||
+            IniParser.Parse(packageText) is not { IsSuccess: true } package ||
+            IniParser.Parse(sharedText) is not { IsSuccess: true } shared)
+        {
+            return packageText;
+        }
+
+        bool changed = false;
+        foreach ((string key, string value) in shared.Value.ToDictionary())
+        {
+            if (package.Value.GetValue(key) is { } current && !string.Equals(current.Trim(), value.Trim(), StringComparison.Ordinal))
+            {
+                package.Value.SetValue(key, value.Trim());
+                changed = true;
+            }
+        }
+
+        return changed ? IniParser.Serialize(package.Value) : packageText;
+    }
+
+    /// <summary>
+    /// Whether a downloaded runtime takes the once-shared <paramref name="file"/> of <c>data/</c> when its package ships
+    /// none: <c>controls.ini</c> (every larp reads the same keys) for any runtime; <c>options.ini</c> and
+    /// <c>launcher.ini</c> (larp-amd's own keys) only for larp-amd, whose installations all used them before.
+    /// </summary>
+    public static bool TakesSharedFile(string runtimeId, string file) =>
+        string.Equals(file, RuntimeOptionFiles.ControlsFileName, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(runtimeId, RuntimeIds.LarpAmd, StringComparison.OrdinalIgnoreCase);
+
     public static string Serialize(RuntimeConfigOwner owner) => JsonSerializer.Serialize(owner, JsonOptions);
 
     public static RuntimeConfigOwner? DeserializeOwner(string? json) => Deserialize<RuntimeConfigOwner>(json);

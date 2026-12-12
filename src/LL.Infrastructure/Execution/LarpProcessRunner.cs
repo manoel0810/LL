@@ -111,7 +111,16 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
         bool xessAvailable =
             File.Exists(Path.Combine(binDirectory, "xess", "libxess_fg.dll")) &&
             File.Exists(Path.Combine(binDirectory, "xess", "libxell.dll"));
-        LarpOptionsEnvironment optionsEnv = LarpOptionsEnvironmentMapper.Build(optionsIni, binDirectory, xessAvailable, layout.LogsDirectory);
+        // Each family translates options.ini as its own start script does (larp-amd's keys mean nothing to LarpCity).
+        RuntimeManifest? launchedManifest = _runtimeCatalog is null
+            ? null
+            : (await _runtimeCatalog.GetCatalogAsync(cancellationToken).ConfigureAwait(false)).Catalog.Find(layout.RuntimeId);
+        LarpOptionsEnvironment optionsEnv = RuntimeOptionsEnvironment.Build(
+            launchedManifest?.AdapterFamily ?? RuntimeAdapterFamily.LarpAmd,
+            optionsIni,
+            binDirectory,
+            xessAvailable,
+            layout.LogsDirectory);
 
         Directory.CreateDirectory(layout.DataDirectory);
         Directory.CreateDirectory(layout.CacheDirectory);
@@ -132,10 +141,9 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
         // switches (launcher.ini, after options.ini as upstream) and the keys of controls.ini.
         await ApplyDeclaredOptionsAsync(env, binDirectory, layout.OptionsIniPath, cancellationToken).ConfigureAwait(false);
 
-        if (_runtimeCatalog is not null
-            && (await _runtimeCatalog.GetCatalogAsync(cancellationToken).ConfigureAwait(false)).Catalog.Find(layout.RuntimeId) is { } launchedRuntime)
+        if (launchedManifest is not null)
         {
-            RuntimeLaunchPlanner.ApplyMfgUnlockerPath(launchedRuntime.Capabilities, env, binDirectory, File.Exists);
+            RuntimeLaunchPlanner.ApplyMfgUnlockerPath(launchedManifest.Capabilities, env, binDirectory, File.Exists);
         }
 
         if (await ReadsUserEnvFileAsync(layout.RuntimeId, cancellationToken).ConfigureAwait(false))

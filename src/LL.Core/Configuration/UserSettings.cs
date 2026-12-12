@@ -47,6 +47,41 @@ public sealed record UserSettings
     /// <summary>Whether release candidates are listed, per runtime id (off when missing).</summary>
     public IReadOnlyDictionary<string, bool> IncludePrereleasesByRuntime { get; init; } = new Dictionary<string, bool>();
 
+    /// <summary>
+    /// 1 once <see cref="MigrateLightbar"/> ran. Before it the lightbar had two modes and the stored <c>off</c> meant the
+    /// game's own light on LarpCity runtimes but no light on larp-amd ones.
+    /// </summary>
+    public int LightbarModesVersion { get; init; }
+
+    /// <summary>
+    /// Once: a stored <c>off</c> of a runtime for which it meant the game's own light becomes <c>auto</c>, so the light
+    /// stays as it was now that <c>off</c> turns it off everywhere. Elsewhere <c>off</c> was shown and meant as off.
+    /// </summary>
+    public UserSettings MigrateLightbar(Func<string, bool> offMeantGameLight)
+    {
+        ArgumentNullException.ThrowIfNull(offMeantGameLight);
+        if (LightbarModesVersion >= 1)
+        {
+            return this;
+        }
+
+        static LaunchProfile Fix(LaunchProfile profile) =>
+            string.Equals(profile.DualSenseLightbar?.Trim(), "off", StringComparison.OrdinalIgnoreCase)
+                ? profile with { DualSenseLightbar = "auto" }
+                : profile;
+
+        Dictionary<string, LaunchProfile> profiles = new(ProfilesByRuntime, StringComparer.OrdinalIgnoreCase);
+        foreach ((string runtimeId, LaunchProfile profile) in ProfilesByRuntime)
+        {
+            if (profile is not null && offMeantGameLight(runtimeId))
+            {
+                profiles[runtimeId] = Fix(profile);
+            }
+        }
+
+        return this with { ProfilesByRuntime = profiles, LightbarModesVersion = 1 };
+    }
+
     /// <summary>Launch profiles of runtimes other than the default one, by runtime id.</summary>
     public IReadOnlyDictionary<string, LaunchProfile> ProfilesByRuntime { get; init; } = new Dictionary<string, LaunchProfile>();
 

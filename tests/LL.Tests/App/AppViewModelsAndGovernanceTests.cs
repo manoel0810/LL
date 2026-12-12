@@ -686,12 +686,16 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         LocalizationResolver localization = TemplateResolver();
         ControlsViewModel controls = new(state, localization);
 
-        // larp-amd passes "off" to the runtime, so its default choice is "Desligada".
+        // Every runtime: the game's own light by default, off, or a colour.
         Assert.False(controls.IsLightbarCustom);
-        Assert.Contains("controls.lightbar_off", controls.LightbarModeOptions[0].Label, StringComparison.Ordinal);
+        Assert.Equal(["auto", "off", "custom"], controls.LightbarModeOptions.Select(o => o.Value));
+        Assert.Contains("controls.lightbar_follow_game", controls.LightbarModeOptions[0].Label, StringComparison.Ordinal);
+        Assert.Equal("auto", controls.SelectedLightbarModeChoice!.Value);
+        controls.SelectedLightbarModeChoice = controls.LightbarModeOptions[1];
+        Assert.Equal("off", state.Profile.DualSenseLightbar);
 
         // A custom colour is prefilled, previewed and stored without '#'; an unfinished one keeps the last valid colour.
-        controls.SelectedLightbarModeChoice = controls.LightbarModeOptions[1];
+        controls.SelectedLightbarModeChoice = controls.LightbarModeOptions[2];
         Assert.True(controls.IsLightbarCustom);
         Assert.NotNull(controls.LightbarPreviewBrush);
         controls.LightbarColorText = "#ff2e7e";
@@ -701,12 +705,12 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         Assert.Null(controls.LightbarPreviewBrush);
         Assert.Equal("FF2E7E", state.Profile.DualSenseLightbar);
         controls.SelectedLightbarModeChoice = controls.LightbarModeOptions[0];
-        Assert.Equal("off", state.Profile.DualSenseLightbar);
+        Assert.Equal("auto", state.Profile.DualSenseLightbar);
         Assert.False(controls.IsLightbarColorInvalid);
 
-        // LarpCity's bar follows the title unless a colour is set, so its default choice says so.
         await state.ApplyInstallationAsync(ManagedInstallation("larpcity/windows-amd/v1.3.0", RuntimeIds.LarpCity, "windows-amd"));
-        Assert.Contains("controls.lightbar_follow_game", controls.LightbarModeOptions[0].Label, StringComparison.Ordinal);
+        Assert.Equal(3, controls.LightbarModeOptions.Count);
+        Assert.True(controls.ShowMouseCamera);
 
         // Trigger strength only while the adaptive triggers are on.
         Assert.True(controls.ShowTriggerStrength);

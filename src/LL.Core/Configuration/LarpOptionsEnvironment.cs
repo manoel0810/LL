@@ -1,3 +1,5 @@
+using LL.Core.Runtimes;
+
 namespace LL.Core.Configuration;
 
 /// <summary>Environment derived from a package's <c>options.ini</c>, plus an optional empty shader-replace folder to create.</summary>
@@ -120,7 +122,7 @@ public static class LarpOptionsEnvironmentMapper
         SetWhen(opt["heap_first_lane"] == "off", "LARP_HEAP_FIRST_LANE", "0");
         SetWhen(opt["audio_gain"] != "default", "LARP_DSP_GAIN", opt["audio_gain"]);
         SetWhen(opt["audio_reverb"] == "off", "LARP_DSP_CONVOLVE", "0");
-        SetWhen(opt["byte_views"] == "off", "LARP_BYTE_VIEWS", "0");
+        // byte_views is not translated: larp-amd stopped reading LARP_BYTE_VIEWS (4.6.1 and 4.7 do not know it).
 
         // From larp-amd 4.7 (launch2.ps1), only where the file names the key, so older runtimes start as before
         // (4.7 passes LARP_FG_EDGE_FIX=0 and LARP_RECORD_PRIORITY even at their defaults).
@@ -149,4 +151,126 @@ public static class LarpOptionsEnvironmentMapper
 
         return new LarpOptionsEnvironment(env, emptyShaderReplace);
     }
+}
+
+/// <summary>
+/// The <c>options.ini</c> → <c>LARP_*</c> translation of the LarpCity family, which is not larp-amd's: LarpCity's
+/// <c>bin/launch.ps1</c> reads only <c>frame_rate</c> (30/40/60, <c>60</c> when left out), <c>stream_budget</c> (a CLI flag
+/// LL already passes) and <c>fsr_fg_version</c>; LarpCity Neo's launcher adds <c>graphics_mode</c>, <c>preload_threads</c>,
+/// <c>pipeline_misses</c> (NVIDIA package), and on its AMD package <c>heap_first_lane</c>, <c>coherent_views</c>,
+/// <c>no_live_quads</c> and <c>cores</c>. A key the package's file does not name sets nothing, so one translation serves
+/// every runtime of the family; without an <c>options.ini</c> (MiniXS) only the DLSS / FSR folders are passed.
+/// </summary>
+public static class LarpCityOptionsEnvironmentMapper
+{
+    public static LarpOptionsEnvironment Build(IniDocument? options, string binDirectory)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(binDirectory);
+
+        Dictionary<string, string> env = new(StringComparer.Ordinal)
+        {
+            ["LARP_DLSS_PATH"] = Path.Combine(binDirectory, "dlss"),
+            ["LARP_FSR_PATH"] = Path.Combine(binDirectory, "fsr")
+        };
+
+        if (options is null)
+        {
+            return new LarpOptionsEnvironment(env, null);
+        }
+
+        string? Value(string key) => options.GetValue(key)?.Trim().ToLowerInvariant() is { Length: > 0 } v ? v : null;
+
+        // Neo tells its packages apart by BUILD.txt, else by fsr_fg_version, which only the AMD one ships.
+        bool amdPackage = Value("fsr_fg_version") is not null;
+
+        string frameRate = Value("frame_rate") ?? "60";
+        if (frameRate != "default")
+        {
+            env["LARP_FRAME_RATE"] = frameRate;
+        }
+
+        if (Value("fsr_fg_version") is { } fgVersion && fgVersion != "default")
+        {
+            env["LARP_FSR_FG_VERSION"] = fgVersion;
+        }
+
+        string? preload = Value("preload_threads");
+        if (preload == "high")
+        {
+            env["LARP_PRELOAD_THREADS"] = "high";
+        }
+
+        if (Value("graphics_mode") is { } mode && mode != "default")
+        {
+            // With a mode on, the values the file ships with count as not chosen (Neo's launcher).
+            env["LARP_GRAPHICS_MODE"] = mode;
+            if (frameRate == "60")
+            {
+                env.Remove("LARP_FRAME_RATE");
+            }
+
+            if (!amdPackage && preload == "high")
+            {
+                env.Remove("LARP_PRELOAD_THREADS");
+            }
+        }
+
+        if (!amdPackage && Value("pipeline_misses") == "worker")
+        {
+            env["LARP_ASYNC_PIPELINES"] = "1";
+        }
+
+        if (amdPackage)
+        {
+            foreach ((string key, string variable, string on) in new[]
+            {
+                ("heap_first_lane", "LARP_HEAP_FIRST_LANE", "1"),
+                ("coherent_views", "LARP_COHERENT_VIEWS", "1"),
+                ("no_live_quads", "LARP_NO_LIVE_QUADS", "all")
+            })
+            {
+                switch (Value(key))
+                {
+                    case "on":
+                        env[variable] = on;
+                        break;
+                    case "off":
+                        env[variable] = "0";
+                        break;
+                }
+            }
+
+            if (Value("cores") is { } cores && cores != "default")
+            {
+                env["LARP_CORES"] = cores;
+            }
+        }
+
+        return new LarpOptionsEnvironment(env, null);
+    }
+}
+
+/// <summary>Picks the <c>options.ini</c> translation of a runtime's family.</summary>
+public static class RuntimeOptionsEnvironment
+{
+    /// <param name="family">The runtime's adapter family; larp-amd's when the runtime is not in the catalog.</param>
+    public static LarpOptionsEnvironment Build(
+        RuntimeAdapterFamily family,
+        IniDocument? options,
+        string binDirectory,
+        bool xessAvailable,
+        string? logsDirectory = null) => family switch
+        {
+            RuntimeAdapterFamily.LarpCity => LarpCityOptionsEnvironmentMapper.Build(options, binDirectory),
+            // A catalog-only fork follows larp-amd's script when its package ships an options.ini; one that ships none
+            // (VODKA) has no translation: only the DLSS / FSR folders.
+            RuntimeAdapterFamily.GenericLarp when options is null => new LarpOptionsEnvironment(
+                new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["LARP_DLSS_PATH"] = Path.Combine(binDirectory, "dlss"),
+                    ["LARP_FSR_PATH"] = Path.Combine(binDirectory, "fsr")
+                },
+                null),
+            _ => LarpOptionsEnvironmentMapper.Build(options, binDirectory, xessAvailable, logsDirectory)
+        };
 }

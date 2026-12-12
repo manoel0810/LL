@@ -64,8 +64,8 @@
       </StackPanel>
     </Border>
 
-    <!-- Mouse and camera -->
-    <Border Classes="ll-card">
+    <!-- Mouse and camera (hidden when the runtime reads them from its own file) -->
+    <Border Classes="ll-card" IsVisible="{Binding ShowMouseCamera}">
       <StackPanel Classes="ll-settings">
         <TextBlock Classes="ll-section-title" Text="{loc:Tr controls.section_mouse}" />
 
