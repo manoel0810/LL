@@ -80,6 +80,7 @@ public sealed class HeadlessUiRenderTests
             services.AddSingleton<PlayViewModel>();
             services.AddSingleton<GraphicsViewModel>();
             services.AddSingleton<ControlsViewModel>();
+            services.AddSingleton<RuntimeOptionsViewModel>();
             services.AddSingleton<UpdatesViewModel>();
             services.AddSingleton<DiagnosticsViewModel>();
             services.AddSingleton<SettingsViewModel>();
@@ -118,6 +119,11 @@ public sealed class HeadlessUiRenderTests
             string managedExeDir = Path.Combine(paths.GetRuntimeDirectory("amd-4.6.1"), "bin");
             Directory.CreateDirectory(managedExeDir);
             await File.WriteAllTextAsync(Path.Combine(managedExeDir, "larp.exe"), "stub");
+            // The runtime's own options page: a cut of larp-amd 4.7's file, or a whole one given for a visual check.
+            string optionsSample = Environment.GetEnvironmentVariable("LL_UI_RUNTIME_OPTIONS_FILE") is { Length: > 0 } sample && File.Exists(sample)
+                ? await File.ReadAllTextAsync(sample)
+                : LL.Tests.Runtimes.RuntimeOptionsTests.Manifest;
+            await File.WriteAllTextAsync(Path.Combine(managedExeDir, LL.Core.Runtimes.RuntimeOptionsManifest.FileName), optionsSample);
             ILarpRuntimeManager runtimeManager = provider.GetRequiredService<ILarpRuntimeManager>();
             foreach (string folder in new[] { "larp-amd-fix-4.2", "larp-old-gone" })
             {
@@ -433,6 +439,36 @@ public sealed class HeadlessUiRenderTests
                 Assert.NotNull(settingsFrame);
                 settingsFrame.Save(Path.Combine(scratchDir, "v17_settings_top.png"));
             }
+
+            mainVm.NavigateTo(LauncherSection.RuntimeOptions);
+            await mainVm.RuntimeOptions.ActivateAsync();
+            PumpFrames();
+            Assert.True(mainVm.RuntimeOptions.HasManifest);
+            using (Bitmap? optionsFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(optionsFrame);
+                optionsFrame.Save(Path.Combine(scratchDir, "v18_runtime_options.png"));
+            }
+
+            mainVm.RuntimeOptions.SelectTabCommand.Execute(mainVm.RuntimeOptions.Tabs[^1]);
+            PumpFrames();
+            using (Bitmap? maintenanceFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(maintenanceFrame);
+                maintenanceFrame.Save(Path.Combine(scratchDir, "v18_runtime_options_last_tab.png"));
+            }
+
+            mainVm.RuntimeOptions.SearchText = "shadow";
+            PumpFrames();
+            using (Bitmap? searchFrame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(searchFrame);
+                searchFrame.Save(Path.Combine(scratchDir, "v18_runtime_options_search.png"));
+            }
+
+            mainVm.RuntimeOptions.SearchText = string.Empty;
+            mainVm.NavigateTo(LauncherSection.Settings);
+            PumpFrames();
 
             Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
             PumpFrames();

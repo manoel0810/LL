@@ -130,6 +130,7 @@ public sealed partial class App : Application
         services.AddSingleton<PlayViewModel>();
         services.AddSingleton<GraphicsViewModel>();
         services.AddSingleton<ControlsViewModel>();
+        services.AddSingleton<RuntimeOptionsViewModel>();
         services.AddSingleton<UpdatesViewModel>();
         services.AddSingleton<DiagnosticsViewModel>();
         services.AddSingleton<SettingsViewModel>();

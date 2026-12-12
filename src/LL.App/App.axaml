@@ -28,6 +28,9 @@
     <DataTemplate DataType="vm:ControlsViewModel">
       <views:ControlsView />
     </DataTemplate>
+    <DataTemplate DataType="vm:RuntimeOptionsViewModel">
+      <views:RuntimeOptionsView />
+    </DataTemplate>
     <DataTemplate DataType="vm:UpdatesViewModel">
       <views:UpdatesView />
     </DataTemplate>

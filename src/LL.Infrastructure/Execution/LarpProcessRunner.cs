@@ -9,6 +9,8 @@ using LL.Core.Updates;
 using LL.Infrastructure.System;
 using LL.Infrastructure.Updates;
 
+using LL.Infrastructure.Runtimes;
+
 namespace LL.Infrastructure.Execution;
 
 public sealed record LarpRunnerOptions(string? CompatibilityWrapperPath = null);
@@ -99,7 +101,7 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
         bool xessAvailable =
             File.Exists(Path.Combine(binDirectory, "xess", "libxess_fg.dll")) &&
             File.Exists(Path.Combine(binDirectory, "xess", "libxell.dll"));
-        LarpOptionsEnvironment optionsEnv = LarpOptionsEnvironmentMapper.Build(optionsIni, binDirectory, xessAvailable);
+        LarpOptionsEnvironment optionsEnv = LarpOptionsEnvironmentMapper.Build(optionsIni, binDirectory, xessAvailable, layout.LogsDirectory);
 
         Directory.CreateDirectory(layout.DataDirectory);
         Directory.CreateDirectory(layout.CacheDirectory);
@@ -115,6 +117,10 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
         {
             env[kvp.Key] = kvp.Value;
         }
+
+        // Runtimes that declare their launcher's options (launcher-options.json beside larp.exe): the start script's own
+        // switches (launcher.ini, after options.ini as upstream) and the keys of controls.ini.
+        await ApplyDeclaredOptionsAsync(env, binDirectory, layout.OptionsIniPath, cancellationToken).ConfigureAwait(false);
 
         if (_runtimeCatalog is not null
             && (await _runtimeCatalog.GetCatalogAsync(cancellationToken).ConfigureAwait(false)).Catalog.Find(layout.RuntimeId) is { } launchedRuntime)
@@ -355,6 +361,42 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
             _paths.LogsDirectory,
             matched?.OptionsIniPath ?? Path.Combine(_paths.DataDirectory, "options.ini"),
             matched?.RuntimeId ?? RuntimeIds.LarpAmd);
+    }
+
+    private static async Task ApplyDeclaredOptionsAsync(
+        Dictionary<string, string> env,
+        string binDirectory,
+        string optionsIniPath,
+        CancellationToken cancellationToken)
+    {
+        string manifestPath = Path.Combine(binDirectory, RuntimeOptionsManifest.FileName);
+        if (!File.Exists(manifestPath))
+        {
+            return;
+        }
+
+        Result<RuntimeOptionsManifest> manifest = RuntimeOptionsManifestParser.Parse(
+            await File.ReadAllTextAsync(manifestPath, cancellationToken).ConfigureAwait(false));
+        if (manifest.IsFailure)
+        {
+            return;
+        }
+
+        if (manifest.Value.Declares(RuntimeOptionSource.Launcher))
+        {
+            string launcherPath = RuntimeOptionsStore.LauncherPathOf(optionsIniPath);
+            string? text = File.Exists(launcherPath) ? await File.ReadAllTextAsync(launcherPath, cancellationToken).ConfigureAwait(false) : null;
+            foreach (KeyValuePair<string, string> kvp in RuntimeLauncherSwitches.Build(RuntimeOptionFiles.ReadLauncher(text)))
+            {
+                env[kvp.Key] = kvp.Value;
+            }
+        }
+
+        string controlsPath = RuntimeOptionsStore.ControlsPathOf(optionsIniPath);
+        if (manifest.Value.Declares(RuntimeOptionSource.Controls) && File.Exists(controlsPath))
+        {
+            env["LARP_CONTROLS_INI"] = controlsPath;
+        }
     }
 
     private static async Task<IniDocument?> TryLoadIniAsync(string path, CancellationToken cancellationToken)

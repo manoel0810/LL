@@ -1,0 +1,132 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:LL.App.ViewModels"
+             xmlns:loc="clr-namespace:LL.App.Localization"
+             x:Class="LL.App.Views.RuntimeOptionsView"
+             x:DataType="vm:RuntimeOptionsViewModel">
+
+  <StackPanel Spacing="18">
+
+    <!-- Which runtime, where these options come from, and the search across every tab -->
+    <Border Classes="ll-card-soft" Padding="18,14">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+        <StackPanel Spacing="6" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Classes="ll-muted" VerticalAlignment="Center" Text="{loc:Tr settings_context.configuring}" />
+            <Border Classes="ll-runtime-badge"
+                    Classes.larpamd="{Binding ActiveRuntime.IsLarpAmd}"
+                    Classes.larpcity="{Binding ActiveRuntime.IsLarpCity}"
+                    Classes.custom="{Binding ActiveRuntime.IsCustomRuntime}">
+              <TextBlock Classes="ll-origin-label" Text="{Binding ActiveRuntime.RuntimeLabel}" />
+            </Border>
+            <Border Classes="ll-channel-badge" IsVisible="{Binding ActiveRuntime.HasChannel}">
+              <TextBlock Classes="ll-origin-label" Text="{Binding ActiveRuntime.ChannelLabel}" />
+            </Border>
+          </StackPanel>
+          <TextBlock Classes="ll-muted" FontSize="12" TextWrapping="Wrap" Text="{loc:Tr runtime_options.intro}" />
+          <TextBlock Classes="ll-muted" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding HasSetByLauncher}" Text="{Binding SetByLauncherText}" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center" IsVisible="{Binding HasManifest}">
+          <TextBox Classes="ll-input" Width="260" Watermark="{loc:Tr runtime_options.search_watermark}" Text="{Binding SearchText}" />
+          <TextBlock Classes="ll-muted" FontSize="11.5" HorizontalAlignment="Right"
+                     IsVisible="{Binding !SaveFailed}" Text="{Binding SaveStatus}" />
+          <TextBlock FontSize="11.5" HorizontalAlignment="Right" MaxWidth="260" TextWrapping="Wrap"
+                     Foreground="{DynamicResource LlErrorFgBrush}"
+                     IsVisible="{Binding SaveFailed}" Text="{Binding SaveStatus}" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- The runtime declares no options, or there is no installation yet -->
+    <Border Classes="ll-card" IsVisible="{Binding HasNoManifest}">
+      <StackPanel Spacing="6">
+        <TextBlock Classes="ll-section-title" Text="{loc:Tr runtime_options.empty_title}" />
+        <TextBlock Classes="ll-muted" TextWrapping="Wrap" Text="{Binding EmptyText}" />
+      </StackPanel>
+    </Border>
+
+    <!-- Tabs, as the runtime groups its options -->
+    <ItemsControl ItemsSource="{Binding Tabs}" IsVisible="{Binding HasManifest}">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+          <WrapPanel Orientation="Horizontal" />
+        </ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate DataType="vm:RuntimeOptionTabItem">
+          <Button Classes="ll-chip" Classes.selected="{Binding IsSelected}" Margin="0,0,8,8"
+                  Content="{Binding Name}"
+                  Command="{Binding $parent[ItemsControl].((vm:RuntimeOptionsViewModel)DataContext).SelectTabCommand}"
+                  CommandParameter="{Binding}" />
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+
+    <TextBlock Classes="ll-muted" IsVisible="{Binding HasNoResults}" Text="{loc:Tr runtime_options.no_results}" />
+
+    <!-- One card per section; each row: the runtime's label and text, badges, and its control -->
+    <ItemsControl ItemsSource="{Binding VisibleGroups}">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+          <StackPanel Spacing="18" />
+        </ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate DataType="vm:RuntimeOptionGroupItem">
+          <Border Classes="ll-card">
+            <StackPanel Classes="ll-settings">
+              <StackPanel Spacing="2">
+                <TextBlock Classes="ll-muted" FontSize="11.5" IsVisible="{Binding ShowTab}" Text="{Binding TabName}" />
+                <TextBlock Classes="ll-section-title" TextWrapping="Wrap" Text="{Binding Title}" />
+              </StackPanel>
+              <ItemsControl ItemsSource="{Binding Rows}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <StackPanel Classes="ll-settings" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="vm:RuntimeOptionRowItem">
+                    <Grid Classes="ll-setting-row" ColumnDefinitions="*,Auto" ToolTip.Tip="{Binding Key}">
+                      <StackPanel Spacing="3">
+                        <WrapPanel Orientation="Horizontal">
+                          <TextBlock Classes="ll-setting-label" VerticalAlignment="Center" Margin="0,0,8,0" Text="{Binding Label}" />
+                          <Border Classes="ll-tag rc" Margin="0,0,6,0" IsVisible="{Binding NeedsRestart}">
+                            <TextBlock Text="{loc:Tr runtime_options.badge_restart}" />
+                          </Border>
+                          <Border Classes="ll-tag" IsVisible="{Binding HasRecommendation}">
+                            <TextBlock Text="{Binding RecommendedText}" />
+                          </Border>
+                        </WrapPanel>
+                        <TextBlock Classes="ll-setting-hint" TextWrapping="Wrap" IsVisible="{Binding HasAbout}" Text="{Binding About}" />
+                        <TextBlock Classes="ll-setting-hint" TextWrapping="Wrap" Foreground="{DynamicResource LlWarningFgBrush}"
+                                   IsVisible="{Binding IsIdle}" Text="{Binding IdleReason}" />
+                      </StackPanel>
+
+                      <ComboBox Grid.Column="1" Classes="ll-combo ll-setting-control" VerticalAlignment="Center"
+                                IsVisible="{Binding IsChoice}"
+                                ItemsSource="{Binding Choices}"
+                                SelectedItem="{Binding SelectedChoice}" />
+
+                      <StackPanel Grid.Column="1" Width="240" Spacing="2" VerticalAlignment="Center" IsVisible="{Binding IsSlider}">
+                        <Slider Classes="ll-slider" Minimum="0" Maximum="{Binding SliderMaximum}"
+                                TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding SliderIndex}" />
+                        <TextBlock Classes="ll-muted ll-tabular" FontSize="11.5" HorizontalAlignment="Right" Text="{Binding SliderValueText}" />
+                      </StackPanel>
+
+                      <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center" IsVisible="{Binding IsText}">
+                        <TextBox Classes="ll-input ll-setting-control" Watermark="{Binding Placeholder}" Text="{Binding TextValue}" />
+                        <TextBlock Classes="ll-setting-hint" Foreground="{DynamicResource LlErrorFgBrush}"
+                                   IsVisible="{Binding IsTextInvalid}" Text="{loc:Tr runtime_options.invalid_value}" />
+                      </StackPanel>
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</UserControl>

@@ -12,7 +12,8 @@ public sealed record LarpOptionsEnvironment(
 /// </summary>
 public static class LarpOptionsEnvironmentMapper
 {
-    public static LarpOptionsEnvironment Build(IniDocument? options, string binDirectory, bool xessAvailable)
+    /// <param name="logsDirectory">Where <c>fg_record = on</c> writes its frames (<c>logs/fg-record</c>); without it the recording is not turned on.</param>
+    public static LarpOptionsEnvironment Build(IniDocument? options, string binDirectory, bool xessAvailable, string? logsDirectory = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(binDirectory);
 
@@ -39,12 +40,16 @@ public static class LarpOptionsEnvironmentMapper
             ["amd_leave_out"] = "default",
             ["defer_discards"] = "off",
             ["pipeline_hold"] = "all",
-            ["fg_proxy"] = "on",
+            ["fg_proxy"] = "off",
             ["antilag2"] = "menu",
-            ["xess_fg"] = "2",
-            ["game_taa"] = "keep",
+            ["xess_fg"] = "off",
+            ["game_taa"] = "auto",
             ["prompts"] = "auto",
-            ["bindings_only"] = "off"
+            ["bindings_only"] = "off",
+            ["fg_record"] = "off",
+            ["fg_car_fix"] = "on",
+            ["fg_edge_fix"] = "off",
+            ["join_wake"] = "off"
         };
 
         if (options is not null)
@@ -116,6 +121,23 @@ public static class LarpOptionsEnvironmentMapper
         SetWhen(opt["audio_gain"] != "default", "LARP_DSP_GAIN", opt["audio_gain"]);
         SetWhen(opt["audio_reverb"] == "off", "LARP_DSP_CONVOLVE", "0");
         SetWhen(opt["byte_views"] == "off", "LARP_BYTE_VIEWS", "0");
+
+        // From larp-amd 4.7 (launch2.ps1), only where the file names the key, so older runtimes start as before
+        // (4.7 passes LARP_FG_EDGE_FIX=0 and LARP_RECORD_PRIORITY even at their defaults).
+        bool Names(string key) => options?.GetValue(key) is not null;
+        SetWhen(Names("fg_record") && opt["fg_record"] == "on" && !string.IsNullOrWhiteSpace(logsDirectory), "LARP_FG_RECORD", Path.Combine(logsDirectory ?? string.Empty, "fg-record"));
+        SetWhen(Names("fg_car_fix") && opt["fg_car_fix"] == "off", "LARP_FG_CAR_FIX", "0");
+        SetWhen(Names("fg_edge_fix") && opt["fg_edge_fix"] == "off", "LARP_FG_EDGE_FIX", "0");
+        if (Names("join_wake") && opt["join_wake"] != "off")
+        {
+            env["LARP_JOIN_WAKE"] = opt["join_wake"] == "on" ? "1" : opt["join_wake"];
+        }
+
+        string? priority = options?.GetValue("record_priority")?.Trim().ToLowerInvariant();
+        if (priority is "off" or "on" or "all" or "key")
+        {
+            env["LARP_RECORD_PRIORITY"] = priority;
+        }
 
         // LARP_SHADER_REPLACE names a folder ("0" was read as one and larp quit): "off" points it at an empty folder.
         string? emptyShaderReplace = null;

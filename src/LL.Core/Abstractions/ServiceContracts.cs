@@ -25,6 +25,20 @@ public interface IConfigSerializer
 }
 
 /// <summary>
+/// Reads and writes the options a runtime's own launcher declares (<c>launcher-options.json</c> beside its executable)
+/// in the files the runtime reads them from: the title's <c>settings.ini</c> in the data folder, and <c>options.ini</c>,
+/// <c>controls.ini</c> and <c>launcher.ini</c> together in the installation's options folder.
+/// </summary>
+public interface IRuntimeOptionsStore
+{
+    /// <summary>The installation's declared options; null when its runtime ships no manifest.</summary>
+    public Task<Result<RuntimeOptionsSnapshot?>> LoadAsync(LocalLarpInstallation installation, CancellationToken cancellationToken = default);
+
+    /// <summary>Writes changed values, keyed by option id (<c>source:key</c>), keeping every other line of each file.</summary>
+    public Task<Result> SaveAsync(LocalLarpInstallation installation, IReadOnlyDictionary<string, string> changes, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
 /// Manages versioned <c>larp</c> installations and user-selected external local installations
 /// while preserving user <c>data/</c> saves and settings.
 /// </summary>

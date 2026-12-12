@@ -52,6 +52,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ILocaleLoader, JsonLocaleLoader>();
         services.AddSingleton<IHardwareDetector, HardwareDetector>();
         services.AddSingleton<IRuntimeCatalogService, JsonRuntimeCatalogService>();
+        services.AddSingleton<IRuntimeOptionsStore, RuntimeOptionsStore>();
         services.AddSingleton(_ => RuntimeAdapterRegistry.CreateDefault());
         services.AddSingleton<ILarpRuntimeManager>(sp => new LarpRuntimeManager(
             sp.GetRequiredService<WorkspacePaths>(),
