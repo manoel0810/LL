@@ -1251,7 +1251,7 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         Assert.False(playVm.HasRuntimeCompatibilityWarning);
     }
 
-    [AvaloniaFact]
+    [Fact]
     public async Task HomeCarouselAndSidebarAndNotificationsAndAutoFetch_BehaveAsSpecified()
     {
         string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
