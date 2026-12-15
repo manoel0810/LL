@@ -27,7 +27,7 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="vm:InstalledRow">
               <Border Classes="ll-row" Classes.active="{Binding IsActive}" ToolTip.Tip="{Binding Choice.RootPath}">
-                <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto">
                   <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <Border Classes="ll-runtime-badge"
                             Classes.larpamd="{Binding Choice.IsLarpAmd}"
@@ -40,6 +40,9 @@
                     </Border>
                     <Border Classes="ll-experimental-badge" IsVisible="{Binding Choice.IsExperimental}">
                       <TextBlock Classes="ll-origin-label" Text="{loc:Tr runtime.badge_experimental}" />
+                    </Border>
+                    <Border Classes="ll-tag error" IsVisible="{Binding Choice.IsDown}">
+                      <TextBlock Text="{loc:Tr runtime.badge_down}" />
                     </Border>
                   </StackPanel>
                   <TextBlock Grid.Column="1"
@@ -75,6 +78,27 @@
                             CommandParameter="{Binding}"
                             Content="{loc:Tr updates.use_button}" />
                   </Panel>
+                  <Button Grid.Column="4"
+                          Classes="ll-danger"
+                          Margin="8,0,0,0"
+                          Padding="10,6"
+                          MinWidth="38"
+                          VerticalAlignment="Center"
+                          HorizontalContentAlignment="Center"
+                          VerticalContentAlignment="Center"
+                          AutomationProperties.Name="{loc:Tr runtime.delete_button}"
+                          ToolTip.Tip="{loc:Tr runtime.delete_tooltip}"
+                          IsEnabled="{Binding !$parent[ItemsControl].((vm:UpdatesViewModel)DataContext).IsBusy}"
+                          Command="{Binding $parent[ItemsControl].((vm:UpdatesViewModel)DataContext).RequestDeleteInstallationCommand}"
+                          CommandParameter="{Binding}">
+                    <Path Width="14" Height="14" Stretch="Uniform"
+                          HorizontalAlignment="Center"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="2"
+                          StrokeLineCap="Round"
+                          StrokeJoin="Round"
+                          Data="M 4,7 H 20 M 9,7 V 4 H 15 V 7 M 6,7 L 7,20 H 17 L 18,7 M 10,11 V 16 M 14,11 V 16" />
+                  </Button>
                 </Grid>
               </Border>
             </DataTemplate>
@@ -111,6 +135,9 @@
                   <Border Classes="ll-experimental-badge" IsVisible="{Binding IsExperimental}">
                     <TextBlock Classes="ll-origin-label" Text="{loc:Tr runtime.badge_experimental}" />
                   </Border>
+                  <Border Classes="ll-tag error" IsVisible="{Binding IsDown}">
+                    <TextBlock Text="{loc:Tr runtime.badge_down}" />
+                  </Border>
                 </StackPanel>
               </DataTemplate>
             </ComboBox.ItemTemplate>
@@ -128,6 +155,9 @@
           </CheckBox>
         </WrapPanel>
 
+        <Border Classes="ll-banner-error" IsVisible="{Binding IsSelectedRuntimeDown}">
+          <TextBlock Foreground="{DynamicResource LlErrorFgBrush}" TextWrapping="Wrap" Text="{Binding DownWarning}" />
+        </Border>
         <Border Classes="ll-banner-warn" IsVisible="{Binding HasExperimentalWarning}">
           <TextBlock Foreground="{DynamicResource LlWarningFgBrush}" TextWrapping="Wrap" Text="{Binding ExperimentalWarning}" />
         </Border>
@@ -254,6 +284,12 @@
               </RadioButton>
             </StackPanel>
             <TextBlock Classes="ll-muted" FontSize="12" TextWrapping="Wrap" Text="{Binding UpdateUnavailableText}" IsVisible="{Binding HasUpdateUnavailableText}" />
+            <CheckBox Classes="ll-check"
+                      IsVisible="{Binding CanOverwritePreviousVersion}"
+                      IsEnabled="{Binding CanChangeSelection}"
+                      IsChecked="{Binding OverwritePreviousVersion}">
+              <TextBlock TextWrapping="Wrap" Text="{Binding OverwritePreviousVersionText}" />
+            </CheckBox>
 
             <!-- Shader cache impact: a banner only when the notes say something -->
             <Border Classes="ll-banner-ok" IsVisible="{Binding IsCacheImpactNone}" ToolTip.Tip="{Binding CacheImpactSummary}">

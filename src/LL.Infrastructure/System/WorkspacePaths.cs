@@ -15,6 +15,10 @@ public sealed record WorkspacePaths(string AppBaseDirectory, string WorkspaceDir
 
     public string UserRuntimeCatalogDirectory => Path.Combine(WorkspaceDirectory, "runtimes-catalog");
 
+    public string BundledGameIntegrityManifestFilePath => Path.Combine(AppBaseDirectory, "game-integrity-manifest.json");
+
+    public string UserGameIntegrityManifestFilePath => Path.Combine(WorkspaceDirectory, "game-integrity-manifest.json");
+
     /// <summary><c>runtimes/</c>: legacy installations in <c>larp/</c>, new ones in <c>&lt;runtime&gt;/[&lt;channel&gt;/]&lt;tag&gt;/</c>.</summary>
     public string RuntimesRootDirectory => Path.Combine(WorkspaceDirectory, "runtimes");
 

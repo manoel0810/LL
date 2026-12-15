@@ -321,6 +321,72 @@
                 </Grid>
               </StackPanel>
             </Border>
+
+            <!-- Full game files integrity check (persisted report with timestamp + mismatches) -->
+            <Border Classes="ll-card-soft" IsVisible="{Binding HasExecutable}">
+              <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                  <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <TextBlock Classes="ll-field-label" VerticalAlignment="Center" Text="{loc:Tr play.game_integrity_title}" />
+                      <Border Classes="ll-tag latest" VerticalAlignment="Center">
+                        <TextBlock Text="{loc:Tr play.game_integrity_reference_tag}" />
+                      </Border>
+                    </StackPanel>
+                    <TextBlock Classes="ll-muted" FontSize="12" TextWrapping="Wrap" Text="{Binding GameIntegrityStatusText}"
+                               IsVisible="{Binding !IsGameIntegrityValid}" />
+                    <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource LlSuccessFgBrush}"
+                               Text="{Binding GameIntegrityStatusText}"
+                               IsVisible="{Binding IsGameIntegrityValid}" />
+                  </StackPanel>
+                  <Button Grid.Column="1"
+                          Classes="ll-secondary"
+                          VerticalAlignment="Center"
+                          IsEnabled="{Binding CanStartGameIntegrityCheck}"
+                          Command="{Binding VerifyGameIntegrityCommand}"
+                          Content="{Binding GameIntegrityButtonText}" />
+                  <Button Grid.Column="2"
+                          Classes="ll-danger"
+                          VerticalAlignment="Center"
+                          IsVisible="{Binding IsVerifyingGameIntegrity}"
+                          Command="{Binding CancelGameIntegrityCommand}"
+                          Content="{loc:Tr play.game_integrity_cancel}" />
+                </Grid>
+
+                <StackPanel Spacing="4" IsVisible="{Binding IsVerifyingGameIntegrity}">
+                  <ProgressBar Classes="ll-progress"
+                               Minimum="0"
+                               Maximum="100"
+                               Value="{Binding GameIntegrityProgressPercent}" />
+                  <TextBlock Classes="ll-mono ll-muted" FontSize="11" TextTrimming="CharacterEllipsis" Text="{Binding GameIntegrityProgressText}" />
+                </StackPanel>
+
+                <Border Classes="ll-banner-error" IsVisible="{Binding HasGameIntegrityMismatches}">
+                  <ScrollViewer MaxHeight="160" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding GameIntegrityMismatches}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <StackPanel Spacing="4" />
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="vm:GameFileMismatchDisplay">
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <TextBlock Classes="ll-mono" FontSize="11" TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource LlInkBrush}"
+                                       ToolTip.Tip="{Binding RelativePath}"
+                                       Text="{Binding RelativePath}" />
+                            <TextBlock Grid.Column="1" FontSize="11" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource LlErrorFgBrush}"
+                                       Text="{Binding Reason}" />
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </ScrollViewer>
+                </Border>
+              </StackPanel>
+            </Border>
           </StackPanel>
 
           <!-- Recommended profile for this PC -->

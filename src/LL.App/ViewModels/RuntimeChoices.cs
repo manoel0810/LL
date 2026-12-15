@@ -8,9 +8,11 @@ using LL.Core.Updates;
 namespace LL.App.ViewModels;
 
 /// <summary>A runtime from the catalog as listed in a picker.</summary>
-public sealed record RuntimeChoice(RuntimeManifest Manifest, string Label)
+public sealed record RuntimeChoice(RuntimeManifest Manifest, string Label, bool IsDownRuntime = false)
 {
     public bool IsExperimental => Manifest.IsExperimental;
+
+    public bool IsDown => Manifest.IsDown || IsDownRuntime;
 }
 
 /// <summary>A channel of the selected runtime; <see cref="Channel"/> is null for "automatic (recommended for this hardware)".</summary>
@@ -28,7 +30,8 @@ public sealed record InstallationChoice(
     InstallationDiskUsage? DiskUsage = null,
     string? SizeText = null,
     string? ShaderCacheText = null,
-    string? ShaderCacheTooltip = null)
+    string? ShaderCacheTooltip = null,
+    bool IsDown = false)
 {
     public bool HasSize => !string.IsNullOrEmpty(SizeText);
 
@@ -131,7 +134,8 @@ public static class RuntimeText
                 ? localization.Translate(
                     diskUsage!.IsShaderCacheShared ? "runtime.shader_cache_shared_tip" : "runtime.shader_cache_local_tip",
                     new Dictionary<string, string> { ["runtime"] = runtimeLabel })
-                : null);
+                : null,
+            runtime?.IsDown ?? false);
     }
 
     /// <summary>Disk size in the UI language's number format (KB, MB or GB).</summary>

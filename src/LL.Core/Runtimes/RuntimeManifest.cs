@@ -203,7 +203,8 @@ public sealed record RuntimeManifest(
     string? AccentToken = null,
     bool IsBuiltIn = false,
     bool IsExperimental = false,
-    IReadOnlyList<string>? UnreadEnvironment = null)
+    IReadOnlyList<string>? UnreadEnvironment = null,
+    bool IsDown = false)
 {
     /// <summary>
     /// <c>LARP_*</c> variables of LL's own settings this runtime does not read (manifest <c>unreadEnvironment</c>):

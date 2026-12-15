@@ -22,6 +22,8 @@ namespace LL.App.ViewModels;
 
 public sealed record PreflightIssueDisplay(string Message, PreflightSeverity Severity);
 
+public sealed record GameFileMismatchDisplay(string RelativePath, string Reason);
+
 public sealed record HomeNotificationItem(
     string Message,
     PreflightSeverity Severity,
@@ -70,6 +72,7 @@ public sealed partial class PlayViewModel : ViewModelBase
     private readonly ISelfUpdateService _selfUpdater;
     private readonly ICrashAdvisor _crashAdvisor;
     private readonly IFileHasher _fileHasher;
+    private readonly IGameIntegrityService? _gameIntegrity;
     private readonly ILocalizationService _localization;
     private readonly LauncherStateStore _state;
     private bool _isSyncingInstallation;
@@ -78,6 +81,7 @@ public sealed partial class PlayViewModel : ViewModelBase
     private LarpReleaseInfo? _latestSelfRelease;
     private IReadOnlyList<MissingLarpInstallation> _missingInstallations = [];
     private CancellationTokenSource? _integrityCts;
+    private CancellationTokenSource? _gameIntegrityCts;
     private TitleIntegrityReport? _pendingTrustReport;
     private string? _sessionTrustedSha256;
     private CancellationTokenSource? _launchCts;
@@ -99,7 +103,8 @@ public sealed partial class PlayViewModel : ViewModelBase
         IFileHasher fileHasher,
         SaveBackupsViewModel saves,
         ILocalizationService localization,
-        LauncherStateStore state)
+        LauncherStateStore state,
+        IGameIntegrityService? gameIntegrity = null)
     {
         ArgumentNullException.ThrowIfNull(hardwareDetector);
         ArgumentNullException.ThrowIfNull(smartPresetEngine);
@@ -121,6 +126,7 @@ public sealed partial class PlayViewModel : ViewModelBase
         _selfUpdater = selfUpdater;
         _crashAdvisor = crashAdvisor;
         _fileHasher = fileHasher;
+        _gameIntegrity = gameIntegrity;
         Saves = saves;
         _localization = localization;
         _state = state;
@@ -148,6 +154,38 @@ public sealed partial class PlayViewModel : ViewModelBase
     public SaveBackupsViewModel Saves { get; }
 
     public ObservableCollection<HomeNotificationItem> Notifications { get; } = [];
+
+    public ObservableCollection<GameFileMismatchDisplay> GameIntegrityMismatches { get; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanStartGameIntegrityCheck))]
+    private bool _isVerifyingGameIntegrity;
+
+    [ObservableProperty]
+    private double _gameIntegrityProgressPercent;
+
+    [ObservableProperty]
+    private string _gameIntegrityProgressText = string.Empty;
+
+    [ObservableProperty]
+    private string _gameIntegrityStatusText = string.Empty;
+
+    [ObservableProperty]
+    private bool _hasGameIntegrityReport;
+
+    [ObservableProperty]
+    private bool _isGameIntegrityValid;
+
+    [ObservableProperty]
+    private bool _isGameIntegrityInvalid;
+
+    [ObservableProperty]
+    private bool _hasGameIntegrityMismatches;
+
+    [ObservableProperty]
+    private string _gameIntegrityButtonText = string.Empty;
+
+    public bool CanStartGameIntegrityCheck => !IsVerifyingGameIntegrity && !IsLaunching && HasExecutable;
 
     public ObservableCollection<CarouselSlideItem> CarouselSlides { get; } = [];
 
@@ -563,6 +601,7 @@ public sealed partial class PlayViewModel : ViewModelBase
         }
 
         await RefreshInstallationsAsync(cancellationToken).ConfigureAwait(false);
+        _state.NotifyInstallationsChanged();
         SetStatus(
             deleteData ? "runtime.deleted_with_data" : "runtime.deleted_ok",
             new Dictionary<string, string> { ["name"] = target.DisplayName });
@@ -1146,6 +1185,7 @@ public sealed partial class PlayViewModel : ViewModelBase
         }
 
         RefreshReleaseAndNotificationsFeed();
+        RefreshGameIntegrityPresentation();
 
         string exeForPreview = string.IsNullOrWhiteSpace(_state.GameExecutablePath)
             ? $"<{LarpConfigMapper.TitleExecutableName}>"
@@ -1295,6 +1335,143 @@ public sealed partial class PlayViewModel : ViewModelBase
     }
 
     private void OnExternalInstallationsChanged() => _ = RefreshInstallationsSafeAsync();
+
+    [RelayCommand]
+    public async Task VerifyGameIntegrityAsync(CancellationToken cancellationToken = default)
+    {
+        if (_gameIntegrity is null || IsVerifyingGameIntegrity || string.IsNullOrWhiteSpace(GameExecutablePath))
+        {
+            return;
+        }
+
+        _gameIntegrityCts?.Cancel();
+        _gameIntegrityCts?.Dispose();
+        _gameIntegrityCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        CancellationToken ct = _gameIntegrityCts.Token;
+
+        IsVerifyingGameIntegrity = true;
+        GameIntegrityProgressPercent = 0;
+        GameIntegrityProgressText = string.Empty;
+        try
+        {
+            Progress<GameIntegrityProgress> progress = new(p =>
+            {
+                void Apply()
+                {
+                    GameIntegrityProgressPercent = p.Percentage;
+                    GameIntegrityProgressText = _localization.Translate(
+                        "play.game_integrity_progress",
+                        new Dictionary<string, string>
+                        {
+                            ["percent"] = p.Percentage.ToString("0.0", CultureInfo.CurrentCulture),
+                            ["completed"] = p.CompletedFiles.ToString(CultureInfo.InvariantCulture),
+                            ["total"] = p.TotalFiles.ToString(CultureInfo.InvariantCulture),
+                            ["file"] = p.CurrentFile
+                        });
+                }
+
+                if (Application.Current is not null && !Dispatcher.UIThread.CheckAccess())
+                {
+                    Dispatcher.UIThread.Post(Apply);
+                }
+                else
+                {
+                    Apply();
+                }
+            });
+
+            Result<GameIntegrityReport> result = await Task.Run(
+                () => _gameIntegrity.VerifyAsync(GameExecutablePath, progress, ct),
+                ct).ConfigureAwait(true);
+
+            if (result.IsSuccess)
+            {
+                _state.UpdateGameIntegrityReport(result.Value);
+                RefreshGameIntegrityPresentation();
+            }
+            else
+            {
+                GameIntegrityStatusText = result.Error?.Message ?? string.Empty;
+                IsGameIntegrityValid = false;
+                IsGameIntegrityInvalid = true;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            GameIntegrityStatusText = _localization.Translate("play.game_integrity_cancelled");
+        }
+        finally
+        {
+            IsVerifyingGameIntegrity = false;
+        }
+    }
+
+    [RelayCommand]
+    public void CancelGameIntegrity() => _gameIntegrityCts?.Cancel();
+
+    private void RefreshGameIntegrityPresentation()
+    {
+        OnPropertyChanged(nameof(CanStartGameIntegrityCheck));
+        GameIntegrityReport? report = _state.LastGameIntegrityReport;
+        GameIntegrityMismatches.Clear();
+
+        if (report is null)
+        {
+            HasGameIntegrityReport = false;
+            IsGameIntegrityValid = false;
+            IsGameIntegrityInvalid = false;
+            HasGameIntegrityMismatches = false;
+            GameIntegrityStatusText = _localization.Translate("play.game_integrity_never");
+            GameIntegrityButtonText = _localization.Translate("play.game_integrity_check_button");
+            return;
+        }
+
+        HasGameIntegrityReport = true;
+        GameIntegrityButtonText = _localization.Translate("play.game_integrity_recheck_button");
+        string dateText = report.CheckedAtUtc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture);
+
+        if (report.IsValid)
+        {
+            IsGameIntegrityValid = true;
+            IsGameIntegrityInvalid = false;
+            HasGameIntegrityMismatches = false;
+            GameIntegrityStatusText = _localization.Translate(
+                "play.game_integrity_ok",
+                new Dictionary<string, string>
+                {
+                    ["verified"] = report.VerifiedFiles.ToString(CultureInfo.InvariantCulture),
+                    ["total"] = report.TotalFiles.ToString(CultureInfo.InvariantCulture),
+                    ["date"] = dateText
+                });
+            return;
+        }
+
+        IsGameIntegrityValid = false;
+        IsGameIntegrityInvalid = true;
+        GameIntegrityStatusText = _localization.Translate(
+            "play.game_integrity_mismatch",
+            new Dictionary<string, string>
+            {
+                ["count"] = report.Mismatches.Count.ToString(CultureInfo.InvariantCulture),
+                ["verified"] = report.VerifiedFiles.ToString(CultureInfo.InvariantCulture),
+                ["total"] = report.TotalFiles.ToString(CultureInfo.InvariantCulture),
+                ["date"] = dateText
+            });
+
+        foreach (GameFileMismatch mismatch in report.Mismatches)
+        {
+            string reasonKey = mismatch.Kind switch
+            {
+                GameFileIssueKind.Missing => "play.game_integrity_issue_missing",
+                GameFileIssueKind.SizeMismatch => "play.game_integrity_issue_size",
+                GameFileIssueKind.HashMismatch => "play.game_integrity_issue_hash",
+                _ => "play.game_integrity_issue_unreadable"
+            };
+            GameIntegrityMismatches.Add(new GameFileMismatchDisplay(mismatch.RelativePath, _localization.Translate(reasonKey)));
+        }
+
+        HasGameIntegrityMismatches = GameIntegrityMismatches.Count > 0;
+    }
 
     private async Task RefreshInstallationsSafeAsync()
     {

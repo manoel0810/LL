@@ -1,10 +1,11 @@
 {
   "schemaVersion": 1,
   "id": "vodka",
+  "down": false,
   "displayName": "VODKA (skuza-oss)",
   "badgeShort": "VODKA",
   "adapterFamily": "generic-larp",
-  "experimental": true,
+  "experimental": false,
   "source": {
     "kind": "github",
     "owner": "skuza-oss",
@@ -13,23 +14,40 @@
   },
   "channels": [
     {
-      "id": "windows-nvidia",
-      "labelKey": "runtime_channel.windows_nvidia",
-      "os": ["Windows"],
-      "gpuVendors": ["Nvidia"],
+      "id": "windows-amd-nvidia",
+      "labelKey": "runtime_channel.windows_nvidia_amd",
+      "os": [
+        "Windows"
+      ],
+      "gpuVendors": [
+        "Nvidia",
+        "Amd"
+      ],
       "fullAssetPattern": "^vodka-win64\\.zip$",
       "updateAssetPattern": null,
-      "checksumAssetNames": ["SHA256SUMS.txt"]
+      "checksumAssetNames": [
+        "SHA256SUMS.txt"
+      ]
     }
   ],
   "packageLayout": {
-    "executableRelativePaths": ["vodka.exe"],
-    "requiredDirectories": ["shader-replace"],
-    "metadataFilesAny": ["CHANGELOG.md", "README.md"],
+    "executableRelativePaths": [
+      "vodka.exe"
+    ],
+    "requiredDirectories": [
+      "shader-replace"
+    ],
+    "metadataFilesAny": [
+      "CHANGELOG.md",
+      "README.md"
+    ],
     "isolatesCachePerRuntime": true,
     "setup": {
       "script": "scripts/get-runtimes.ps1",
-      "arguments": ["-Destination", "{installDir}"],
+      "arguments": [
+        "-Destination",
+        "{installDir}"
+      ],
       "completedWhenFilesExist": [
         "D3D12/D3D12Core.dll",
         "dlss/nvngx_dlss.dll",
@@ -41,7 +59,10 @@
   },
   "detectionSignatures": {
     "priority": 120,
-    "markerFilesAny": ["vodka.exe", "vodka-launcher.exe"],
+    "markerFilesAny": [
+      "vodka.exe",
+      "vodka-launcher.exe"
+    ],
     "buildTextRegex": "(?i)\\bvodka\\b",
     "tagRegexFromFolder": "v\\d+\\.\\d+\\.\\d+"
   },

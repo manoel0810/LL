@@ -2,6 +2,7 @@ using LL.Core.Common;
 using LL.Core.Configuration;
 using LL.Core.Hardware;
 using LL.Core.Runtimes;
+using LL.Core.Security;
 using LL.Core.Updates;
 
 namespace LL.Core.Abstractions;
@@ -231,6 +232,17 @@ public interface IFileHasher
 {
     /// <returns>Lower-case hex SHA-256, or <c>hash.file_not_found</c> / <c>hash.read_failed</c>.</returns>
     public Task<Result<string>> ComputeSha256Async(string filePath, CancellationToken cancellationToken = default);
+}
+
+/// <summary>Validates all game files against the expected SHA-256 manifest with byte-weighted progress.</summary>
+public interface IGameIntegrityService
+{
+    public Task<Result<GameIntegrityManifest>> LoadManifestAsync(CancellationToken cancellationToken = default);
+
+    public Task<Result<GameIntegrityReport>> VerifyAsync(
+        string gamePath,
+        IProgress<GameIntegrityProgress>? progress = null,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>

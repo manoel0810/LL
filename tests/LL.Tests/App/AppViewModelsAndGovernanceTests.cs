@@ -544,6 +544,202 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdatesViewModel_CatalogDownFlagAndHttp404_ShowDownStateAndWarning()
+    {
+        RuntimeManifest miniXs = LoadBundledManifest(RuntimeIds.MiniXS);
+        RuntimeManifest larpCity = LoadBundledManifest(RuntimeIds.LarpCity);
+        Assert.True(miniXs.IsDown);
+        Assert.False(larpCity.IsDown);
+
+        IRuntimeCatalogService catalog = Substitute.For<IRuntimeCatalogService>();
+        RuntimeCatalogLoadReport report = new(RuntimeCatalog.Create([larpCity, miniXs]), []);
+        catalog.GetCatalogAsync(Arg.Any<CancellationToken>()).Returns(report);
+        catalog.ReloadAsync(Arg.Any<CancellationToken>()).Returns(report);
+
+        LauncherStateStore state = new(
+            Substitute.For<IConfigSerializer>(),
+            Substitute.For<IUserSettingsStore>(),
+            new WorkspacePaths(_tempDir, _tempDir),
+            catalog);
+
+        ILarpUpdateService updater = Substitute.For<ILarpUpdateService>();
+        updater.FetchReleasesAsync(Arg.Is<RuntimeManifest>(m => m.Id == RuntimeIds.LarpCity), Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<LarpReleaseInfo>>.Failure("github.not_found", "GitHub Releases returned HTTP 404 (Not Found)."));
+
+        ILarpRuntimeManager runtimeManager = Substitute.For<ILarpRuntimeManager>();
+        runtimeManager.GetInstallationsAsync(Arg.Any<CancellationToken>()).Returns(Result<IReadOnlyList<LocalLarpInstallation>>.Success([]));
+        runtimeManager.GetActiveTagAsync(Arg.Any<CancellationToken>()).Returns(Result<string?>.Success(null));
+
+        UpdatesViewModel vm = new(updater, runtimeManager, Substitute.For<ISelfUpdateService>(), TemplateResolver(), state, Substitute.For<IAppShutdown>());
+        await vm.RefreshLocalStateAsync();
+
+        // 1) Runtime returning 404 flips IsDown dynamically
+        vm.SelectedRuntime = vm.RuntimeOptions.Single(o => o.Manifest.Id == RuntimeIds.LarpCity);
+        await vm.CheckForUpdatesAsync();
+        Assert.True(vm.IsSelectedRuntimeDown);
+        Assert.Contains("updates.down_warning", vm.DownWarning, StringComparison.Ordinal);
+        Assert.Contains("updates.error_not_found", vm.StatusMessage, StringComparison.Ordinal);
+        Assert.True(vm.RuntimeOptions.Single(o => o.Manifest.Id == RuntimeIds.LarpCity).IsDown);
+
+        // 2) Runtime marked down: true in catalog shows DOWN immediately without hitting network
+        vm.SelectedRuntime = vm.RuntimeOptions.Single(o => o.Manifest.Id == RuntimeIds.MiniXS);
+        await vm.CheckForUpdatesAsync();
+        Assert.True(vm.IsSelectedRuntimeDown);
+        Assert.Contains("updates.down_warning", vm.DownWarning, StringComparison.Ordinal);
+        await updater.DidNotReceive().FetchReleasesAsync(Arg.Is<RuntimeManifest>(m => m.Id == RuntimeIds.MiniXS), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task PlayAndUpdates_DeleteInstallation_SyncsBothScreensImmediately()
+    {
+        WorkspacePaths paths = new(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..")), _tempDir);
+        ServiceCollection services = new();
+        LL.Infrastructure.DependencyInjection.ServiceCollectionExtensions.AddLlServices(services, paths);
+        services.AddSingleton(Substitute.For<ILarpUpdateService>());
+        services.AddSingleton(Substitute.For<ISelfUpdateService>());
+        services.AddSingleton(Substitute.For<IAppShutdown>());
+        services.AddSingleton<LauncherStateStore>();
+        services.AddSingleton<SaveBackupsViewModel>();
+        services.AddSingleton<PlayViewModel>();
+        services.AddSingleton<UpdatesViewModel>();
+
+        using ServiceProvider provider = services.BuildServiceProvider();
+        LauncherStateStore state = provider.GetRequiredService<LauncherStateStore>();
+        await state.EnsureRuntimeCatalogAsync();
+
+        ILarpRuntimeManager runtimeManager = provider.GetRequiredService<ILarpRuntimeManager>();
+        string exeA = Path.Combine(paths.GetRuntimeDirectory("amd-4.6"), "bin");
+        string exeB = Path.Combine(paths.GetRuntimeDirectory("amd-4.6.1"), "bin");
+        Directory.CreateDirectory(exeA);
+        Directory.CreateDirectory(exeB);
+        await File.WriteAllTextAsync(Path.Combine(exeA, "larp.exe"), "a");
+        await File.WriteAllTextAsync(Path.Combine(exeB, "larp.exe"), "b");
+        Assert.True((await runtimeManager.ActivateTagAsync("amd-4.6.1")).IsSuccess);
+
+        PlayViewModel play = provider.GetRequiredService<PlayViewModel>();
+        UpdatesViewModel updates = provider.GetRequiredService<UpdatesViewModel>();
+        await play.RefreshInstallationsAsync();
+        await updates.RefreshLocalStateAsync();
+        Assert.Equal(2, updates.InstalledRows.Count);
+
+        // 1) Delete active runtime from Play -> Updates updates immediately
+        play.RequestDeleteInstallation();
+        await play.ConfirmDeleteInstallationAsync();
+        await Task.Delay(80);
+        Assert.Single(play.Installations);
+        Assert.Single(updates.InstalledRows);
+
+        // 2) Uninstall remaining runtime from Updates -> Play updates immediately
+        updates.RequestDeleteInstallation(updates.InstalledRows[0]);
+        Assert.True(updates.IsDeleteDialogOpen);
+        await updates.ConfirmDeleteInstallationAsync();
+        await Task.Delay(80);
+        Assert.Empty(updates.InstalledRows);
+        Assert.Empty(play.Installations);
+        Assert.Null(state.ActiveInstallation);
+    }
+
+    [Fact]
+    public async Task UpdatesViewModel_OverwritePreviousVersion_PassesReplaceBaseInstallation()
+    {
+        LauncherStateStore state = StateWithBundledCatalog();
+        await state.EnsureRuntimeCatalogAsync();
+        state.UpdateHardware(new HardwareProfile(HostOs.Windows, "CPU", 16, 32_768, 16_384, "RTX 4080", GpuVendor.Nvidia, GpuArchitecture.Unknown, 16_384, null, null, true));
+
+        LocalLarpInstallation v120 = ManagedInstallation("larpcity/windows-nvidia/v1.2.0", RuntimeIds.LarpCity, "windows-nvidia") with { DisplayName = "v1.2.0" };
+        ILarpRuntimeManager runtimeManager = Substitute.For<ILarpRuntimeManager>();
+        runtimeManager.GetInstallationsAsync(Arg.Any<CancellationToken>()).Returns(Result<IReadOnlyList<LocalLarpInstallation>>.Success([v120]));
+        runtimeManager.GetActiveTagAsync(Arg.Any<CancellationToken>()).Returns(Result<string?>.Success(v120.Id));
+        runtimeManager.GetActiveInstallationAsync(Arg.Any<CancellationToken>()).Returns(Result<LocalLarpInstallation?>.Success(v120));
+
+        LarpReleaseInfo v130 = new(
+            "v1.3.0",
+            "v1.3.0",
+            DateTimeOffset.UtcNow,
+            "> - **Shader cache impact: NONE.**",
+            [
+                new ReleaseAssetInfo("larp-v1.3.0-windows-FULL.zip", 130_000_000, "https://example.invalid/full.zip", "sha256:" + new string('a', 64)),
+                new ReleaseAssetInfo("larp-v1.3.0-windows-UPDATE.zip", 17_000_000, "https://example.invalid/update.zip", "sha256:" + new string('b', 64))
+            ],
+            false,
+            RuntimeIds.LarpCity);
+
+        ILarpUpdateService updater = Substitute.For<ILarpUpdateService>();
+        updater.FetchReleasesAsync(Arg.Any<RuntimeManifest>(), Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<LarpReleaseInfo>>.Success([v130]));
+        updater.InstallReleaseAsync(Arg.Any<RuntimeInstallRequest>(), Arg.Any<IProgress<double>?>(), Arg.Any<CancellationToken>())
+            .Returns(Result<RuntimeInstallOutcome>.Success(new RuntimeInstallOutcome(v120, "pkg.zip", new string('a', 64))));
+
+        UpdatesViewModel vm = new(updater, runtimeManager, Substitute.For<ISelfUpdateService>(), TemplateResolver(), state, Substitute.For<IAppShutdown>());
+        await vm.RefreshLocalStateAsync();
+        vm.SelectedRuntime = vm.RuntimeOptions.Single(o => o.Manifest.Id == RuntimeIds.LarpCity);
+        vm.SelectedChannel = vm.ChannelOptions.Single(o => o.Channel?.Id == "windows-nvidia");
+        await vm.CheckForUpdatesAsync();
+
+        Assert.True(vm.CanOverwritePreviousVersion);
+        vm.UseUpdatePackage = false;
+        vm.OverwritePreviousVersion = true;
+        Assert.Contains("updates.overwrite_full", vm.OverwritePreviousVersionText, StringComparison.Ordinal);
+        await vm.InstallSelectedReleaseAsync();
+        await updater.Received(1).InstallReleaseAsync(
+            Arg.Is<RuntimeInstallRequest>(r => r.Mode == RuntimeInstallMode.Full && r.BaseInstallationId == v120.Id && r.ReplaceBaseInstallation),
+            Arg.Any<IProgress<double>?>(),
+            Arg.Any<CancellationToken>());
+
+        vm.UseUpdatePackage = true;
+        Assert.Contains("updates.overwrite_incremental", vm.OverwritePreviousVersionText, StringComparison.Ordinal);
+        await vm.InstallSelectedReleaseAsync();
+        await updater.Received(1).InstallReleaseAsync(
+            Arg.Is<RuntimeInstallRequest>(r => r.Mode == RuntimeInstallMode.IncrementalUpdate && r.BaseInstallationId == v120.Id && r.ReplaceBaseInstallation),
+            Arg.Any<IProgress<double>?>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task PlayViewModel_VerifyGameIntegrity_PersistsReportAndShowsMismatches()
+    {
+        WorkspacePaths paths = new(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..")), _tempDir);
+        IGameIntegrityService integrity = Substitute.For<IGameIntegrityService>();
+        GameIntegrityReport failedReport = new(
+            new DateTimeOffset(2026, 12, 15, 22, 50, 0, TimeSpan.Zero),
+            @"A:\Game",
+            109,
+            107,
+            [
+                new GameFileMismatch("anim.rpf", GameFileIssueKind.HashMismatch, 100, 100, "a", "b"),
+                new GameFileMismatch("missing.rpf", GameFileIssueKind.Missing, 200, null, "c", null)
+            ]);
+        integrity.VerifyAsync(Arg.Any<string>(), Arg.Any<IProgress<GameIntegrityProgress>?>(), Arg.Any<CancellationToken>())
+            .Returns(Result<GameIntegrityReport>.Success(failedReport));
+
+        LauncherStateStore state = StateWithBundledCatalog();
+        PlayViewModel play = new(
+            Substitute.For<IHardwareDetector>(),
+            new SmartPresetEngine(),
+            Substitute.For<ILarpProcessRunner>(),
+            Substitute.For<ILarpRuntimeManager>(),
+            Substitute.For<ILarpUpdateService>(),
+            Substitute.For<ISelfUpdateService>(),
+            new CrashAdvisor(),
+            Substitute.For<IFileHasher>(),
+            new SaveBackupsViewModel(Substitute.For<ISaveBackupService>(), Substitute.For<IPlatformShell>(), TemplateResolver(), state),
+            TemplateResolver(),
+            state,
+            integrity);
+
+        play.GameExecutablePath = @"A:\Game\game_scarlett_master.exe";
+        await play.VerifyGameIntegrityAsync();
+
+        Assert.True(play.HasGameIntegrityReport);
+        Assert.False(play.IsGameIntegrityValid);
+        Assert.True(play.IsGameIntegrityInvalid);
+        Assert.True(play.HasGameIntegrityMismatches);
+        Assert.Equal(2, play.GameIntegrityMismatches.Count);
+        Assert.Equal("anim.rpf", play.GameIntegrityMismatches[0].RelativePath);
+        Assert.NotNull(state.LastGameIntegrityReport);
+    }
+
+    [Fact]
     public async Task GraphicsAndControls_FollowTheActiveRuntimesCapabilitiesAndExtraOptions()
     {
         LauncherStateStore state = StateWithBundledCatalog();
@@ -1055,7 +1251,7 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         Assert.False(playVm.HasRuntimeCompatibilityWarning);
     }
 
-    [AvaloniaFact]
+    [Fact]
     public async Task HomeCarouselAndSidebarAndNotificationsAndAutoFetch_BehaveAsSpecified()
     {
         string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));

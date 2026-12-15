@@ -7,6 +7,7 @@ using LL.Core.Configuration;
 using LL.Core.Diagnostics;
 using LL.Core.Hardware;
 using LL.Core.Runtimes;
+using LL.Core.Security;
 using LL.Core.Updates;
 using LL.Infrastructure.System;
 
@@ -98,6 +99,9 @@ public sealed partial class LauncherStateStore : ObservableObject
     [ObservableProperty]
     private CrashAdvice? _lastCrashAdvice;
 
+    [ObservableProperty]
+    private GameIntegrityReport? _lastGameIntegrityReport;
+
     public IReadOnlyList<GameLibraryEntry> GameLibrary { get; private set; } = [];
 
     public event EventHandler? StateChanged;
@@ -129,6 +133,7 @@ public sealed partial class LauncherStateStore : ObservableObject
                 FirstRunWizardCompleted = s.FirstRunWizardCompleted;
                 ErrorReportsEnabled = s.ErrorReportsEnabled;
                 TrustedTitleSha256 = s.TrustedTitleSha256 ?? [];
+                LastGameIntegrityReport = s.LastGameIntegrityReport;
                 Profile = s.ResolveProfile(ActiveRuntimeId) ?? LaunchProfile.Default;
             }
 
@@ -153,7 +158,8 @@ public sealed partial class LauncherStateStore : ObservableObject
             SidebarCollapsed = SidebarCollapsed,
             FirstRunWizardCompleted = FirstRunWizardCompleted,
             ErrorReportsEnabled = ErrorReportsEnabled,
-            TrustedTitleSha256 = TrustedTitleSha256
+            TrustedTitleSha256 = TrustedTitleSha256,
+            LastGameIntegrityReport = LastGameIntegrityReport
         }).WithProfile(ActiveRuntimeId, Profile);
 
         return await _userSettingsStore.SaveAsync(snapshot, cancellationToken).ConfigureAwait(false);
@@ -255,6 +261,13 @@ public sealed partial class LauncherStateStore : ObservableObject
     public void UpdateGameExecutablePath(string path)
     {
         GameExecutablePath = path ?? string.Empty;
+        StateChanged?.Invoke(this, EventArgs.Empty);
+        TriggerAutoSave();
+    }
+
+    public void UpdateGameIntegrityReport(GameIntegrityReport? report)
+    {
+        LastGameIntegrityReport = report;
         StateChanged?.Invoke(this, EventArgs.Empty);
         TriggerAutoSave();
     }

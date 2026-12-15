@@ -406,6 +406,38 @@
       </Border>
     </Border>
 
+    <!-- Delete Installation Confirmation Modal (triggered from Updates) -->
+    <Border Grid.Column="0"
+            Grid.ColumnSpan="2"
+            ZIndex="41"
+            Classes="ll-modal-scrim"
+            IsVisible="{Binding Updates.IsDeleteDialogOpen}">
+      <Border Classes="ll-modal">
+        <StackPanel Spacing="14">
+          <TextBlock Classes="ll-section-title" Text="{loc:Tr runtime.delete_title}" />
+          <TextBlock Classes="ll-muted"
+                     FontSize="13"
+                     Foreground="{DynamicResource LlInkSecondaryBrush}"
+                     Text="{Binding Updates.DeleteDialogMessage}" />
+          <Border Classes="ll-banner-warn">
+            <CheckBox Classes="ll-check" IsChecked="{Binding Updates.DeleteIncludesData}">
+              <TextBlock Foreground="{DynamicResource LlWarningFgBrush}"
+                         TextWrapping="Wrap"
+                         Text="{Binding Updates.DeleteDataLabel}" />
+            </CheckBox>
+          </Border>
+          <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+            <Button Classes="ll-secondary"
+                    Command="{Binding Updates.CancelDeleteInstallationCommand}"
+                    Content="{loc:Tr runtime.delete_cancel}" />
+            <Button Classes="ll-danger"
+                    Command="{Binding Updates.ConfirmDeleteInstallationCommand}"
+                    Content="{loc:Tr runtime.delete_confirm}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
+
     <!-- Reset LL to a clean install: what stays, what goes, explicit acknowledgement -->
     <Border Grid.Column="0"
             Grid.ColumnSpan="2"

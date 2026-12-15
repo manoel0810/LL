@@ -1,6 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "larpcity-neo",
+  "down": false,
   "displayName": "LarpCity Neo",
   "badgeShort": "Neo",
   "adapterFamily": "larpcity",
@@ -16,28 +17,50 @@
     {
       "id": "windows-nvidia",
       "labelKey": "runtime_channel.windows_nvidia",
-      "os": ["Windows"],
-      "gpuVendors": ["Nvidia"],
+      "os": [
+        "Windows"
+      ],
+      "gpuVendors": [
+        "Nvidia"
+      ],
       "fullAssetPattern": "^larpcity-neo-t\\d+-windows-nvidia-FULL\\.zip$",
-      "checksumAssetNames": ["sha256.txt"]
+      "checksumAssetNames": [
+        "sha256.txt"
+      ]
     },
     {
       "id": "windows-amd",
       "labelKey": "runtime_channel.windows_amd",
-      "os": ["Windows"],
-      "gpuVendors": ["Amd"],
+      "os": [
+        "Windows"
+      ],
+      "gpuVendors": [
+        "Amd"
+      ],
       "fullAssetPattern": "^larpcity-neo-t\\d+-windows-amd-FULL\\.zip$",
-      "checksumAssetNames": ["sha256-amd.txt"]
+      "checksumAssetNames": [
+        "sha256-amd.txt"
+      ]
     }
   ],
   "packageLayout": {
-    "executableRelativePaths": ["bin/larp.exe"],
-    "metadataFilesAny": ["BUILD.txt", "options.ini", "settings.ini"],
+    "executableRelativePaths": [
+      "bin/larp.exe"
+    ],
+    "metadataFilesAny": [
+      "BUILD.txt",
+      "options.ini",
+      "settings.ini"
+    ],
     "isolatesCachePerRuntime": true
   },
   "detectionSignatures": {
     "priority": 110,
-    "markerFilesAny": ["README-NEO.txt", "copy-from-larp.cmd", "bin/package.txt"],
+    "markerFilesAny": [
+      "README-NEO.txt",
+      "copy-from-larp.cmd",
+      "bin/package.txt"
+    ],
     "buildTextRegex": "(?i)\\bneo-t\\d+\\b|LarpCity Neo",
     "tagRegexFromFolder": "neo-t\\d+"
   },

@@ -16,7 +16,8 @@ public sealed record RuntimeInstallRequest(
     RuntimeInstallMode Mode = RuntimeInstallMode.Full,
     string? BaseInstallationId = null,
     bool AllowInPlaceUpdate = false,
-    IProgress<string>? SetupOutput = null);
+    IProgress<string>? SetupOutput = null,
+    bool ReplaceBaseInstallation = false);
 
 /// <summary>The installed (and activated) result, the package used and the SHA-256 it was verified against.</summary>
 public sealed record RuntimeInstallOutcome(LocalLarpInstallation Installation, string PackageAssetName, string VerifiedSha256);

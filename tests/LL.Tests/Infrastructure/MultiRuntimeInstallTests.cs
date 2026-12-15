@@ -637,7 +637,7 @@ public sealed class MultiRuntimeInstallTests : IDisposable
         LarpUpdateService updater = new(_client, _manager, _paths, setup: new RuntimePackageSetup(FakeSetupScript(calls)));
 
         Result<RuntimeInstallOutcome> result = await updater.InstallReleaseAsync(
-            new RuntimeInstallRequest(vodka, vodka.FindChannel("windows-nvidia")!, VodkaRelease(), RuntimeInstallMode.Full));
+            new RuntimeInstallRequest(vodka, vodka.Channels.Single(), VodkaRelease(), RuntimeInstallMode.Full));
 
         Assert.True(result.IsSuccess, result.Error?.Message);
         Assert.Equal("vodka/v0.5.5", result.Value.Installation.Id); // one channel: no channel folder
@@ -695,7 +695,7 @@ public sealed class MultiRuntimeInstallTests : IDisposable
         LarpUpdateService updater = new(_client, _manager, _paths, setup: new RuntimePackageSetup(FakeSetupScript([], exitCode: 1)));
 
         Result<RuntimeInstallOutcome> result = await updater.InstallReleaseAsync(
-            new RuntimeInstallRequest(vodka, vodka.FindChannel("windows-nvidia")!, VodkaRelease(), RuntimeInstallMode.Full));
+            new RuntimeInstallRequest(vodka, vodka.Channels.Single(), VodkaRelease(), RuntimeInstallMode.Full));
 
         Assert.True(result.IsFailure);
         Assert.Equal("runtime.setup_failed", result.Error!.Code);
@@ -716,7 +716,7 @@ public sealed class MultiRuntimeInstallTests : IDisposable
         RuntimeManifest vodka = RuntimeTestData.LoadBundled(RuntimeIds.Vodka);
         LarpUpdateService updater = new(_client, _manager, _paths, setup: new RuntimePackageSetup(FakeSetupScript([])));
         RuntimeInstallOutcome installed = (await updater.InstallReleaseAsync(
-            new RuntimeInstallRequest(vodka, vodka.FindChannel("windows-nvidia")!, VodkaRelease(), RuntimeInstallMode.Full))).Value;
+            new RuntimeInstallRequest(vodka, vodka.Channels.Single(), VodkaRelease(), RuntimeInstallMode.Full))).Value;
         string root = installed.Installation.RootPath;
         string mfg = Path.Combine(root, "mfg", "MFGUnlocker.dll");
         Directory.CreateDirectory(Path.GetDirectoryName(mfg)!);
@@ -988,6 +988,52 @@ public sealed class MultiRuntimeInstallTests : IDisposable
         await File.WriteAllTextAsync(path, content);
         File.SetLastWriteTimeUtc(path, writtenUtc);
         return path;
+    }
+
+    [Fact]
+    public async Task Full_ReplaceBaseInstallation_RemovesOldVersionAfterSuccess_AndKeepsData()
+    {
+        (string fullUrl, string fullSha) = Package("larp-v1.3.0-windows-FULL", CityPackage("v1.3.0"));
+        Result<RuntimeInstallOutcome> v130 = await _updater.InstallReleaseAsync(Request(CityStable(("larp-v1.3.0-windows-FULL.zip", fullUrl, fullSha)), "windows-nvidia"));
+        Assert.True(v130.IsSuccess);
+        await File.WriteAllTextAsync(Path.Combine(_paths.DataDirectory, "save.dat"), "keep-me");
+
+        (string nextUrl, string nextSha) = Package("larp-v1.3.1-windows-FULL", CityPackage("v1.3.1"));
+        LarpReleaseInfo v131Release = Release("v1.3.1", false, ("larp-v1.3.1-windows-FULL.zip", nextUrl, nextSha));
+
+        Result<RuntimeInstallOutcome> v131 = await _updater.InstallReleaseAsync(
+            new RuntimeInstallRequest(_city, _city.FindChannel("windows-nvidia")!, v131Release, RuntimeInstallMode.Full, v130.Value.Installation.Id, ReplaceBaseInstallation: true));
+
+        Assert.True(v131.IsSuccess, v131.Error?.Message);
+        IReadOnlyList<LocalLarpInstallation> all = (await _manager.GetInstallationsAsync()).Value;
+        LocalLarpInstallation single = Assert.Single(all);
+        Assert.Equal("larpcity/windows-nvidia/v1.3.1", single.Id);
+        Assert.False(Directory.Exists(v130.Value.Installation.RootPath));
+        Assert.Equal("keep-me", await File.ReadAllTextAsync(Path.Combine(_paths.DataDirectory, "save.dat")));
+    }
+
+    [Fact]
+    public async Task IncrementalUpdate_ReplaceBaseInstallation_OverlaysBaseAndRenamesToNewVersion()
+    {
+        (string fullUrl, string fullSha) = Package("larp-v1.3.0-windows-FULL", CityPackage("v1.3.0"));
+        Result<RuntimeInstallOutcome> v130 = await _updater.InstallReleaseAsync(Request(CityStable(("larp-v1.3.0-windows-FULL.zip", fullUrl, fullSha)), "windows-nvidia"));
+        Assert.True(v130.IsSuccess);
+        await File.WriteAllTextAsync(Path.Combine(v130.Value.Installation.RootPath, "user.env"), "LARP_HDR=1");
+
+        (string updUrl, string updSha) = Package("larp-v1.3.1-windows-UPDATE", new() { ["Larp/bin/larp.exe"] = "v1.3.1-upd" });
+        LarpReleaseInfo v131Release = Release("v1.3.1", false, ("larp-v1.3.1-windows-UPDATE.zip", updUrl, updSha));
+
+        Result<RuntimeInstallOutcome> v131 = await _updater.InstallReleaseAsync(
+            new RuntimeInstallRequest(_city, _city.FindChannel("windows-nvidia")!, v131Release, RuntimeInstallMode.IncrementalUpdate, v130.Value.Installation.Id, ReplaceBaseInstallation: true));
+
+        Assert.True(v131.IsSuccess, v131.Error?.Message);
+        IReadOnlyList<LocalLarpInstallation> all = (await _manager.GetInstallationsAsync()).Value;
+        LocalLarpInstallation single = Assert.Single(all);
+        Assert.Equal("larpcity/windows-nvidia/v1.3.1", single.Id);
+        Assert.False(Directory.Exists(v130.Value.Installation.RootPath));
+        Assert.Equal("v1.3.1-upd", await ReadAsync(single, "bin", "larp.exe"));
+        Assert.Equal("launcher", await ReadAsync(single, "bin", "launch.ps1"));
+        Assert.Equal("LARP_HDR=1", await ReadAsync(single, "user.env"));
     }
 
     private RuntimeInstallRequest Request(

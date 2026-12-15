@@ -529,6 +529,19 @@ public sealed class HeadlessUiRenderTests
             Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
             PumpFrames();
 
+            // Runtime marked "down": true (MiniXS) shows the DOWN tag and error banner cleanly
+            RuntimeChoice? miniXsChoice = mainVm.Updates.RuntimeOptions.FirstOrDefault(static o => o.Manifest.Id == LL.Core.Runtimes.RuntimeIds.MiniXS);
+            if (miniXsChoice is not null)
+            {
+                mainVm.Updates.SelectedRuntime = miniXsChoice;
+                await mainVm.Updates.CheckForUpdatesAsync();
+                PumpFrames();
+                Assert.True(mainVm.Updates.IsSelectedRuntimeDown);
+                using Bitmap? downUpdatesFrame = window.CaptureRenderedFrame();
+                Assert.NotNull(downUpdatesFrame);
+                downUpdatesFrame.Save(Path.Combine(scratchDir, "v12_updates_down.png"));
+            }
+
             mainVm.NavigateTo(LauncherSection.Graphics);
             PumpFrames();
             using (Bitmap? graphicsFrame = window.CaptureRenderedFrame())

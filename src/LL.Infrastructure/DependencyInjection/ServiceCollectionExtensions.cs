@@ -13,6 +13,7 @@ using LL.Infrastructure.Platform;
 using LL.Infrastructure.Maintenance;
 using LL.Infrastructure.Runtimes;
 using LL.Infrastructure.Saves;
+using LL.Infrastructure.Security;
 using LL.Infrastructure.System;
 using LL.Infrastructure.Updates;
 using Microsoft.Extensions.DependencyInjection;
@@ -84,6 +85,7 @@ public static class ServiceCollectionExtensions
             sp.GetRequiredService<IRuntimeCatalogService>(),
             sp.GetRequiredService<IRuntimeConfigStore>()));
         services.AddSingleton<IFileHasher, Sha256FileHasher>();
+        services.AddSingleton<IGameIntegrityService, GameIntegrityService>();
         services.AddSingleton<ISaveBackupService>(sp => new ZipSaveBackupService(sp.GetRequiredService<WorkspacePaths>()));
         services.AddSingleton<IWorkspaceResetService>(sp => new WorkspaceResetService(
             sp.GetRequiredService<WorkspacePaths>(),

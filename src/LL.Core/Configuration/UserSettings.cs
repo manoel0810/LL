@@ -1,4 +1,5 @@
 using LL.Core.Runtimes;
+using LL.Core.Security;
 
 namespace LL.Core.Configuration;
 
@@ -46,6 +47,9 @@ public sealed record UserSettings
 
     /// <summary>Whether release candidates are listed, per runtime id (off when missing).</summary>
     public IReadOnlyDictionary<string, bool> IncludePrereleasesByRuntime { get; init; } = new Dictionary<string, bool>();
+
+    /// <summary>Result of the most recent game-directory integrity check (timestamp + mismatches), if any.</summary>
+    public GameIntegrityReport? LastGameIntegrityReport { get; init; }
 
     /// <summary>
     /// 1 once <see cref="MigrateLightbar"/> ran. Before it the lightbar had two modes and the stored <c>off</c> meant the
