@@ -17,12 +17,13 @@ namespace LL.App.Services;
 /// Central reactive state store shared across ViewModels during the desktop session,
 /// persisting user preferences across restarts via <see cref="IUserSettingsStore"/>.
 /// </summary>
-public sealed partial class LauncherStateStore : ObservableObject
+public sealed partial class LauncherStateStore : ObservableObject, IDisposable
 {
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
     private readonly IConfigSerializer _configSerializer;
     private readonly IUserSettingsStore _userSettingsStore;
     private readonly WorkspacePaths _paths;
+    private readonly SemaphoreSlim _saveLock = new(1, 1);
     private readonly IRuntimeCatalogService? _runtimeCatalog;
     private readonly RuntimeAdapterRegistry _runtimeAdapters;
     private RuntimeCatalog? _catalogSnapshot;
@@ -149,20 +150,28 @@ public sealed partial class LauncherStateStore : ObservableObject
 
     public async Task<Result> SaveUserSettingsAsync(CancellationToken cancellationToken = default)
     {
-        UserSettings snapshot = (_loadedSettings with
+        await _saveLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            Theme = ThemePreference,
-            LocaleCode = LocaleCode,
-            GameExecutablePath = GameExecutablePath,
-            CompatibilityWrapperPath = CompatibilityWrapperPath,
-            SidebarCollapsed = SidebarCollapsed,
-            FirstRunWizardCompleted = FirstRunWizardCompleted,
-            ErrorReportsEnabled = ErrorReportsEnabled,
-            TrustedTitleSha256 = TrustedTitleSha256,
-            LastGameIntegrityReport = LastGameIntegrityReport
-        }).WithProfile(ActiveRuntimeId, Profile);
+            UserSettings snapshot = (_loadedSettings with
+            {
+                Theme = ThemePreference,
+                LocaleCode = LocaleCode,
+                GameExecutablePath = GameExecutablePath,
+                CompatibilityWrapperPath = CompatibilityWrapperPath,
+                SidebarCollapsed = SidebarCollapsed,
+                FirstRunWizardCompleted = FirstRunWizardCompleted,
+                ErrorReportsEnabled = ErrorReportsEnabled,
+                TrustedTitleSha256 = TrustedTitleSha256,
+                LastGameIntegrityReport = LastGameIntegrityReport
+            }).WithProfile(ActiveRuntimeId, Profile);
 
-        return await _userSettingsStore.SaveAsync(snapshot, cancellationToken).ConfigureAwait(false);
+            return await _userSettingsStore.SaveAsync(snapshot, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _saveLock.Release();
+        }
     }
 
     /// <summary>Remembers that the user trusts the title executable with this SHA-256 (no-op if already trusted).</summary>
@@ -555,6 +564,8 @@ public sealed partial class LauncherStateStore : ObservableObject
             // Persistence failures must not crash the UI loop.
         }
     }
+
+    public void Dispose() => _saveLock.Dispose();
 }
 
 /// <summary>A catalog runtime together with the adapter that knows how to launch it.</summary>
