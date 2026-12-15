@@ -41,6 +41,9 @@
                     <Border Classes="ll-experimental-badge" IsVisible="{Binding Choice.IsExperimental}">
                       <TextBlock Classes="ll-origin-label" Text="{loc:Tr runtime.badge_experimental}" />
                     </Border>
+                    <Border Classes="ll-tag error" IsVisible="{Binding Choice.IsDown}">
+                      <TextBlock Text="{loc:Tr runtime.badge_down}" />
+                    </Border>
                   </StackPanel>
                   <TextBlock Grid.Column="1"
                              Classes="ll-tabular"
@@ -111,6 +114,9 @@
                   <Border Classes="ll-experimental-badge" IsVisible="{Binding IsExperimental}">
                     <TextBlock Classes="ll-origin-label" Text="{loc:Tr runtime.badge_experimental}" />
                   </Border>
+                  <Border Classes="ll-tag error" IsVisible="{Binding IsDown}">
+                    <TextBlock Text="{loc:Tr runtime.badge_down}" />
+                  </Border>
                 </StackPanel>
               </DataTemplate>
             </ComboBox.ItemTemplate>
@@ -128,6 +134,9 @@
           </CheckBox>
         </WrapPanel>
 
+        <Border Classes="ll-banner-error" IsVisible="{Binding IsSelectedRuntimeDown}">
+          <TextBlock Foreground="{DynamicResource LlErrorFgBrush}" TextWrapping="Wrap" Text="{Binding DownWarning}" />
+        </Border>
         <Border Classes="ll-banner-warn" IsVisible="{Binding HasExperimentalWarning}">
           <TextBlock Foreground="{DynamicResource LlWarningFgBrush}" TextWrapping="Wrap" Text="{Binding ExperimentalWarning}" />
         </Border>

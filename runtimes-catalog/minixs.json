@@ -1,6 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "minixs",
+  "down": true,
   "displayName": "MiniXS (Androtim)",
   "badgeShort": "MiniXS",
   "adapterFamily": "larpcity",
@@ -15,27 +16,42 @@
     {
       "id": "windows",
       "labelKey": "runtime_channel.windows_nvidia_amd",
-      "os": ["Windows"],
-      "gpuVendors": ["Nvidia", "Amd"],
+      "os": [
+        "Windows"
+      ],
+      "gpuVendors": [
+        "Nvidia",
+        "Amd"
+      ],
       "fullAssetPattern": "^MiniXS\\.exe$",
       "updateAssetPattern": null,
-      "checksumAssetNames": ["MiniXS.exe.sha256"]
+      "checksumAssetNames": [
+        "MiniXS.exe.sha256"
+      ]
     }
   ],
   "packageLayout": {
-    "executableRelativePaths": ["MiniXS.exe"],
+    "executableRelativePaths": [
+      "MiniXS.exe"
+    ],
     "requiredDirectories": [],
     "metadataFilesAny": [],
     "isolatesCachePerRuntime": true,
     "setup": {
       "script": "MiniXS.exe",
-      "arguments": ["get-d3d12"],
-      "completedWhenFilesExist": ["D3D12/D3D12Core.dll"]
+      "arguments": [
+        "get-d3d12"
+      ],
+      "completedWhenFilesExist": [
+        "D3D12/D3D12Core.dll"
+      ]
     }
   },
   "detectionSignatures": {
     "priority": 115,
-    "markerFilesAny": ["MiniXS.exe"],
+    "markerFilesAny": [
+      "MiniXS.exe"
+    ],
     "buildTextRegex": "(?i)\\bMiniXS\\b",
     "tagRegexFromFolder": "v\\d+\\.\\d+\\.\\d+(?:-rc\\.\\d+)?"
   },
@@ -63,7 +79,22 @@
     "mfgUnlockerTakesDllPath": false
   },
   "extraOptions": [
-    { "key": "LARP_NO_TEARING", "type": "bool", "section": "graphics", "default": "0", "labelKey": "opt.no_tearing" },
-    { "key": "LARP_CVV", "type": "bool", "section": "graphics", "default": "0", "gpuVendors": ["Nvidia"], "labelKey": "opt.nv_cvv" }
+    {
+      "key": "LARP_NO_TEARING",
+      "type": "bool",
+      "section": "graphics",
+      "default": "0",
+      "labelKey": "opt.no_tearing"
+    },
+    {
+      "key": "LARP_CVV",
+      "type": "bool",
+      "section": "graphics",
+      "default": "0",
+      "gpuVendors": [
+        "Nvidia"
+      ],
+      "labelKey": "opt.nv_cvv"
+    }
   ]
 }

@@ -637,7 +637,7 @@ public sealed class MultiRuntimeInstallTests : IDisposable
         LarpUpdateService updater = new(_client, _manager, _paths, setup: new RuntimePackageSetup(FakeSetupScript(calls)));
 
         Result<RuntimeInstallOutcome> result = await updater.InstallReleaseAsync(
-            new RuntimeInstallRequest(vodka, vodka.FindChannel("windows-nvidia")!, VodkaRelease(), RuntimeInstallMode.Full));
+            new RuntimeInstallRequest(vodka, vodka.Channels.Single(), VodkaRelease(), RuntimeInstallMode.Full));
 
         Assert.True(result.IsSuccess, result.Error?.Message);
         Assert.Equal("vodka/v0.5.5", result.Value.Installation.Id); // one channel: no channel folder
@@ -695,7 +695,7 @@ public sealed class MultiRuntimeInstallTests : IDisposable
         LarpUpdateService updater = new(_client, _manager, _paths, setup: new RuntimePackageSetup(FakeSetupScript([], exitCode: 1)));
 
         Result<RuntimeInstallOutcome> result = await updater.InstallReleaseAsync(
-            new RuntimeInstallRequest(vodka, vodka.FindChannel("windows-nvidia")!, VodkaRelease(), RuntimeInstallMode.Full));
+            new RuntimeInstallRequest(vodka, vodka.Channels.Single(), VodkaRelease(), RuntimeInstallMode.Full));
 
         Assert.True(result.IsFailure);
         Assert.Equal("runtime.setup_failed", result.Error!.Code);
@@ -716,7 +716,7 @@ public sealed class MultiRuntimeInstallTests : IDisposable
         RuntimeManifest vodka = RuntimeTestData.LoadBundled(RuntimeIds.Vodka);
         LarpUpdateService updater = new(_client, _manager, _paths, setup: new RuntimePackageSetup(FakeSetupScript([])));
         RuntimeInstallOutcome installed = (await updater.InstallReleaseAsync(
-            new RuntimeInstallRequest(vodka, vodka.FindChannel("windows-nvidia")!, VodkaRelease(), RuntimeInstallMode.Full))).Value;
+            new RuntimeInstallRequest(vodka, vodka.Channels.Single(), VodkaRelease(), RuntimeInstallMode.Full))).Value;
         string root = installed.Installation.RootPath;
         string mfg = Path.Combine(root, "mfg", "MFGUnlocker.dll");
         Directory.CreateDirectory(Path.GetDirectoryName(mfg)!);

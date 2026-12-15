@@ -544,6 +544,52 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdatesViewModel_CatalogDownFlagAndHttp404_ShowDownStateAndWarning()
+    {
+        RuntimeManifest miniXs = LoadBundledManifest(RuntimeIds.MiniXS);
+        RuntimeManifest larpCity = LoadBundledManifest(RuntimeIds.LarpCity);
+        Assert.True(miniXs.IsDown);
+        Assert.False(larpCity.IsDown);
+
+        IRuntimeCatalogService catalog = Substitute.For<IRuntimeCatalogService>();
+        RuntimeCatalogLoadReport report = new(RuntimeCatalog.Create([larpCity, miniXs]), []);
+        catalog.GetCatalogAsync(Arg.Any<CancellationToken>()).Returns(report);
+        catalog.ReloadAsync(Arg.Any<CancellationToken>()).Returns(report);
+
+        LauncherStateStore state = new(
+            Substitute.For<IConfigSerializer>(),
+            Substitute.For<IUserSettingsStore>(),
+            new WorkspacePaths(_tempDir, _tempDir),
+            catalog);
+
+        ILarpUpdateService updater = Substitute.For<ILarpUpdateService>();
+        updater.FetchReleasesAsync(Arg.Is<RuntimeManifest>(m => m.Id == RuntimeIds.LarpCity), Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<LarpReleaseInfo>>.Failure("github.not_found", "GitHub Releases returned HTTP 404 (Not Found)."));
+
+        ILarpRuntimeManager runtimeManager = Substitute.For<ILarpRuntimeManager>();
+        runtimeManager.GetInstallationsAsync(Arg.Any<CancellationToken>()).Returns(Result<IReadOnlyList<LocalLarpInstallation>>.Success([]));
+        runtimeManager.GetActiveTagAsync(Arg.Any<CancellationToken>()).Returns(Result<string?>.Success(null));
+
+        UpdatesViewModel vm = new(updater, runtimeManager, Substitute.For<ISelfUpdateService>(), TemplateResolver(), state, Substitute.For<IAppShutdown>());
+        await vm.RefreshLocalStateAsync();
+
+        // 1) Runtime returning 404 flips IsDown dynamically
+        vm.SelectedRuntime = vm.RuntimeOptions.Single(o => o.Manifest.Id == RuntimeIds.LarpCity);
+        await vm.CheckForUpdatesAsync();
+        Assert.True(vm.IsSelectedRuntimeDown);
+        Assert.Contains("updates.down_warning", vm.DownWarning, StringComparison.Ordinal);
+        Assert.Contains("updates.error_not_found", vm.StatusMessage, StringComparison.Ordinal);
+        Assert.True(vm.RuntimeOptions.Single(o => o.Manifest.Id == RuntimeIds.LarpCity).IsDown);
+
+        // 2) Runtime marked down: true in catalog shows DOWN immediately without hitting network
+        vm.SelectedRuntime = vm.RuntimeOptions.Single(o => o.Manifest.Id == RuntimeIds.MiniXS);
+        await vm.CheckForUpdatesAsync();
+        Assert.True(vm.IsSelectedRuntimeDown);
+        Assert.Contains("updates.down_warning", vm.DownWarning, StringComparison.Ordinal);
+        await updater.DidNotReceive().FetchReleasesAsync(Arg.Is<RuntimeManifest>(m => m.Id == RuntimeIds.MiniXS), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task GraphicsAndControls_FollowTheActiveRuntimesCapabilitiesAndExtraOptions()
     {
         LauncherStateStore state = StateWithBundledCatalog();

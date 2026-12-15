@@ -31,6 +31,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
     private string? _fetchedRuntimeId;
     private bool _selfUpdateChecked;
     private bool _hasCheckedOnce;
+    private readonly HashSet<string> _notFoundRuntimeIds = new(StringComparer.OrdinalIgnoreCase);
     private Error? _selfUpdateCheckError;
     private IReadOnlyList<LocalLarpInstallation> _installations = [];
     private LocalLarpInstallation? _updateBase;
@@ -223,6 +224,8 @@ public sealed partial class UpdatesViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(ExperimentalWarning));
         OnPropertyChanged(nameof(HasExperimentalWarning));
+        OnPropertyChanged(nameof(DownWarning));
+        OnPropertyChanged(nameof(IsSelectedRuntimeDown));
         if (_isSyncing || value is null)
         {
             return;
@@ -263,6 +266,13 @@ public sealed partial class UpdatesViewModel : ViewModelBase
             : string.Empty;
 
     public bool HasExperimentalWarning => SelectedRuntime?.Manifest.IsExperimental == true;
+
+    public bool IsSelectedRuntimeDown => SelectedRuntime?.IsDown == true;
+
+    public string DownWarning =>
+        SelectedRuntime is { IsDown: true } choice
+            ? _localization.Translate("updates.down_warning", new Dictionary<string, string> { ["runtime"] = choice.Manifest.DisplayName })
+            : string.Empty;
 
     /// <summary>True once a release fetch for the selected runtime succeeded (the Updates tab then skips its automatic check).</summary>
     public bool HasFetchedReleases =>
@@ -416,6 +426,13 @@ public sealed partial class UpdatesViewModel : ViewModelBase
             {
                 SetStatus("updates.status_no_runtimes");
             }
+            else if (runtime.IsDown)
+            {
+                _fetchedReleases = [];
+                _fetchedRuntimeId = runtime.Id;
+                ApplyReleaseFilter();
+                SetStatus("updates.error_not_found", new Dictionary<string, string> { ["runtime"] = runtime.DisplayName });
+            }
             else
             {
                 SetStatus("updates.status_fetching");
@@ -432,10 +449,31 @@ public sealed partial class UpdatesViewModel : ViewModelBase
 
                 if (larpRes is { IsSuccess: true })
                 {
+                    if (_notFoundRuntimeIds.Remove(runtime.Id))
+                    {
+                        RebuildRuntimeOptions(force: true);
+                        OnPropertyChanged(nameof(IsSelectedRuntimeDown));
+                        OnPropertyChanged(nameof(DownWarning));
+                    }
+
                     _fetchedReleases = larpRes.Value;
                     _fetchedRuntimeId = runtime.Id;
                     SetStatus("updates.status_ready");
                     ApplyReleaseFilter();
+                }
+                else if (larpRes?.Error?.Code == "github.not_found")
+                {
+                    if (_notFoundRuntimeIds.Add(runtime.Id))
+                    {
+                        RebuildRuntimeOptions(force: true);
+                    }
+
+                    OnPropertyChanged(nameof(IsSelectedRuntimeDown));
+                    OnPropertyChanged(nameof(DownWarning));
+                    _fetchedReleases = [];
+                    _fetchedRuntimeId = runtime.Id;
+                    ApplyReleaseFilter();
+                    SetStatus("updates.error_not_found", new Dictionary<string, string> { ["runtime"] = runtime.DisplayName });
                 }
                 else if (larpRes?.Error?.Code == "github.rate_limited")
                 {
@@ -610,12 +648,12 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         _shutdown.RequestShutdown();
     }
 
-    private void RebuildRuntimeOptions()
+    private void RebuildRuntimeOptions(bool force = false)
     {
         IReadOnlyList<RuntimeManifest> runtimes = _state.RuntimeCatalog?.Runtimes ?? [];
         string? keepId = SelectedRuntime?.Manifest.Id ?? _state.PreferredRuntimeId;
 
-        if (!RuntimeOptions.Select(static o => o.Manifest).SequenceEqual(runtimes))
+        if (force || !RuntimeOptions.Select(static o => o.Manifest).SequenceEqual(runtimes))
         {
             _isSyncing = true;
             try
@@ -624,7 +662,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
                 RuntimeOptions.Clear();
                 foreach (RuntimeManifest runtime in runtimes)
                 {
-                    RuntimeOptions.Add(new RuntimeChoice(runtime, runtime.DisplayName));
+                    RuntimeOptions.Add(new RuntimeChoice(runtime, runtime.DisplayName, _notFoundRuntimeIds.Contains(runtime.Id)));
                 }
             }
             finally
@@ -962,6 +1000,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
     private void RefreshLocalizedFields()
     {
         OnPropertyChanged(nameof(ExperimentalWarning));
+        OnPropertyChanged(nameof(DownWarning));
         if (_statusKey is not null)
         {
             StatusMessage = _localization.Translate(_statusKey, _statusArgs);

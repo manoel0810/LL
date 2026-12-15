@@ -221,4 +221,17 @@ public sealed class RuntimeManifestParserTests
 
         Assert.True(RuntimeManifestParser.Parse(json).IsSuccess);
     }
+
+    [Fact]
+    public void Parse_ReadsDownFlag_AndDefaultsToFalse()
+    {
+        Result<RuntimeManifest> defaultManifest = RuntimeManifestParser.Parse(MinimalValid);
+        Assert.True(defaultManifest.IsSuccess);
+        Assert.False(defaultManifest.Value.IsDown);
+
+        string downJson = MinimalValid.Replace("\"displayName\": \"VIda-LARP\",", "\"down\": true,\n  \"displayName\": \"VIda-LARP\",", StringComparison.Ordinal);
+        Result<RuntimeManifest> downManifest = RuntimeManifestParser.Parse(downJson);
+        Assert.True(downManifest.IsSuccess);
+        Assert.True(downManifest.Value.IsDown);
+    }
 }

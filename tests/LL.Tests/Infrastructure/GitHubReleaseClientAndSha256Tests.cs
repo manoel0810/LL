@@ -143,6 +143,17 @@ public sealed class GitHubReleaseClientAndSha256Tests : IDisposable
         Assert.Equal(content, await File.ReadAllBytesAsync(dest));
     }
 
+    [Fact]
+    public async Task FetchReleasesAsync_Http404_ReturnsNotFoundErrorCode()
+    {
+        using HttpClient http = new(new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound)));
+
+        Result<IReadOnlyList<LarpReleaseInfo>> result = await new GitHubReleaseClient(http).FetchReleasesAsync("Androtim", "MiniXS");
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("github.not_found", result.Error?.Code);
+    }
+
     private static string ReleaseJson(string tag, string publishedAt, bool prerelease = false) => $$"""
         {
           "tag_name": "{{tag}}",

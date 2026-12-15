@@ -201,10 +201,10 @@ public sealed class RuntimeCatalogTests
     {
         RuntimeManifest vodka = RuntimeTestData.LoadBundled(RuntimeIds.Vodka);
 
-        Assert.True(vodka.IsExperimental);
+        Assert.False(vodka.IsExperimental);
         Assert.Equal(("skuza-oss", "vodka"), (vodka.Source.Owner, vodka.Source.Repository));
         RuntimeChannelSpec channel = Assert.Single(vodka.Channels);
-        Assert.Equal([GpuVendor.Nvidia], channel.GpuVendors);
+        Assert.Equal([GpuVendor.Nvidia, GpuVendor.Amd], channel.GpuVendors);
         Assert.Equal(["vodka.exe"], vodka.PackageLayout.ExecutableRelativePaths);
         Assert.Equal("scripts/get-runtimes.ps1", vodka.PackageLayout.Setup?.ScriptRelativePath);
         Assert.Contains("D3D12/D3D12Core.dll", vodka.PackageLayout.Setup!.CompletedWhenFilesExist);
@@ -220,11 +220,11 @@ public sealed class RuntimeCatalogTests
     }
 
     [Fact]
-    public void Vodka_IsNeverOfferedForAnAmdCard()
+    public void Vodka_IsNeverOfferedForAnIntelCard()
     {
         RuntimeCatalog catalog = RuntimeCatalog.Create([RuntimeTestData.LoadBundled(RuntimeIds.LarpAmd), RuntimeTestData.LoadBundled(RuntimeIds.Vodka)]);
 
-        IReadOnlyList<RuntimeRecommendation> recommendations = catalog.RecommendRuntimes(RuntimeTestData.Hardware(HostOs.Windows, GpuVendor.Amd));
+        IReadOnlyList<RuntimeRecommendation> recommendations = catalog.RecommendRuntimes(RuntimeTestData.Hardware(HostOs.Windows, GpuVendor.Intel));
 
         Assert.DoesNotContain(recommendations, static r => r.Runtime.Id == RuntimeIds.Vodka);
     }

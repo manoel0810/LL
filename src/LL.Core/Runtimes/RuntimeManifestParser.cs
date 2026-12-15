@@ -120,7 +120,8 @@ public static partial class RuntimeManifestParser
             dto.AccentToken,
             isBuiltIn,
             dto.Experimental ?? false,
-            unread.Count == 0 ? null : unread);
+            unread.Count == 0 ? null : unread,
+            dto.Down ?? false);
     }
 
     private static RuntimeSource MapSource(SourceDto? dto, List<string> errors)
@@ -545,6 +546,7 @@ public static partial class RuntimeManifestParser
         public List<ExtraOptionDto>? ExtraOptions { get; set; }
         public List<string>? UnreadEnvironment { get; set; }
         public bool? Experimental { get; set; }
+        public bool? Down { get; set; }
     }
 
     private sealed class SourceDto

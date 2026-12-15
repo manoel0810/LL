@@ -288,6 +288,11 @@ public sealed class GitHubReleaseClient : IGitHubReleaseClient
                             response.Headers.TryGetValues("X-RateLimit-Remaining", out IEnumerable<string>? remaining) &&
                             remaining.FirstOrDefault() == "0");
 
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return new Error("github.not_found", $"GitHub Releases returned HTTP 404 ({response.ReasonPhrase}).");
+        }
+
         return rateLimited
             ? new Error("github.rate_limited", $"GitHub API rate limit reached (HTTP {(int)response.StatusCode}).")
             : new Error("github.http_error", $"GitHub Releases returned HTTP {(int)response.StatusCode} ({response.ReasonPhrase}).");
