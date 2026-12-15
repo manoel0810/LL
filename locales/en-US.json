@@ -188,6 +188,8 @@
   "updates.mode_full": "Full package (FULL) — {size}",
   "updates.mode_update": "Incremental update (UPDATE) — {size}, over {base}",
   "updates.mode_update_no_base": "This release has an UPDATE package, but there is no LL-managed {runtime} installation on the {channel} channel to use as its base. The full package will be installed.",
+  "updates.overwrite_full": "Overwrite installed version ({base}) — removes the old version after installing",
+  "updates.overwrite_incremental": "Overwrite installed version ({base}) — updates only changed files and renames to {tag}",
   "updates.package_line": "Package: {asset} ({size})",
   "updates.package_missing": "This release has no package for the {channel} channel.",
   "updates.checksum_github": "Verified by the SHA-256 GitHub publishes",

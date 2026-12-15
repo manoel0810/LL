@@ -188,6 +188,8 @@
   "updates.mode_full": "Pacote completo (FULL) — {size}",
   "updates.mode_update": "Atualização incremental (UPDATE) — {size}, sobre {base}",
   "updates.mode_update_no_base": "Esta versão tem um pacote UPDATE, mas não há instalação gerenciada de {runtime} no canal {channel} para servir de base. Será instalado o pacote completo.",
+  "updates.overwrite_full": "Sobrescrever versão instalada ({base}) — remove a versão antiga após concluir",
+  "updates.overwrite_incremental": "Sobrescrever versão instalada ({base}) — aplica apenas os arquivos novos e muda para {tag}",
   "updates.package_line": "Pacote: {asset} ({size})",
   "updates.package_missing": "Esta versão não tem pacote para o canal {channel}.",
   "updates.checksum_github": "Verificado por SHA-256 publicado pelo GitHub",

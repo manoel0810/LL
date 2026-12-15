@@ -35,6 +35,8 @@ public sealed partial class UpdatesViewModel : ViewModelBase
     private Error? _selfUpdateCheckError;
     private IReadOnlyList<LocalLarpInstallation> _installations = [];
     private LocalLarpInstallation? _updateBase;
+    private LocalLarpInstallation? _replaceBase;
+    private LocalLarpInstallation? _pendingDeleteInstallation;
     private bool _isSyncing;
 
     public UpdatesViewModel(
@@ -140,6 +142,27 @@ public sealed partial class UpdatesViewModel : ViewModelBase
 
     [ObservableProperty]
     private string _updateUnavailableText = string.Empty;
+
+    [ObservableProperty]
+    private bool _overwritePreviousVersion;
+
+    [ObservableProperty]
+    private bool _canOverwritePreviousVersion;
+
+    [ObservableProperty]
+    private string _overwritePreviousVersionText = string.Empty;
+
+    [ObservableProperty]
+    private bool _isDeleteDialogOpen;
+
+    [ObservableProperty]
+    private bool _deleteIncludesData;
+
+    [ObservableProperty]
+    private string _deleteDialogMessage = string.Empty;
+
+    [ObservableProperty]
+    private string _deleteDataLabel = string.Empty;
 
     [ObservableProperty]
     private double _downloadProgress;
@@ -385,7 +408,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         SelectedInstalled = InstalledInstallations.FirstOrDefault(i => string.Equals(i.Installation.Id, activeId, StringComparison.OrdinalIgnoreCase));
         RebuildInstalledRows();
 
-        if (active is not null)
+        if (active is not null || _state.ActiveInstallation is not null)
         {
             await _state.ApplyInstallationAsync(active, cancellationToken).ConfigureAwait(true);
         }
@@ -518,6 +541,9 @@ public sealed partial class UpdatesViewModel : ViewModelBase
 
         LarpReleaseInfo release = SelectedRelease;
         LocalLarpInstallation? updateBase = UseUpdatePackage && CanUseUpdatePackage ? _updateBase : null;
+        LocalLarpInstallation? replaceTarget = OverwritePreviousVersion ? (updateBase ?? _replaceBase) : null;
+        string? requestBaseId = updateBase?.Id ?? replaceTarget?.Id;
+        bool replaceBase = replaceTarget is not null && replaceTarget.IsManaged;
         // A package that finishes itself (VODKA's get-runtimes.ps1) can download for minutes: show what it is doing.
         Progress<string> setupOutput = new(line =>
         {
@@ -531,8 +557,9 @@ public sealed partial class UpdatesViewModel : ViewModelBase
             channel,
             release,
             updateBase is null ? RuntimeInstallMode.Full : RuntimeInstallMode.IncrementalUpdate,
-            updateBase?.Id,
-            SetupOutput: setupOutput);
+            requestBaseId,
+            SetupOutput: setupOutput,
+            ReplaceBaseInstallation: replaceBase);
 
         IsBusy = true;
         IsInstalling = true;
@@ -585,6 +612,61 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         {
             SetRawStatus(result.Error?.Message ?? string.Empty);
         }
+    }
+
+    [RelayCommand]
+    public void RequestDeleteInstallation(InstalledRow? row)
+    {
+        if (row?.Choice.Installation is not { } target || IsBusy)
+        {
+            return;
+        }
+
+        _pendingDeleteInstallation = target;
+        DeleteIncludesData = false;
+        DeleteDialogMessage = _localization.Translate(
+            target.IsManaged ? "runtime.delete_message_managed" : "runtime.delete_message_local",
+            new Dictionary<string, string> { ["name"] = target.DisplayName, ["path"] = target.RootPath });
+        DeleteDataLabel = _localization.Translate(
+            target.IsManaged ? "runtime.delete_data_managed" : "runtime.delete_data_local",
+            new Dictionary<string, string> { ["path"] = target.IsManaged ? target.DataDirectoryPath : Path.Combine(target.RootPath, "data") });
+        IsDeleteDialogOpen = true;
+    }
+
+    [RelayCommand]
+    public void CancelDeleteInstallation()
+    {
+        IsDeleteDialogOpen = false;
+        _pendingDeleteInstallation = null;
+    }
+
+    [RelayCommand]
+    public async Task ConfirmDeleteInstallationAsync(CancellationToken cancellationToken = default)
+    {
+        if (_pendingDeleteInstallation is not { } target)
+        {
+            return;
+        }
+
+        bool deleteData = DeleteIncludesData;
+        IsDeleteDialogOpen = false;
+        _pendingDeleteInstallation = null;
+
+        Result deleted = await _runtimeManager
+            .DeleteInstallationAsync(target.Id, deleteData, cancellationToken)
+            .ConfigureAwait(true);
+
+        if (deleted is { IsFailure: true })
+        {
+            SetRawStatus(deleted.Error?.Message ?? string.Empty);
+            return;
+        }
+
+        await RefreshLocalStateAsync(cancellationToken).ConfigureAwait(true);
+        _state.NotifyInstallationsChanged();
+        SetStatus(
+            deleteData ? "runtime.deleted_with_data" : "runtime.deleted_ok",
+            new Dictionary<string, string> { ["name"] = target.DisplayName });
     }
 
     [RelayCommand]
@@ -784,7 +866,10 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         RuntimeManifest? runtime = SelectedRuntime?.Manifest;
         RuntimeChannelSpec? channel = EffectiveChannel;
         _updateBase = null;
+        _replaceBase = null;
         CanUseUpdatePackage = false;
+        CanOverwritePreviousVersion = false;
+        OverwritePreviousVersionText = string.Empty;
         UpdateModeText = string.Empty;
         UpdateUnavailableText = string.Empty;
 
@@ -878,6 +963,17 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         PackageText = _localization.Translate(
             "updates.package_line",
             new Dictionary<string, string> { ["asset"] = package.Name, ["size"] = FormatSize(package.SizeBytes) });
+
+        string targetId = ManagedInstallationIds.Create(runtime, channel, release.TagName);
+        LocalLarpInstallation? candidateBase = UseUpdatePackage && CanUseUpdatePackage ? _updateBase : FindUpdateBase(runtime, channel);
+        if (candidateBase is { IsManaged: true } && !string.Equals(candidateBase.Id, targetId, StringComparison.OrdinalIgnoreCase))
+        {
+            _replaceBase = candidateBase;
+            CanOverwritePreviousVersion = true;
+            OverwritePreviousVersionText = UseUpdatePackage && CanUseUpdatePackage
+                ? _localization.Translate("updates.overwrite_incremental", new Dictionary<string, string> { ["base"] = candidateBase.DisplayName, ["tag"] = release.TagName })
+                : _localization.Translate("updates.overwrite_full", new Dictionary<string, string> { ["base"] = candidateBase.DisplayName });
+        }
 
         string checksumKey;
         Dictionary<string, string>? checksumArgs = null;

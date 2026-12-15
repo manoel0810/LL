@@ -563,6 +563,7 @@ public sealed partial class PlayViewModel : ViewModelBase
         }
 
         await RefreshInstallationsAsync(cancellationToken).ConfigureAwait(false);
+        _state.NotifyInstallationsChanged();
         SetStatus(
             deleteData ? "runtime.deleted_with_data" : "runtime.deleted_ok",
             new Dictionary<string, string> { ["name"] = target.DisplayName });

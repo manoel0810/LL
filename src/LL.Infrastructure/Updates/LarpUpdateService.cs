@@ -180,6 +180,14 @@ public sealed class LarpUpdateService : ILarpUpdateService
 
             baseInstallation = baseResult.Value;
         }
+        else if (request.ReplaceBaseInstallation && !string.IsNullOrWhiteSpace(request.BaseInstallationId))
+        {
+            Result<LocalLarpInstallation> baseResult = await ResolveUpdateBaseAsync(request, cancellationToken).ConfigureAwait(false);
+            if (baseResult.IsSuccess && baseResult.Value.IsManaged)
+            {
+                baseInstallation = baseResult.Value;
+            }
+        }
 
         ReleaseAssetInfo package = selected.Value.Package;
         string stagingDir = Path.Combine(_paths.StagingDirectory, Guid.NewGuid().ToString("N"));
@@ -232,9 +240,10 @@ public sealed class LarpUpdateService : ILarpUpdateService
                 expected.Value,
                 baseInstallation?.Id);
 
-            Result<string> installed = baseInstallation is { IsManaged: false }
-                ? ApplyInPlace(payloadRoot, baseInstallation, runtime.PackageLayout, stagingDir)
-                : await InstallManagedAsync(payloadRoot, runtime, channel, baseInstallation, marker, stagingDir, cancellationToken).ConfigureAwait(false);
+            LocalLarpInstallation? updateBaseForInstall = request.Mode == RuntimeInstallMode.IncrementalUpdate ? baseInstallation : null;
+            Result<string> installed = updateBaseForInstall is { IsManaged: false }
+                ? ApplyInPlace(payloadRoot, updateBaseForInstall, runtime.PackageLayout, stagingDir)
+                : await InstallManagedAsync(payloadRoot, runtime, channel, updateBaseForInstall, marker, stagingDir, request.ReplaceBaseInstallation, cancellationToken).ConfigureAwait(false);
             if (installed.IsFailure)
             {
                 return Result<RuntimeInstallOutcome>.Failure(installed.Error!);
@@ -258,6 +267,15 @@ public sealed class LarpUpdateService : ILarpUpdateService
             if (activated.IsFailure)
             {
                 return Result<RuntimeInstallOutcome>.Failure(activated.Error!);
+            }
+
+            // FULL + overwrite: remove the replaced managed version only after the new one is installed and active.
+            if (request.Mode == RuntimeInstallMode.Full
+                && request.ReplaceBaseInstallation
+                && baseInstallation is { IsManaged: true }
+                && !string.Equals(baseInstallation.Id, installed.Value, StringComparison.OrdinalIgnoreCase))
+            {
+                await _runtimeManager.DeleteInstallationAsync(baseInstallation.Id, deleteData: false, cancellationToken).ConfigureAwait(false);
             }
 
             Result<IReadOnlyList<LocalLarpInstallation>> all = await _runtimeManager.GetInstallationsAsync(cancellationToken).ConfigureAwait(false);
@@ -335,8 +353,48 @@ public sealed class LarpUpdateService : ILarpUpdateService
         LocalLarpInstallation? baseInstallation,
         RuntimeInstallMarker marker,
         string stagingDir,
+        bool replaceBase,
         CancellationToken cancellationToken)
     {
+        string id = ManagedInstallationIds.Create(runtime, channel, marker.Tag);
+        string target = _paths.GetManagedInstallationDirectory(id)
+            ?? throw new InvalidOperationException($"Installation id '{id}' does not map to a folder.");
+
+        // Incremental UPDATE + overwrite: apply only new/changed files onto the existing managed base and rename it to the new tag.
+        if (baseInstallation is not null && replaceBase)
+        {
+            Result<string> inPlace = ApplyInPlace(payloadRoot, baseInstallation, runtime.PackageLayout, stagingDir);
+            if (inPlace.IsFailure)
+            {
+                return inPlace;
+            }
+
+            if (ResolvePackageRoot(baseInstallation.RootPath, runtime.PackageLayout.ExecutableRelativePaths) != baseInstallation.RootPath)
+            {
+                return Result<string>.Failure("runtime.package_invalid", "The updated installation has no larp executable.");
+            }
+
+            await RuntimeInstallMarkerFile.WriteAsync(baseInstallation.RootPath, marker, cancellationToken).ConfigureAwait(false);
+
+            if (!string.Equals(baseInstallation.Id, id, StringComparison.OrdinalIgnoreCase))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                if (Directory.Exists(target))
+                {
+                    string previous = Path.Combine(stagingDir, "previous");
+                    Directory.Move(target, previous);
+                    Directory.Move(baseInstallation.RootPath, target);
+                    CarryOverUserFiles(previous, target, runtime.PackageLayout.UserOverrideFile);
+                }
+                else
+                {
+                    Directory.Move(baseInstallation.RootPath, target);
+                }
+            }
+
+            return Result<string>.Success(id);
+        }
+
         string newRoot = payloadRoot;
         if (baseInstallation is not null)
         {
@@ -350,10 +408,6 @@ public sealed class LarpUpdateService : ILarpUpdateService
         }
 
         await RuntimeInstallMarkerFile.WriteAsync(newRoot, marker, cancellationToken).ConfigureAwait(false);
-
-        string id = ManagedInstallationIds.Create(runtime, channel, marker.Tag);
-        string target = _paths.GetManagedInstallationDirectory(id)
-            ?? throw new InvalidOperationException($"Installation id '{id}' does not map to a folder.");
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
 
         if (Directory.Exists(target))
