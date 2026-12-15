@@ -29,5 +29,6 @@
     <Content Include="Packaging\**" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\locales\*.json" Link="locales\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\runtimes-catalog\*.json" Link="runtimes-catalog\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\game-integrity-manifest.json" Link="game-integrity-manifest.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

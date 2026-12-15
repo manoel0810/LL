@@ -696,6 +696,50 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
     }
 
     [Fact]
+    public async Task PlayViewModel_VerifyGameIntegrity_PersistsReportAndShowsMismatches()
+    {
+        WorkspacePaths paths = new(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..")), _tempDir);
+        IGameIntegrityService integrity = Substitute.For<IGameIntegrityService>();
+        GameIntegrityReport failedReport = new(
+            new DateTimeOffset(2026, 12, 15, 22, 50, 0, TimeSpan.Zero),
+            @"A:\Game",
+            109,
+            107,
+            [
+                new GameFileMismatch("anim.rpf", GameFileIssueKind.HashMismatch, 100, 100, "a", "b"),
+                new GameFileMismatch("missing.rpf", GameFileIssueKind.Missing, 200, null, "c", null)
+            ]);
+        integrity.VerifyAsync(Arg.Any<string>(), Arg.Any<IProgress<GameIntegrityProgress>?>(), Arg.Any<CancellationToken>())
+            .Returns(Result<GameIntegrityReport>.Success(failedReport));
+
+        LauncherStateStore state = StateWithBundledCatalog();
+        PlayViewModel play = new(
+            Substitute.For<IHardwareDetector>(),
+            new SmartPresetEngine(),
+            Substitute.For<ILarpProcessRunner>(),
+            Substitute.For<ILarpRuntimeManager>(),
+            Substitute.For<ILarpUpdateService>(),
+            Substitute.For<ISelfUpdateService>(),
+            new CrashAdvisor(),
+            Substitute.For<IFileHasher>(),
+            new SaveBackupsViewModel(Substitute.For<ISaveBackupService>(), Substitute.For<IPlatformShell>(), TemplateResolver(), state),
+            TemplateResolver(),
+            state,
+            integrity);
+
+        play.GameExecutablePath = @"A:\Game\game_scarlett_master.exe";
+        await play.VerifyGameIntegrityAsync();
+
+        Assert.True(play.HasGameIntegrityReport);
+        Assert.False(play.IsGameIntegrityValid);
+        Assert.True(play.IsGameIntegrityInvalid);
+        Assert.True(play.HasGameIntegrityMismatches);
+        Assert.Equal(2, play.GameIntegrityMismatches.Count);
+        Assert.Equal("anim.rpf", play.GameIntegrityMismatches[0].RelativePath);
+        Assert.NotNull(state.LastGameIntegrityReport);
+    }
+
+    [Fact]
     public async Task GraphicsAndControls_FollowTheActiveRuntimesCapabilitiesAndExtraOptions()
     {
         LauncherStateStore state = StateWithBundledCatalog();
