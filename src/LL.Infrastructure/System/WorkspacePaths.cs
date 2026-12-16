@@ -13,6 +13,8 @@ public sealed record WorkspacePaths(string AppBaseDirectory, string WorkspaceDir
 
     public string BundledRuntimeCatalogDirectory => Path.Combine(AppBaseDirectory, "runtimes-catalog");
 
+    public string RemoteRuntimeCatalogDirectory => Path.Combine(WorkspaceDirectory, "runtimes-catalog-remote");
+
     public string UserRuntimeCatalogDirectory => Path.Combine(WorkspaceDirectory, "runtimes-catalog");
 
     public string BundledGameIntegrityManifestFilePath => Path.Combine(AppBaseDirectory, "game-integrity-manifest.json");

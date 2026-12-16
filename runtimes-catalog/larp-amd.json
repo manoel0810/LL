@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "larp-amd",
-  "down": false,
+  "down": true,
   "displayName": "larp-amd (iceboerg00)",
   "badgeShort": "larp-amd",
   "accentToken": "LlRuntimeLarpAmd",

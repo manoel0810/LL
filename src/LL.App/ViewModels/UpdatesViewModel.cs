@@ -24,6 +24,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
     private readonly ILocalizationService _localization;
     private readonly LauncherStateStore _state;
     private readonly IAppShutdown _shutdown;
+    private readonly IRuntimeCatalogSyncService? _catalogSync;
     private readonly RuntimeAdapterRegistry _adapters = RuntimeAdapterRegistry.CreateDefault();
 
     // Releases fetched for _fetchedRuntimeId; the visible list is this filtered by channel and RC choice.
@@ -31,6 +32,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
     private string? _fetchedRuntimeId;
     private bool _selfUpdateChecked;
     private bool _hasCheckedOnce;
+    private bool _catalogSyncedOnce;
     private readonly HashSet<string> _notFoundRuntimeIds = new(StringComparer.OrdinalIgnoreCase);
     private Error? _selfUpdateCheckError;
     private IReadOnlyList<LocalLarpInstallation> _installations = [];
@@ -45,7 +47,8 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         ISelfUpdateService selfUpdater,
         ILocalizationService localization,
         LauncherStateStore state,
-        IAppShutdown shutdown)
+        IAppShutdown shutdown,
+        IRuntimeCatalogSyncService? catalogSync = null)
     {
         ArgumentNullException.ThrowIfNull(larpUpdater);
         ArgumentNullException.ThrowIfNull(runtimeManager);
@@ -60,6 +63,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         _localization = localization;
         _state = state;
         _shutdown = shutdown;
+        _catalogSync = catalogSync;
 
         _statusKey = "updates.status_ready";
         _statusMessage = _localization.Translate(_statusKey);
@@ -442,6 +446,16 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         _hasCheckedOnce = true;
         try
         {
+            if (_catalogSync is not null && !_catalogSyncedOnce)
+            {
+                _catalogSyncedOnce = true;
+                Result<RuntimeCatalogSyncOutcome> syncResult = await _catalogSync.SyncAsync(cancellationToken).ConfigureAwait(true);
+                if (syncResult.IsSuccess && syncResult.Value.UpdatedFiles > 0)
+                {
+                    await _state.ReloadRuntimeCatalogAsync(cancellationToken).ConfigureAwait(true);
+                }
+            }
+
             await _state.EnsureRuntimeCatalogAsync(cancellationToken).ConfigureAwait(true);
             RebuildRuntimeOptions();
 

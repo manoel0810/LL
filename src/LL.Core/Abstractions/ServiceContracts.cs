@@ -264,3 +264,13 @@ public interface IPlatformShell
 
     public Task<Result> RevealPathAsync(string path, CancellationToken cancellationToken = default);
 }
+
+public sealed record RuntimeCatalogSyncOutcome(
+    int UpdatedFiles,
+    int UnchangedFiles,
+    IReadOnlyList<string> SkippedFiles);
+
+public interface IRuntimeCatalogSyncService
+{
+    public Task<Result<RuntimeCatalogSyncOutcome>> SyncAsync(CancellationToken cancellationToken = default);
+}

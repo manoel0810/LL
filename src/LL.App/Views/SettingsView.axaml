@@ -167,6 +167,10 @@
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
             <Button Classes="ll-secondary"
+                    IsEnabled="{Binding !IsSyncingCatalog}"
+                    Command="{Binding SyncRuntimeCatalogCommand}"
+                    Content="{loc:Tr settings.catalog_sync_online}" />
+            <Button Classes="ll-secondary"
                     ToolTip.Tip="{Binding UserCatalogDirectory}"
                     Command="{Binding OpenRuntimeCatalogFolderCommand}"
                     Content="{loc:Tr settings.catalog_open_folder}" />
@@ -193,6 +197,9 @@
                       <TextBlock FontWeight="SemiBold" VerticalAlignment="Center" ToolTip.Tip="{Binding Id}" Text="{Binding DisplayName}" />
                       <Border Classes="ll-experimental-badge" IsVisible="{Binding IsExperimental}">
                         <TextBlock Classes="ll-origin-label" Text="{loc:Tr runtime.badge_experimental}" />
+                      </Border>
+                      <Border Classes="ll-tag error" IsVisible="{Binding IsDown}">
+                        <TextBlock Classes="ll-tag-label" Text="{loc:Tr runtime.badge_down}" />
                       </Border>
                     </StackPanel>
                     <TextBlock Classes="ll-muted" FontSize="12" TextWrapping="Wrap" Text="{Binding ChannelsText}" />

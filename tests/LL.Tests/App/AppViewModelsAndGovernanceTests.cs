@@ -1153,7 +1153,7 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
     private LauncherStateStore StateWithBundledCatalog(bool includeNeo = false)
     {
         IRuntimeCatalogService catalog = Substitute.For<IRuntimeCatalogService>();
-        List<RuntimeManifest> manifests = [LoadBundledManifest(RuntimeIds.LarpAmd), LoadBundledManifest(RuntimeIds.LarpCity)];
+        List<RuntimeManifest> manifests = [LoadBundledManifest(RuntimeIds.LarpAmd) with { IsDown = false }, LoadBundledManifest(RuntimeIds.LarpCity)];
         if (includeNeo)
         {
             manifests.Insert(1, LoadBundledManifest(RuntimeIds.LarpCityNeo));
@@ -1256,6 +1256,10 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
     {
         string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
         WorkspacePaths paths = new(repoRoot, Path.Combine(_tempDir, "ws"));
+        Directory.CreateDirectory(paths.UserRuntimeCatalogDirectory);
+        string onlineLarpAmd = File.ReadAllText(Path.Combine(repoRoot, "runtimes-catalog", "larp-amd.json"))
+            .Replace("\"down\": true", "\"down\": false", StringComparison.Ordinal);
+        await File.WriteAllTextAsync(Path.Combine(paths.UserRuntimeCatalogDirectory, "larp-amd.json"), onlineLarpAmd);
         ServiceCollection services = new();
         LL.Infrastructure.DependencyInjection.ServiceCollectionExtensions.AddLlServices(services, paths);
 
@@ -1296,6 +1300,10 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         services.AddSingleton(updater);
         services.AddSingleton(selfUpdater);
         services.AddSingleton(runtimeManager);
+        IRuntimeCatalogSyncService catalogSync = Substitute.For<IRuntimeCatalogSyncService>();
+        catalogSync.SyncAsync(Arg.Any<CancellationToken>())
+            .Returns(Result<RuntimeCatalogSyncOutcome>.Success(new RuntimeCatalogSyncOutcome(0, 0, [])));
+        services.AddSingleton(catalogSync);
         services.AddSingleton(Substitute.For<IAppShutdown>());
         services.AddSingleton<LauncherStateStore>();
         services.AddSingleton<SaveBackupsViewModel>();

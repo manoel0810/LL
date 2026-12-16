@@ -54,6 +54,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ILocaleLoader, JsonLocaleLoader>();
         services.AddSingleton<IHardwareDetector, HardwareDetector>();
         services.AddSingleton<IRuntimeCatalogService, JsonRuntimeCatalogService>();
+        services.AddSingleton<IRuntimeCatalogSyncService, RuntimeCatalogSyncService>();
         services.AddSingleton<IRuntimeConfigStore>(sp => new RuntimeConfigStore(sp.GetRequiredService<WorkspacePaths>()));
         services.AddSingleton<IRuntimeOptionsStore, RuntimeOptionsStore>();
         services.AddSingleton(_ => RuntimeAdapterRegistry.CreateDefault());
