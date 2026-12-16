@@ -30,7 +30,7 @@ Running a `larp` build by hand means picking the right package for your GPU, ver
 
 | Runtime | Source | Channels | Notes |
 |---|---|---|---|
-| **larp-amd** | [iceboerg00/larp-amd](https://github.com/iceboerg00/larp-amd) (GitHub) | Windows | The original runtime and LL's default. |
+| **larp-amd** *DOWN - 404* | [iceboerg00/larp-amd](https://github.com/iceboerg00/larp-amd) (GitHub) | Windows | The original runtime and LL's default. |
 | **LarpCity** | [larpcity/larp](https://git.larpcity.xyz/larpcity/larp) (Forgejo) | Windows NVIDIA, Windows AMD, Windows Arc, Linux (Proton) | `FULL` and incremental `UPDATE` packages; Arc is release-candidate only for now. |
 | **LarpCity Neo** *(Experimental)* | [larpcity/larpcity-neo](https://git.larpcity.xyz/larpcity/larpcity-neo) (Forgejo) | Windows NVIDIA, Windows AMD | Test builds of a rewrite: `FULL` only, English only, fewer options. Never recommended by default. |
 | **MiniXS** *(Experimental)* *DOWN - 404* | [Androtim/MiniXS](https://github.com/Androtim/MiniXS) (GitHub) | Windows NVIDIA and AMD | A LarpCity fork tuned for low RAM/VRAM, published as a single `MiniXS.exe` (checked against its `MiniXS.exe.sha256`). After installing, LL runs `MiniXS.exe get-d3d12`, which downloads the Direct3D 12 Agility SDK from NuGet and checks its SHA-256. Never recommended by default. |
