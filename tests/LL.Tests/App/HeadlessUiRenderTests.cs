@@ -48,6 +48,11 @@ public sealed class HeadlessUiRenderTests
             ServiceCollection services = new();
             LL.Infrastructure.DependencyInjection.ServiceCollectionExtensions.AddLlServices(services, paths);
 
+            IRuntimeCatalogSyncService fakeCatalogSync = Substitute.For<IRuntimeCatalogSyncService>();
+            fakeCatalogSync.SyncAsync(Arg.Any<CancellationToken>())
+                .Returns(Result<RuntimeCatalogSyncOutcome>.Success(new RuntimeCatalogSyncOutcome(0, 0, [])));
+            services.AddSingleton(fakeCatalogSync);
+
             // Replace network release client with deterministic offline release stub for visual verification
             ILarpUpdateService fakeUpdater = Substitute.For<ILarpUpdateService>();
             IReadOnlyList<LarpReleaseInfo> fakeReleases =
@@ -423,6 +428,8 @@ public sealed class HeadlessUiRenderTests
 
             // Switch to Updates view and verify rendered Markdown blocks (without raw markdown tokens)
             mainVm.ToggleSidebar();
+            await mainVm.Updates.RefreshLocalStateAsync();
+            mainVm.Updates.SelectedRuntime = mainVm.Updates.RuntimeOptions.Single(static o => o.Manifest.Id == LL.Core.Runtimes.RuntimeIds.LarpCity);
             mainVm.NavigateTo(LauncherSection.Updates);
             PumpFrames();
             Assert.NotEmpty(mainVm.Updates.ChangelogBlocks);

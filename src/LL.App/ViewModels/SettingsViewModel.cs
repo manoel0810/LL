@@ -31,7 +31,8 @@ public sealed record RuntimeCatalogEntry(
     string ChannelsText,
     bool IsExperimental = false,
     string SourceText = "",
-    string? ProjectUrl = null)
+    string? ProjectUrl = null,
+    bool IsDown = false)
 {
     public bool HasProjectUrl => !string.IsNullOrWhiteSpace(ProjectUrl);
 }
@@ -48,6 +49,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private readonly WorkspacePaths _paths;
     private readonly IWorkspaceResetService? _reset;
     private readonly IAppShutdown? _shutdown;
+    private readonly IRuntimeCatalogSyncService? _catalogSync;
     private bool _isSyncing;
 
     /// <summary>Raised when the user asks to run the setup wizard again from Settings.</summary>
@@ -63,7 +65,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         LauncherStateStore state,
         WorkspacePaths paths,
         IWorkspaceResetService? reset = null,
-        IAppShutdown? shutdown = null)
+        IAppShutdown? shutdown = null,
+        IRuntimeCatalogSyncService? catalogSync = null)
     {
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(localeLoader);
@@ -78,6 +81,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _paths = paths;
         _reset = reset;
         _shutdown = shutdown;
+        _catalogSync = catalogSync;
 
         _workspaceDirectory = paths.WorkspaceDirectory;
         _compatibilityWrapperPath = state.CompatibilityWrapperPath;
@@ -215,6 +219,47 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     [ObservableProperty]
     private string _catalogStatus = string.Empty;
+
+    [ObservableProperty]
+    private bool _isSyncingCatalog;
+
+    /// <summary>Fetches updated runtime manifests from the online catalog repository and reloads the catalog.</summary>
+    [RelayCommand]
+    public async Task SyncRuntimeCatalogAsync(CancellationToken cancellationToken = default)
+    {
+        if (_catalogSync is null || IsSyncingCatalog)
+        {
+            return;
+        }
+
+        IsSyncingCatalog = true;
+        CatalogStatus = _localization.Translate("settings.catalog_syncing");
+        try
+        {
+            Result<RuntimeCatalogSyncOutcome> result = await _catalogSync.SyncAsync(cancellationToken).ConfigureAwait(true);
+            if (result.IsFailure)
+            {
+                CatalogStatus = _localization.Translate(
+                    "settings.catalog_sync_failed",
+                    new Dictionary<string, string> { ["reason"] = result.Error?.Message ?? string.Empty });
+                return;
+            }
+
+            await _state.ReloadRuntimeCatalogAsync(cancellationToken).ConfigureAwait(true);
+            RefreshRuntimeCatalog();
+            CatalogStatus = _localization.Translate(
+                "settings.catalog_synced",
+                new Dictionary<string, string>
+                {
+                    ["updated"] = result.Value.UpdatedFiles.ToString(CultureInfo.InvariantCulture),
+                    ["count"] = CatalogRuntimes.Count.ToString(CultureInfo.InvariantCulture)
+                });
+        }
+        finally
+        {
+            IsSyncingCatalog = false;
+        }
+    }
 
     /// <summary>Reads the catalog folders again, e.g. after the user drops a fork's manifest into the user folder.</summary>
     [RelayCommand]
@@ -404,7 +449,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
                 string.Join(", ", runtime.Channels.Select(c => RuntimeText.Channel(_localization, c))),
                 runtime.IsExperimental,
                 $"{runtime.Source.Owner}/{runtime.Source.Repository}",
-                ProjectUrlOf(runtime.Source)));
+                ProjectUrlOf(runtime.Source),
+                runtime.IsDown));
         }
 
         CatalogIssues.Clear();

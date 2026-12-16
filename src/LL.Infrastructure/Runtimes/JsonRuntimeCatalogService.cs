@@ -50,9 +50,10 @@ public sealed class JsonRuntimeCatalogService : IRuntimeCatalogService
 
             List<RuntimeCatalogIssue> issues = [];
             List<RuntimeManifest> bundled = await ReadFolderAsync(_paths.BundledRuntimeCatalogDirectory, isBuiltIn: true, issues, cancellationToken).ConfigureAwait(false);
+            List<RuntimeManifest> remote = await ReadFolderAsync(_paths.RemoteRuntimeCatalogDirectory, isBuiltIn: true, issues, cancellationToken).ConfigureAwait(false);
             List<RuntimeManifest> user = await ReadFolderAsync(_paths.UserRuntimeCatalogDirectory, isBuiltIn: false, issues, cancellationToken).ConfigureAwait(false);
 
-            RuntimeCatalogLoadReport report = new(RuntimeCatalog.Create(bundled, user), issues);
+            RuntimeCatalogLoadReport report = new(RuntimeCatalog.Create([.. bundled, .. remote], user), issues);
             _current = report;
             return report;
         }
