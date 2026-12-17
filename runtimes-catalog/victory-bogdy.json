@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "id": "victory-bogdy",
+  "down": false,
+  "displayName": "VIctory Bogdy (ByBogdy)",
+  "badgeShort": "Bogdy",
+  "adapterFamily": "generic-larp",
+  "experimental": true,
+  "source": {
+    "kind": "forgejo",
+    "baseUrl": "https://git.victorybogdy.com",
+    "owner": "victory-bogdy",
+    "repository": "victory-bogdy",
+    "homepageUrl": "https://git.victorybogdy.com/victory-bogdy/victory-bogdy"
+  },
+  "channels": [
+    {
+      "id": "windows-amd-nvidia",
+      "labelKey": "runtime_channel.windows_nvidia_amd",
+      "os": [
+        "Windows"
+      ],
+      "gpuVendors": [
+        "Amd",
+        "Nvidia"
+      ],
+      "fullAssetPattern": "^victory-bogdy-v\\d+\\.\\d+\\.\\d+-windows-x64-[a-z0-9-]+\\.zip\\.001$",
+      "updateAssetPattern": null,
+      "checksumAssetNames": [
+        "SHA256SUMS.txt"
+      ],
+      "tagIncludeRegex": "^v\\d+\\.\\d+\\.\\d+$"
+    }
+  ],
+  "packageLayout": {
+    "executableRelativePaths": [
+      "victory-amd.exe"
+    ],
+    "requiredDirectories": [
+      "scripts"
+    ],
+    "metadataFilesAny": [
+      "build-info.json"
+    ],
+    "isolatesCachePerRuntime": true,
+    "launch": {
+      "script": "scripts/PLAY_AMD.ps1",
+      "shell": "pwsh",
+      "arguments": [
+        "-GameDirectory",
+        "{gameDir}",
+        "-DataDirectory",
+        "{dataDir}",
+        "-CacheDirectory",
+        "{cacheDir}",
+        "-LogDirectory",
+        "{logsDir}",
+        "-NoConsole"
+      ]
+    }
+  },
+  "detectionSignatures": {
+    "priority": 125,
+    "markerFilesAny": [
+      "victory-amd.exe",
+      "scripts/PLAY_AMD.ps1"
+    ],
+    "buildTextRegex": "(?i)\\bVIctory\\s*Bogdy\\b",
+    "tagRegexFromFolder": "v\\d+\\.\\d+\\.\\d+"
+  },
+  "changelogRules": {
+    "fullRegex": "(?i)prepares?\\s+the\\s+shaders\\s+again|shaders\\s+are\\s+translated\\s+again|prepara\\s+de\\s+nuevo\\s+los\\s+shaders"
+  },
+  "capabilities": {
+    "supportsCardBudgetFlag": false,
+    "supportsLangFlag": false,
+    "supportsIncrementalUpdate": false,
+    "supportsNvProfilePathCheck": false,
+    "supportsUserEnvFile": false,
+    "supportsLinuxNativeWrapper": false,
+    "supportsDittoSrUpscaler": false,
+    "supportsReflexModes": false,
+    "supportsFrameGenMultiplier": false,
+    "supportsDualSenseTouchpad": false,
+    "supportsDualSenseHaptics": false
+  },
+  "extraOptions": []
+}
