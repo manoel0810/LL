@@ -565,6 +565,17 @@ Baseada na documentação oficial do LarpCity (`docs/environment-variables.md`, 
   - `metadataFilesAny` vazio em um catálogo quer dizer que nenhum arquivo de metadados é exigido para importar uma pasta local.
 - **Não conferido**: o `MiniXS.exe` de verdade não foi baixado nem executado (nos testes, um executor falso faz o papel do `get-d3d12`), e o jogo não foi aberto. `supportsNvProfilePathCheck` e `supportsUserEnvFile` ficaram desligados.
 
+**Avaliação: VIctory Bogdy (`git.victorybogdy.com/victory-bogdy/victory-bogdy`, experimental)**
+- Fork do VODKA/larp em Rust (GPL-3.0), focado em AMD Radeon; NVIDIA e Intel sem verificação em jogo. O projeto saiu de `git.gtahub.st/ByBogdy/victory-bogdy` (que fica só como histórico) para um Forgejo próprio, com os mesmos releases.
+- O repositório mistura releases: o motor (`v2.4.0`, `v2.5.0`), o launcher deles (`launcher-v*`), `engine-catalog` e `deps-v1`. O canal aceita só tags `vX.Y.Z`.
+- Cada release do motor traz o zip `victory-bogdy-vX.Y.Z-windows-x64-x86-64-v3.zip` dividido em partes de 48 MiB (`.zip.001` a `.004`), um `victory-amd.exe` solto e `SHA256SUMS.txt` com o hash do zip **inteiro** e do exe. O zip já traz `D3D12/`, `fsr/`, `xess/`, `SDL3.dll`, os shaders de substituição e `scripts/` (`PLAY_AMD.ps1`, `PREPARE_AMD.ps1`, `ENV_AMD.ps1`, `CHECK_DEPS_AMD.ps1`).
+- O motor lê `BOGDY_*` / `VICTORY_*` (as variáveis `LARP_*` foram renomeadas) e quem as define é o `scripts/PLAY_AMD.ps1` (PowerShell 7), conforme a placa. O script aceita `-GameDirectory`, `-DataDirectory`, `-CacheDirectory` e `-LogDirectory` e roda `victory-amd.exe run <título> --execute --console … -- -skipToIIS`.
+- **Implementado (2026-12-17)**: `runtimes-catalog/victory-bogdy.json` (família `generic-larp`, canal único `windows-amd-nvidia`, só FULL, `fullAssetPattern` na parte `.001`, detecção por `victory-amd.exe` / `scripts/PLAY_AMD.ps1` com prioridade 125). Mudanças no LL:
+  - Pacote em partes (`SplitArchiveParts`, `RuntimeAssetSelection.Parts`): baixa cada parte, junta na ordem e confere o SHA-256 do arquivo juntado. Parte faltando no meio é recusada (`runtime.split_parts_invalid`).
+  - `packageLayout.launch` (`RuntimeLaunchScript`): o LL inicia o script do próprio pacote em vez do programa, passando as pastas dele por tokens. Exige PowerShell 7 (`runner.pwsh_missing`) e Windows.
+  - Graphics e Controls avisam que as opções do LL não valem para esse runtime (o menu F10 do jogo é que manda).
+- **Não conferido**: o zip de verdade não foi baixado no CI (os testes montam um zip dividido com a mesma forma) e o jogo não foi aberto. A lista de releases e o `SHA256SUMS.txt` da v2.5.0 foram lidos ao vivo. O fechamento suave (Parar) atua no PowerShell, que não tem janela; o *Forçar parada* encerra a árvore inteira.
+
 **Ficou fora da M4**
 - Checagem `nv-profile` no Diagnóstico (`supportsNvProfilePathCheck`): precisa de elevação (UAC) e de confirmar os argumentos do `nv-profile` no pacote do LarpCity. Também não incluí `RuntimeId`/`ChannelId` no pacote de logs.
 - Modal "Adicionar fork do GitHub" (opcional no §6): hoje o fork entra copiando um `.json` para a pasta aberta pelo cartão e recarregando.

@@ -3,11 +3,24 @@ using LL.Core.Updates;
 
 namespace LL.Core.Runtimes;
 
-/// <summary>The package to download for a release and channel, plus the file that holds its SHA-256 (if any).</summary>
+/// <summary>
+/// The package to download for a release and channel, plus the file that holds its SHA-256 (if any).
+/// A package published in numbered parts (VIctory Bogdy: <c>victory-bogdy-v2.5.0-...zip.001</c> to <c>.004</c>) is
+/// described by <see cref="Package"/> as the joined file (its name, the parts' total size) and downloaded from
+/// <see cref="Parts"/>, in order; the checksum names the joined file.
+/// </summary>
 public sealed record RuntimeAssetSelection(
     ReleaseAssetInfo Package,
     RuntimeInstallMode Mode,
-    ReleaseAssetInfo? ChecksumAsset);
+    ReleaseAssetInfo? ChecksumAsset,
+    IReadOnlyList<ReleaseAssetInfo>? Parts = null)
+{
+    /// <summary>What to download, in order: the package itself, or its numbered parts.</summary>
+    public IReadOnlyList<ReleaseAssetInfo> Parts { get; init; } = Parts ?? [Package];
+
+    /// <summary>True when the package is joined from several downloaded parts.</summary>
+    public bool IsSplit => Parts.Count > 1;
+}
 
 /// <summary>Manifest-driven release filtering and asset choice shared by every adapter family.</summary>
 public static class RuntimeReleaseMatcher
@@ -69,6 +82,7 @@ public static class RuntimeReleaseMatcher
         ReleaseAssetInfo[] matches = [.. release.Assets.Where(a => RuntimePatterns.IsMatch(pattern, a.Name))];
         return matches.Length switch
         {
+            1 when SplitArchiveParts.JoinedName(matches[0].Name) is not null => SelectSplit(channel, release, matches[0], mode),
             1 => Result<RuntimeAssetSelection>.Success(new RuntimeAssetSelection(matches[0], mode, FindChecksumAsset(channel, release, matches[0]))),
             0 => Result<RuntimeAssetSelection>.Failure(
                 "runtime.asset_not_found",
@@ -91,6 +105,27 @@ public static class RuntimeReleaseMatcher
         }
 
         return release.Assets.FirstOrDefault(a => a.Name.Equals($"{package.Name}.sha256", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>A first part (<c>&lt;name&gt;.001</c>) brings every numbered part of <c>&lt;name&gt;</c> with it.</summary>
+    private static Result<RuntimeAssetSelection> SelectSplit(
+        RuntimeChannelSpec channel,
+        LarpReleaseInfo release,
+        ReleaseAssetInfo firstPart,
+        RuntimeInstallMode mode)
+    {
+        Result<IReadOnlyList<ReleaseAssetInfo>> parts = SplitArchiveParts.Collect(release, firstPart);
+        if (parts.IsFailure)
+        {
+            return Result<RuntimeAssetSelection>.Failure(parts.Error!);
+        }
+
+        ReleaseAssetInfo joined = new(
+            SplitArchiveParts.JoinedName(firstPart.Name)!,
+            parts.Value.Sum(static p => p.SizeBytes),
+            firstPart.DownloadUrl);
+        return Result<RuntimeAssetSelection>.Success(
+            new RuntimeAssetSelection(joined, mode, FindChecksumAsset(channel, release, joined), parts.Value));
     }
 
     private static string ModeLabel(RuntimeInstallMode mode) => mode == RuntimeInstallMode.Full ? "FULL" : "UPDATE";

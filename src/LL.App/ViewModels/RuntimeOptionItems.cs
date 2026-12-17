@@ -9,7 +9,7 @@ using LL.Core.Runtimes;
 namespace LL.App.ViewModels;
 
 /// <summary>The runtime (and channel) a settings screen is configuring, shown as a pill above it.</summary>
-public sealed record RuntimeBadge(string RuntimeId, string RuntimeLabel, string? ChannelLabel, bool IsExperimental = false)
+public sealed record RuntimeBadge(string RuntimeId, string RuntimeLabel, string? ChannelLabel, bool IsExperimental = false, bool UsesOwnSettings = false)
 {
     public bool HasChannel => !string.IsNullOrEmpty(ChannelLabel);
 
@@ -19,6 +19,9 @@ public sealed record RuntimeBadge(string RuntimeId, string RuntimeLabel, string?
 
     public bool IsCustomRuntime => !IsLarpCity && !IsLarpAmd;
 
+    // UsesOwnSettings: the runtime is started by its own script (VIctory Bogdy), which does not read LL's LARP_*
+    // settings; the Graphics and Controls pages say so.
+
     /// <summary>The active installation's runtime; <c>larp-amd</c> when nothing is active or the catalog is not loaded.</summary>
     public static RuntimeBadge ForActive(ILocalizationService localization, LauncherStateStore state)
     {
@@ -27,11 +30,17 @@ public sealed record RuntimeBadge(string RuntimeId, string RuntimeLabel, string?
         if (state.ActiveInstallation is { } installation)
         {
             InstallationChoice described = RuntimeText.Describe(localization, state.RuntimeCatalog, installation);
-            return new RuntimeBadge(installation.RuntimeId, described.RuntimeLabel, described.ChannelLabel, described.IsExperimental);
+            bool ownSettings = state.RuntimeCatalog?.Find(installation.RuntimeId)?.PackageLayout.Launch is not null;
+            return new RuntimeBadge(installation.RuntimeId, described.RuntimeLabel, described.ChannelLabel, described.IsExperimental, ownSettings);
         }
 
         RuntimeManifest? runtime = state.RuntimeCatalog?.Find(state.ActiveRuntimeId);
-        return new RuntimeBadge(state.ActiveRuntimeId, runtime?.BadgeShort ?? state.ActiveRuntimeId, null, runtime?.IsExperimental ?? false);
+        return new RuntimeBadge(
+            state.ActiveRuntimeId,
+            runtime?.BadgeShort ?? state.ActiveRuntimeId,
+            null,
+            runtime?.IsExperimental ?? false,
+            runtime?.PackageLayout.Launch is not null);
     }
 }
 

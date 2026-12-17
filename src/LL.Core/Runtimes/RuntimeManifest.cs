@@ -19,6 +19,12 @@ public static class RuntimeIds
 
     /// <summary><c>Androtim/MiniXS</c>: a LarpCity fork published as a bare <c>MiniXS.exe</c> that fetches its own Agility SDK.</summary>
     public const string MiniXS = "minixs";
+
+    /// <summary>
+    /// <c>victory-bogdy/victory-bogdy</c> (<c>git.victorybogdy.com</c>, formerly <c>git.gtahub.st/ByBogdy</c>): a VODKA/larp
+    /// fork published as a zip in numbered parts and started by its own <c>scripts/PLAY_AMD.ps1</c> in PowerShell 7.
+    /// </summary>
+    public const string VictoryBogdy = "victory-bogdy";
 }
 
 /// <summary>Which adapter interprets a runtime's packages and changelogs (ADR-007, level 2).</summary>
@@ -109,7 +115,8 @@ public sealed record RuntimePackageLayout(
     IReadOnlyList<string> MetadataFilesAny,
     string? UserOverrideFile = null,
     bool IsolatesCachePerRuntime = true,
-    RuntimeSetupStep? Setup = null);
+    RuntimeSetupStep? Setup = null,
+    RuntimeLaunchScript? Launch = null);
 
 /// <summary>
 /// A script the package ships to fetch what its zip leaves out (VODKA's <c>scripts/get-runtimes.ps1</c> downloads the
@@ -129,6 +136,40 @@ public sealed record RuntimeSetupStep(
 
     /// <summary>True when the step runs a program of the package rather than a PowerShell script.</summary>
     public bool RunsProgram => ScriptRelativePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>The PowerShell a package's start script runs in.</summary>
+public enum RuntimeScriptShell
+{
+    /// <summary>PowerShell 7 (<c>pwsh.exe</c>), which the user installs; VIctory Bogdy's scripts need it.</summary>
+    PowerShell7 = 0,
+
+    /// <summary>Windows PowerShell 5.1 (<c>powershell.exe</c>), part of Windows.</summary>
+    WindowsPowerShell = 1
+}
+
+/// <summary>
+/// A package that is started by its own script rather than by LL calling its program (VIctory Bogdy:
+/// <c>scripts/PLAY_AMD.ps1</c>, which sets the engine's <c>BOGDY_*</c> switches for the graphics card and then runs
+/// <c>victory-amd.exe run ... --execute</c>). LL runs the script, from a package whose SHA-256 it verified, with the
+/// installation as working folder and <see cref="Arguments"/> after <c>-File &lt;script&gt;</c>. An argument that is
+/// exactly one of the tokens becomes that folder: the game's, the shared saves, the runtime's shader cache, LL's logs
+/// or the installation itself.
+/// </summary>
+public sealed record RuntimeLaunchScript(
+    string ScriptRelativePath,
+    IReadOnlyList<string> Arguments,
+    RuntimeScriptShell Shell = RuntimeScriptShell.PowerShell7)
+{
+    public const string GameDirectoryToken = "{gameDir}";
+    public const string DataDirectoryToken = "{dataDir}";
+    public const string CacheDirectoryToken = "{cacheDir}";
+    public const string LogsDirectoryToken = "{logsDir}";
+    public const string InstallDirectoryToken = RuntimeSetupStep.InstallDirectoryToken;
+
+    /// <summary>Every token an argument may be.</summary>
+    public static IReadOnlyList<string> Tokens { get; } =
+        [GameDirectoryToken, DataDirectoryToken, CacheDirectoryToken, LogsDirectoryToken, InstallDirectoryToken];
 }
 
 /// <summary>How to recognise a local folder of this runtime that the user imported.</summary>

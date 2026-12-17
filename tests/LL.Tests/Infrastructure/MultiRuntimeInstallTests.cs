@@ -1070,6 +1070,133 @@ public sealed class MultiRuntimeInstallTests : IDisposable
         ["Larp/FRAME-GENERATION.md"] = "fg"
     };
 
+    /// <summary>
+    /// The real VIctory Bogdy v2.5.0 release shape: the package zip split byte for byte into numbered parts (listed out of
+    /// order), <c>SHA256SUMS.txt</c> naming the joined zip, and a loose <c>victory-amd.exe</c> LL must not pick.
+    /// </summary>
+    private LarpReleaseInfo VictoryRelease(int parts = 3, string? publishedDigest = null, Action<List<byte[]>>? tamper = null)
+    {
+        const string zipName = "victory-bogdy-v2.5.0-windows-x64-x86-64-v3.zip";
+        (string url, string sha) = Package("victory", new Dictionary<string, string>
+        {
+            ["victory-amd.exe"] = "victory-2.5.0",
+            ["build-info.json"] = "{\"cpuTarget\": \"x86-64-v3\"}",
+            ["scripts/PLAY_AMD.ps1"] = "param([string]$GameDirectory)",
+            ["scripts/ENV_AMD.ps1"] = "function Set-BogdyEngineEnvironment {}",
+            ["D3D12/D3D12Core.dll"] = "agility",
+            ["fsr/amd_fidelityfx_loader_dx12.dll"] = "fsr",
+            ["PLAY.cmd"] = "@echo off"
+        });
+        byte[] bytes = File.ReadAllBytes(_downloads[url]);
+        int size = (bytes.Length + parts - 1) / parts;
+        List<byte[]> chunks = [.. Enumerable.Range(0, parts).Select(i => bytes.Skip(i * size).Take(size).ToArray())];
+        tamper?.Invoke(chunks);
+
+        List<ReleaseAssetInfo> assets = [];
+        for (int i = chunks.Count - 1; i >= 0; i--)
+        {
+            string partName = $"{zipName}.{i + 1:000}";
+            string file = Path.Combine(_tempDir, "packages", $"{partName}-{Guid.NewGuid():N}");
+            File.WriteAllBytes(file, chunks[i]);
+            string partUrl = $"https://git.victorybogdy.com/download/v2.5.0/{partName}";
+            _downloads[partUrl] = file;
+            assets.Add(new ReleaseAssetInfo(partName, chunks[i].Length, partUrl));
+        }
+
+        _texts["https://git.victorybogdy.com/download/v2.5.0/SHA256SUMS.txt"] = $"{publishedDigest ?? sha}  {zipName}\n{new string('c', 64)}  victory-amd.exe\n";
+        assets.Add(new ReleaseAssetInfo("SHA256SUMS.txt", 195, "https://git.victorybogdy.com/download/v2.5.0/SHA256SUMS.txt"));
+        assets.Add(new ReleaseAssetInfo("victory-amd.exe", 30106624, "https://git.victorybogdy.com/download/v2.5.0/victory-amd.exe"));
+        return new LarpReleaseInfo("v2.5.0", "VIctory Bogdy V2.5.0", DateTimeOffset.UtcNow, string.Empty, assets, RuntimeId: RuntimeIds.VictoryBogdy);
+    }
+
+    [Fact]
+    public async Task Full_VictoryBogdy_JoinsTheNumberedPartsVerifiesTheJoinedZipAndInstalls()
+    {
+        RuntimeManifest victory = RuntimeTestData.LoadBundled(RuntimeIds.VictoryBogdy);
+        List<double> progress = [];
+
+        Result<RuntimeInstallOutcome> result = await _updater.InstallReleaseAsync(
+            new RuntimeInstallRequest(victory, victory.Channels[0], VictoryRelease(parts: 4), RuntimeInstallMode.Full),
+            new SyncDoubleProgress(progress.Add));
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        LocalLarpInstallation installed = result.Value.Installation;
+        Assert.Equal("victory-bogdy/v2.5.0", installed.Id);
+        Assert.Equal(Path.Combine(installed.RootPath, "victory-amd.exe"), installed.ExecutablePath);
+        Assert.Equal("victory-2.5.0", await File.ReadAllTextAsync(installed.ExecutablePath));
+        Assert.True(File.Exists(Path.Combine(installed.RootPath, "scripts", "PLAY_AMD.ps1")));
+        Assert.Equal("victory-bogdy-v2.5.0-windows-x64-x86-64-v3.zip", result.Value.PackageAssetName);
+        Assert.Equal(_paths.DataDirectory, installed.DataDirectoryPath);
+        Assert.Equal(1.0, progress[^1]);
+        Assert.Equal(progress.Order(), progress); // never goes back between parts
+        Assert.False(Directory.Exists(_paths.StagingDirectory) && Directory.EnumerateFileSystemEntries(_paths.StagingDirectory).Any());
+    }
+
+    [Fact]
+    public async Task Full_VictoryBogdy_RefusesWhenAPartIsDamaged()
+    {
+        RuntimeManifest victory = RuntimeTestData.LoadBundled(RuntimeIds.VictoryBogdy);
+        LarpReleaseInfo release = VictoryRelease(tamper: static chunks => chunks[1][0] ^= 0xFF);
+
+        Result<RuntimeInstallOutcome> result = await _updater.InstallReleaseAsync(
+            new RuntimeInstallRequest(victory, victory.Channels[0], release, RuntimeInstallMode.Full));
+
+        Assert.True(result.IsFailure);
+        Assert.DoesNotContain((await _manager.GetInstallationsAsync()).Value, static i => i.RuntimeId == RuntimeIds.VictoryBogdy);
+    }
+
+    [Fact]
+    public async Task VictoryBogdy_StartsThroughItsOwnScriptWithLLsFolders()
+    {
+        RuntimeManifest victory = RuntimeTestData.LoadBundled(RuntimeIds.VictoryBogdy);
+        Result<RuntimeInstallOutcome> installed = await _updater.InstallReleaseAsync(
+            new RuntimeInstallRequest(victory, victory.Channels[0], VictoryRelease(), RuntimeInstallMode.Full));
+        Assert.True(installed.IsSuccess, installed.Error?.Message);
+        string root = installed.Value.Installation.RootPath;
+
+        string gameDir = Path.Combine(_tempDir, "game");
+        Directory.CreateDirectory(gameDir);
+        await File.WriteAllTextAsync(Path.Combine(gameDir, LarpConfigMapper.TitleExecutableName), "stub");
+        IProcessExecutor executor = Substitute.For<IProcessExecutor>();
+        ProcessStartSpec? spec = null;
+        executor.RunAsync(Arg.Do<ProcessStartSpec>(s => spec = s), Arg.Any<IProgress<string>?>(), Arg.Any<CancellationToken>())
+            .Returns(Result<ProcessExecutionResult>.Success(new ProcessExecutionResult(0, string.Empty, string.Empty)));
+        LarpProcessRunner runner = new(executor, _paths, new LarpRunnerOptions("/usr/bin/wine"), _manager, new JsonRuntimeCatalogService(_paths));
+
+        Result<LarpRunOutcome> run = await runner.RunAsync(
+            installed.Value.Installation.Id,
+            LarpConfigMapper.BuildInvocationPlan(LaunchProfile.Default, gameDir).Value);
+
+        if (!OperatingSystem.IsWindows())
+        {
+            // The script is a Windows start: never handed to the Wine wrapper as if it were larp.exe.
+            Assert.True(run.IsFailure);
+            Assert.Equal("runner.script_launch_unsupported", run.Error!.Code);
+            Assert.Null(spec);
+            return;
+        }
+
+        if (PowerShellLocator.Find(RuntimeScriptShell.PowerShell7) is null)
+        {
+            Assert.Equal("runner.pwsh_missing", run.Error?.Code);
+            return;
+        }
+
+        Assert.True(run.IsSuccess, run.Error?.Message);
+        Assert.EndsWith("pwsh.exe", spec!.FileName, StringComparison.OrdinalIgnoreCase);
+        string[] args = [.. spec.Arguments];
+        Assert.Equal(Path.Combine(root, "scripts", "PLAY_AMD.ps1"), args[Array.IndexOf(args, "-File") + 1]);
+        Assert.Equal(gameDir, args[Array.IndexOf(args, "-GameDirectory") + 1]);
+        Assert.Equal(_paths.DataDirectory.TrimEnd(Path.DirectorySeparatorChar), args[Array.IndexOf(args, "-DataDirectory") + 1]);
+        Assert.Equal(_paths.GetRuntimeCacheDirectory(RuntimeIds.VictoryBogdy).TrimEnd(Path.DirectorySeparatorChar), args[Array.IndexOf(args, "-CacheDirectory") + 1]);
+        Assert.Equal(root, spec.WorkingDirectory!.TrimEnd(Path.DirectorySeparatorChar));
+    }
+
+    private sealed class SyncDoubleProgress(Action<double> report) : IProgress<double>
+    {
+        public void Report(double value) => report(value);
+    }
+
     /// <summary>Writes a zip with the given entries, registers it for download and returns its URL and SHA-256.</summary>
     private (string Url, string Sha256) Package(string name, Dictionary<string, string> entries)
     {

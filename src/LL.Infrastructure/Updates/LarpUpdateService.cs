@@ -203,7 +203,7 @@ public sealed class LarpUpdateService : ILarpUpdateService
             }
 
             string zipPath = Path.Combine(stagingDir, ManagedInstallationIds.ToSegment(package.Name));
-            Result download = await _releaseClient.DownloadFileAsync(package.DownloadUrl, zipPath, progress, cancellationToken).ConfigureAwait(false);
+            Result download = await DownloadPackageAsync(selected.Value, zipPath, progress, cancellationToken).ConfigureAwait(false);
             if (download.IsFailure)
             {
                 return Result<RuntimeInstallOutcome>.Failure(download.Error!);
@@ -299,6 +299,52 @@ public sealed class LarpUpdateService : ILarpUpdateService
         {
             TryDeleteDirectory(stagingDir);
         }
+    }
+
+    /// <summary>
+    /// Downloads the package to <paramref name="destination"/>. A package in numbered parts is downloaded part by part
+    /// (progress weighted by size) and joined in order; the joined file is what the SHA-256 is checked against.
+    /// </summary>
+    private async Task<Result> DownloadPackageAsync(
+        RuntimeAssetSelection selection,
+        string destination,
+        IProgress<double>? progress,
+        CancellationToken cancellationToken)
+    {
+        if (!selection.IsSplit)
+        {
+            return await _releaseClient.DownloadFileAsync(selection.Package.DownloadUrl, destination, progress, cancellationToken).ConfigureAwait(false);
+        }
+
+        long total = Math.Max(1, selection.Parts.Sum(static p => Math.Max(0, p.SizeBytes)));
+        long done = 0;
+        string partPath = destination + ".part";
+        await using FileStream joined = new(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 20, useAsync: true);
+        foreach (ReleaseAssetInfo part in selection.Parts)
+        {
+            long before = done;
+            long size = Math.Max(0, part.SizeBytes);
+            IProgress<double>? partProgress = progress is null
+                ? null
+                : new PartProgress(progress, before, size, total);
+
+            Result downloaded = await _releaseClient.DownloadFileAsync(part.DownloadUrl, partPath, partProgress, cancellationToken).ConfigureAwait(false);
+            if (downloaded.IsFailure)
+            {
+                return downloaded;
+            }
+
+            await using (FileStream input = new(partPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, useAsync: true))
+            {
+                await input.CopyToAsync(joined, cancellationToken).ConfigureAwait(false);
+            }
+
+            File.Delete(partPath);
+            done += size;
+        }
+
+        progress?.Report(1.0);
+        return Result.Success();
     }
 
     /// <summary>An UPDATE goes on an installation of the same runtime and channel; a local folder only with explicit consent.</summary>
@@ -757,5 +803,11 @@ public sealed class LarpUpdateService : ILarpUpdateService
         {
             // Best-effort cleanup of staging directory.
         }
+    }
+
+    /// <summary>One part's 0..1 progress as the whole package's, reported on the caller's thread.</summary>
+    private sealed class PartProgress(IProgress<double> whole, long before, long size, long total) : IProgress<double>
+    {
+        public void Report(double value) => whole.Report(Math.Clamp((before + (value * size)) / total, 0.0, 1.0));
     }
 }

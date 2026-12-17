@@ -489,7 +489,7 @@ public sealed class HeadlessUiRenderTests
             PumpFrames();
 
             // M4: runtime catalog card (every bundled runtime, no skipped files)
-            Assert.Equal(5, mainVm.Settings.CatalogRuntimes.Count);
+            Assert.Equal(6, mainVm.Settings.CatalogRuntimes.Count);
             Assert.False(mainVm.Settings.HasCatalogIssues);
             sv.ScrollToEnd();
             PumpFrames();

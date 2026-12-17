@@ -279,7 +279,48 @@ public static partial class RuntimeManifestParser
             dto.MetadataFilesAny ?? [],
             NullIfBlank(dto.UserOverrideFile),
             dto.IsolatesCachePerRuntime ?? true,
-            MapSetup(dto.Setup, executables, errors));
+            MapSetup(dto.Setup, executables, errors),
+            MapLaunch(dto.Launch, errors));
+    }
+
+    private static RuntimeLaunchScript? MapLaunch(LaunchDto? dto, List<string> errors)
+    {
+        if (dto is null)
+        {
+            return null;
+        }
+
+        string script = dto.Script ?? string.Empty;
+        ValidateRelativePaths([script], "packageLayout.launch.script", errors);
+        if (!script.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase))
+        {
+            errors.Add("packageLayout.launch.script must be a PowerShell script (.ps1) inside the package");
+        }
+
+        RuntimeScriptShell shell = RuntimeScriptShell.PowerShell7;
+        switch (dto.Shell?.Trim().ToLowerInvariant())
+        {
+            case null or "" or "pwsh":
+                break;
+            case "powershell":
+                shell = RuntimeScriptShell.WindowsPowerShell;
+                break;
+            default:
+                errors.Add($"packageLayout.launch.shell '{dto.Shell}' must be pwsh or powershell");
+                break;
+        }
+
+        // Plain switches and values, or a folder token: nothing a shell could read as code.
+        List<string> arguments = dto.Arguments ?? [];
+        foreach (string argument in arguments)
+        {
+            if (!RuntimeLaunchScript.Tokens.Contains(argument, StringComparer.Ordinal) && !SetupArgumentRegex().IsMatch(argument))
+            {
+                errors.Add($"packageLayout.launch.arguments entry '{argument}' may only hold letters, digits and - _ . , or be one of {string.Join(", ", RuntimeLaunchScript.Tokens)}");
+            }
+        }
+
+        return new RuntimeLaunchScript(script, arguments, shell);
     }
 
     private static RuntimeSetupStep? MapSetup(SetupDto? dto, IReadOnlyList<string> executables, List<string> errors)
@@ -579,6 +620,14 @@ public static partial class RuntimeManifestParser
         public string? UserOverrideFile { get; set; }
         public bool? IsolatesCachePerRuntime { get; set; }
         public SetupDto? Setup { get; set; }
+        public LaunchDto? Launch { get; set; }
+    }
+
+    private sealed class LaunchDto
+    {
+        public string? Script { get; set; }
+        public string? Shell { get; set; }
+        public List<string>? Arguments { get; set; }
     }
 
     private sealed class SetupDto
