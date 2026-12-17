@@ -166,7 +166,22 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
         string targetExecutable;
         List<string> finalArgs;
 
-        if (OperatingSystem.IsWindows())
+        if (launchedManifest?.PackageLayout.Launch is { } launchScript)
+        {
+            // Started by the package's own script (VIctory Bogdy: scripts/PLAY_AMD.ps1 in PowerShell 7), which sets
+            // the engine's own switches; LL hands it the game, saves, cache and log folders.
+            Result<(string Shell, List<string> Arguments)> scripted = PlanScriptLaunch(launchScript, layout, titleExecutable);
+            if (scripted.IsFailure)
+            {
+                return Result<LarpRunOutcome>.Failure(scripted.Error!);
+            }
+
+            Directory.CreateDirectory(layout.LogsDirectory);
+            targetExecutable = scripted.Value.Shell;
+            finalArgs = scripted.Value.Arguments;
+            outputLog?.Report($"[LL] {Path.GetFileName(targetExecutable)} {launchScript.ScriptRelativePath} {string.Join(' ', finalArgs.SkipWhile(a => a != "-File").Skip(2))}");
+        }
+        else if (OperatingSystem.IsWindows())
         {
             targetExecutable = layout.LarpExe;
             finalArgs = [.. invocationPlan.Arguments];
@@ -228,6 +243,41 @@ public sealed partial class LarpProcessRunner : ILarpProcessRunner
             : FindLastErrorLine(execResult.Value.StandardOutput, execResult.Value.StandardError);
 
         return Result<LarpRunOutcome>.Success(new LarpRunOutcome(execResult.Value.ExitCode, logPath, lastError));
+    }
+
+    /// <summary>The PowerShell and its arguments that run the package's start script with LL's folders.</summary>
+    private static Result<(string Shell, List<string> Arguments)> PlanScriptLaunch(
+        RuntimeLaunchScript launch,
+        LaunchLayout layout,
+        string? titleExecutable)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return Result<(string, List<string>)>.Failure(
+                "runner.script_launch_unsupported",
+                $"This runtime is started by its Windows script '{launch.ScriptRelativePath}', which LL runs only on Windows.");
+        }
+
+        string root = Path.GetFullPath(layout.RootPath).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        string script = Path.GetFullPath(Path.Combine(root, launch.ScriptRelativePath.Replace('/', Path.DirectorySeparatorChar)));
+        if (!script.StartsWith(root, StringComparison.OrdinalIgnoreCase) || !File.Exists(script))
+        {
+            return Result<(string, List<string>)>.Failure(
+                "runner.executable_not_found",
+                $"The start script '{launch.ScriptRelativePath}' is missing from '{layout.RootPath}'.");
+        }
+
+        string? shell = PowerShellLocator.Find(launch.Shell);
+        if (shell is null)
+        {
+            return Result<(string, List<string>)>.Failure(
+                "runner.pwsh_missing",
+                "PowerShell 7 (pwsh.exe) is required to start this runtime. Install it with: winget install --id Microsoft.PowerShell");
+        }
+
+        string gameDirectory = Path.GetDirectoryName(titleExecutable ?? string.Empty) ?? string.Empty;
+        RuntimeScriptFolders folders = new(root, gameDirectory, layout.DataDirectory, layout.CacheDirectory, layout.LogsDirectory);
+        return Result<(string, List<string>)>.Success((shell, [.. RuntimeScriptLaunchPlanner.BuildArguments(launch, script, folders)]));
     }
 
     public async Task<Result> RequestCloseAsync(int processId, CancellationToken cancellationToken = default)

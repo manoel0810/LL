@@ -38,6 +38,7 @@
           </Border>
         </StackPanel>
         <TextBlock Classes="ll-muted" FontSize="12" TextWrapping="Wrap" Text="{loc:Tr settings_context.autosave_note}" />
+        <TextBlock Classes="ll-muted" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding ActiveRuntime.UsesOwnSettings}" Text="{loc:Tr settings_context.own_settings_note}" />
       </StackPanel>
     </Border>
 

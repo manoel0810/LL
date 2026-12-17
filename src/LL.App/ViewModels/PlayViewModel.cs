@@ -1010,6 +1010,12 @@ public sealed partial class PlayViewModel : ViewModelBase
                     return;
                 }
 
+                if (runResult.Error?.Code == "runner.pwsh_missing")
+                {
+                    SetStatus("play.status_pwsh_missing");
+                    return;
+                }
+
                 SetStatus(
                     "play.status_launch_failed",
                     new Dictionary<string, string> { ["message"] = runResult.Error?.Message ?? string.Empty });
