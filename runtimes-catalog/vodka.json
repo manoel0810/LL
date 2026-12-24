@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "vodka",
-  "down": false,
+  "down": true,
   "displayName": "VODKA (skuza-oss)",
   "badgeShort": "VODKA",
   "adapterFamily": "generic-larp",
