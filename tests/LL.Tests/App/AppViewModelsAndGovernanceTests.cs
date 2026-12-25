@@ -37,16 +37,21 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         }
 
         // Fire-and-forget auto-saves from LauncherStateStore may still be flushing their .tmp file on Windows.
-        for (int attempt = 0; attempt < 15; attempt++)
+        for (int attempt = 0; attempt < 20; attempt++)
         {
             try
             {
                 Directory.Delete(_tempDir, recursive: true);
                 return;
             }
-            catch (IOException) when (attempt < 14)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Thread.Sleep(40);
+                if (attempt == 19)
+                {
+                    return;
+                }
+
+                Thread.Sleep(100);
             }
         }
     }
@@ -1873,7 +1878,7 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
     }
 
     [Fact]
-    public void MainWindow_FirstRunWizard_OpensFromSettingsAndCloseMarksCompleted()
+    public async Task MainWindow_FirstRunWizard_OpensFromSettingsAndCloseMarksCompleted()
     {
         WorkspacePaths paths = new(Path.Combine(_tempDir, "app"), Path.Combine(_tempDir, "ws"));
         using ServiceProvider provider = global::LL.App.App.BuildServiceProvider(paths);
@@ -1883,6 +1888,8 @@ public sealed partial class AppViewModelsAndGovernanceTests : IDisposable
         mainVm.Settings.OpenSetupWizard();
         Assert.True(mainVm.Wizard.IsOpen);
         mainVm.Wizard.Close();
-        Assert.True(provider.GetRequiredService<LauncherStateStore>().FirstRunWizardCompleted);
+        LauncherStateStore state = provider.GetRequiredService<LauncherStateStore>();
+        Assert.True(state.FirstRunWizardCompleted);
+        await state.SaveUserSettingsAsync();
     }
 }
