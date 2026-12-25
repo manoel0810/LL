@@ -18,7 +18,7 @@ use crate::isolation::ProvisionedEnvironment;
 use crate::platform;
 use crate::workspace::resolve_game_executable;
 
-const CLOSE_GRACE: Duration = Duration::from_secs(5);
+const CLOSE_GRACE: Duration = Duration::from_secs(4);
 const MAX_USER_ENV_BYTES: u64 = 64 * 1024;
 
 #[derive(Debug, Clone, Serialize)]
@@ -350,7 +350,7 @@ struct ActiveSession {
     snapshot: SessionSnapshot,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct SessionManager {
     inner: Arc<Mutex<Option<ActiveSession>>>,
     last_snapshot: Arc<Mutex<SessionSnapshot>>,
@@ -524,19 +524,28 @@ impl SessionManager {
         };
 
         let pid = child_arc.lock().expect("lock").id();
-        let closed_gracefully = platform::request_graceful_close(pid);
-        let deadline = Instant::now() + if closed_gracefully { CLOSE_GRACE } else { Duration::ZERO };
+        let closed_gracefully = platform::request_graceful_close_tree(pid);
+        let deadline = Instant::now()
+            + if closed_gracefully {
+                CLOSE_GRACE
+            } else {
+                Duration::ZERO
+            };
 
         while Instant::now() < deadline {
             if child_arc.lock().expect("lock").try_wait()?.is_some() {
+                // Ensure any detached descendants spawned by scripts/launchers are cleaned up.
+                platform::terminate_process_tree(pid);
                 return Ok(());
             }
             thread::sleep(Duration::from_millis(100));
         }
 
+        platform::terminate_process_tree(pid);
         let mut child = child_arc.lock().expect("lock");
         if child.try_wait()?.is_none() {
             let _ = child.kill();
+            let _ = child.wait();
         }
         Ok(())
     }

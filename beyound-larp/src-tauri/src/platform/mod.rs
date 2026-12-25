@@ -168,6 +168,46 @@ pub fn request_graceful_close(pid: u32) -> bool {
     }
 }
 
+pub fn request_graceful_close_tree(pid: u32) -> bool {
+    #[cfg(windows)]
+    {
+        let mut cmd = Command::new("taskkill.exe");
+        cmd.args(["/PID", &pid.to_string(), "/T"]);
+        configure_child_window(&mut cmd, true);
+        let tree_ok = cmd.status().is_ok_and(|s| s.success());
+        let win_ok = request_graceful_close(pid);
+        tree_ok || win_ok
+    }
+    #[cfg(unix)]
+    {
+        let Ok(raw_pid) = i32::try_from(pid) else {
+            return false;
+        };
+        let group_ok = unsafe { libc::kill(-raw_pid, libc::SIGTERM) == 0 };
+        let pid_ok = unsafe { libc::kill(raw_pid, libc::SIGTERM) == 0 };
+        group_ok || pid_ok
+    }
+}
+
+pub fn terminate_process_tree(pid: u32) {
+    #[cfg(windows)]
+    {
+        let mut cmd = Command::new("taskkill.exe");
+        cmd.args(["/PID", &pid.to_string(), "/T", "/F"]);
+        configure_child_window(&mut cmd, true);
+        let _ = cmd.status();
+    }
+    #[cfg(unix)]
+    {
+        if let Ok(raw_pid) = i32::try_from(pid) {
+            unsafe {
+                let _ = libc::kill(-raw_pid, libc::SIGKILL);
+                let _ = libc::kill(raw_pid, libc::SIGKILL);
+            }
+        }
+    }
+}
+
 pub fn reveal_path(path: &Path) -> Result<()> {
     #[cfg(windows)]
     {

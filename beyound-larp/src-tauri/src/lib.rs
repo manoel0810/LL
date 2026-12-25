@@ -142,9 +142,28 @@ impl AppState {
             let _ = app_for_state.emit("session-state", snap);
         });
 
-        self.session
-            .start(&plan, &env_dirs.logs_dir, emit_log, emit_state)
-            .map_err(|e| format!("{e:#}"))
+        let app_for_exit = app.clone();
+        let on_exit: Arc<dyn Fn(Option<i32>) + Send + Sync> = Arc::new(move |_code| {
+            let app_restore = app_for_exit.clone();
+            let _ = app_for_exit.run_on_main_thread(move || {
+                if let Some(win) = app_restore.get_webview_window("main") {
+                    let _ = win.unminimize();
+                    let _ = win.show();
+                    let _ = win.maximize();
+                    let _ = win.set_focus();
+                }
+            });
+        });
+
+        let snapshot = self
+            .session
+            .start_with_exit(&plan, &env_dirs.logs_dir, emit_log, emit_state, Some(on_exit))
+            .map_err(|e| format!("{e:#}"))?;
+
+        if let Some(win) = app.get_webview_window("main") {
+            let _ = win.minimize();
+        }
+        Ok(snapshot)
     }
 }
 
@@ -400,8 +419,12 @@ fn start_session(app: AppHandle, state: State<'_, AppState>) -> Result<SessionSn
 }
 
 #[tauri::command]
-fn stop_session(state: State<'_, AppState>) -> Result<(), String> {
-    state.session.stop().map_err(|e| format!("{e:#}"))
+async fn stop_session(state: State<'_, AppState>) -> Result<(), String> {
+    let session = state.session.clone();
+    tauri::async_runtime::spawn_blocking(move || session.stop())
+        .await
+        .map_err(|e| format!("stop task failed: {e}"))?
+        .map_err(|e| format!("{e:#}"))
 }
 
 #[tauri::command]

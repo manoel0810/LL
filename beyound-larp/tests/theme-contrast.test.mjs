@@ -55,8 +55,11 @@ test('every theme satisfies WCAG AA >= 4.5:1 contrast on primary surfaces', () =
     }
     const page = mix(rgb(tokens['bg-elevated']), rgb(tokens.surface), 0.82)
     assertReadable(`${id} fg-muted/page`, rgb(tokens['fg-muted']), page)
-    assertReadable(`${id} warn/bg`, rgb(tokens.warn), rgb(tokens.bg))
-    assertReadable(`${id} danger/bg`, rgb(tokens.danger), rgb(tokens.bg))
+    for (const status of ['ok', 'warn', 'danger']) {
+      for (const surface of ['bg', 'bg-elevated']) {
+        assertReadable(`${id} ${status}/${surface}`, rgb(tokens[status]), rgb(tokens[surface]))
+      }
+    }
   }
 })
 
