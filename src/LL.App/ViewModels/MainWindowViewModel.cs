@@ -2,9 +2,12 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LL.App.Services;
+using LL.Core.Abstractions;
+using LL.Core.Common;
 using LL.Core.Configuration;
 using LL.Core.Localization;
 using LL.Core.Setup;
+using LL.Core.Updates;
 
 namespace LL.App.ViewModels;
 
@@ -27,6 +30,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 {
     private readonly ILocalizationService _localization;
     private readonly LauncherStateStore _state;
+    private readonly ISuccessorInstallerService _successorInstaller;
+    private readonly IPlatformShell _platformShell;
+    private string? _installedSuccessorExePath;
 
     public MainWindowViewModel(
         PlayViewModel play,
@@ -38,7 +44,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         SettingsViewModel settings,
         FirstRunWizardViewModel wizard,
         ILocalizationService localization,
-        LauncherStateStore state)
+        LauncherStateStore state,
+        ISuccessorInstallerService successorInstaller,
+        IPlatformShell platformShell)
     {
         ArgumentNullException.ThrowIfNull(play);
         ArgumentNullException.ThrowIfNull(graphics);
@@ -50,6 +58,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         ArgumentNullException.ThrowIfNull(wizard);
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(successorInstaller);
+        ArgumentNullException.ThrowIfNull(platformShell);
 
         Play = play;
         Graphics = graphics;
@@ -61,6 +71,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Wizard = wizard;
         _localization = localization;
         _state = state;
+        _successorInstaller = successorInstaller;
+        _platformShell = platformShell;
 
         _currentContent = Play;
         _activeRuntimeSummary = string.Empty;
@@ -68,6 +80,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _themeToggleLabel = string.Empty;
         _notificationsBadgeText = string.Empty;
         _appVersionTag = string.Empty;
+        _successorStatusMessage = string.Empty;
 
         Play.NavigateRequested += (_, section) => NavigateTo(section);
         Diagnostics.NavigateRequested += (_, section) => NavigateTo(section);
@@ -135,6 +148,42 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty]
     private bool _isNotificationsOpen;
 
+    [ObservableProperty]
+    private bool _isMigrationNoticeOpen;
+
+    [ObservableProperty]
+    private bool _migrationDontShowAgain;
+
+    [ObservableProperty]
+    private bool _isInstallingSuccessor;
+
+    [ObservableProperty]
+    private double _successorInstallProgress;
+
+    [ObservableProperty]
+    private string _successorStatusMessage;
+
+    [ObservableProperty]
+    private bool _hasSuccessorError;
+
+    [ObservableProperty]
+    private bool _isSuccessorInstalled;
+
+    public bool HasSuccessorStatus => !string.IsNullOrWhiteSpace(SuccessorStatusMessage);
+
+    public string SuccessorReleaseUrl => _successorInstaller.FallbackReleaseUrl;
+
+    partial void OnSuccessorStatusMessageChanged(string value) =>
+        OnPropertyChanged(nameof(HasSuccessorStatus));
+
+    partial void OnIsSuccessorInstalledChanged(bool value) =>
+        OnPropertyChanged(nameof(CanInstallSuccessor));
+
+    partial void OnIsInstallingSuccessorChanged(bool value) =>
+        OnPropertyChanged(nameof(CanInstallSuccessor));
+
+    public bool CanInstallSuccessor => !IsInstallingSuccessor && !IsSuccessorInstalled;
+
     public double SidebarWidth => IsSidebarCollapsed ? 86.0 : 236.0;
 
     private bool _settingsLoaded;
@@ -150,6 +199,124 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     [RelayCommand]
     private void DeclineErrorReports() => _state.UpdateErrorReportsEnabled(false);
+
+    [RelayCommand]
+    public void OpenMigrationNotice() => IsMigrationNoticeOpen = true;
+
+    [RelayCommand]
+    public void DismissMigrationNotice()
+    {
+        if (MigrationDontShowAgain)
+        {
+            _state.UpdateBeyoundLarpNoticeDismissed(true, persist: true);
+        }
+
+        IsMigrationNoticeOpen = false;
+    }
+
+    [RelayCommand]
+    public async Task OpenSuccessorGitHubAsync()
+    {
+        await _platformShell.OpenUrlAsync(SuccessorReleaseUrl).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    public async Task InstallSuccessorAsync()
+    {
+        if (IsInstallingSuccessor)
+        {
+            return;
+        }
+
+        IsInstallingSuccessor = true;
+        HasSuccessorError = false;
+        SuccessorInstallProgress = 0;
+        SuccessorStatusMessage = _localization.Translate("migration.checking");
+
+        try
+        {
+            Result<SuccessorReleaseInfo> latest = await _successorInstaller
+                .FetchLatestReleaseAsync()
+                .ConfigureAwait(true);
+
+            if (latest.IsFailure)
+            {
+                HasSuccessorError = true;
+                SuccessorStatusMessage = _localization.Translate(
+                    "migration.error",
+                    new Dictionary<string, string> { ["reason"] = latest.Error?.Message ?? string.Empty });
+                return;
+            }
+
+            SuccessorReleaseInfo release = latest.Value;
+            SuccessorStatusMessage = _localization.Translate(
+                "migration.downloading",
+                new Dictionary<string, string>
+                {
+                    ["version"] = release.Version,
+                    ["percent"] = "0"
+                });
+
+            Progress<double> progress = new(p =>
+            {
+                double clamped = Math.Clamp(p * 100.0, 0.0, 100.0);
+                SuccessorInstallProgress = clamped;
+                SuccessorStatusMessage = _localization.Translate(
+                    "migration.downloading",
+                    new Dictionary<string, string>
+                    {
+                        ["version"] = release.Version,
+                        ["percent"] = Math.Round(clamped).ToString(CultureInfo.InvariantCulture)
+                    });
+            });
+
+            Result<SuccessorInstallOutcome> outcome = await _successorInstaller
+                .DownloadAndInstallAsync(release, progress)
+                .ConfigureAwait(true);
+
+            if (outcome.IsFailure)
+            {
+                HasSuccessorError = true;
+                SuccessorStatusMessage = _localization.Translate(
+                    "migration.error",
+                    new Dictionary<string, string> { ["reason"] = outcome.Error?.Message ?? string.Empty });
+                return;
+            }
+
+            _installedSuccessorExePath = outcome.Value.ExecutablePath;
+            IsSuccessorInstalled = true;
+            SuccessorInstallProgress = 100;
+            SuccessorStatusMessage = _localization.Translate(
+                "migration.installed",
+                new Dictionary<string, string>
+                {
+                    ["version"] = release.Version,
+                    ["path"] = outcome.Value.InstallDirectory
+                });
+        }
+        finally
+        {
+            IsInstallingSuccessor = false;
+        }
+    }
+
+    [RelayCommand]
+    public void LaunchSuccessor()
+    {
+        if (string.IsNullOrWhiteSpace(_installedSuccessorExePath))
+        {
+            return;
+        }
+
+        Result launched = _successorInstaller.LaunchInstalled(_installedSuccessorExePath);
+        if (launched.IsFailure)
+        {
+            HasSuccessorError = true;
+            SuccessorStatusMessage = _localization.Translate(
+                "migration.error",
+                new Dictionary<string, string> { ["reason"] = launched.Error?.Message ?? string.Empty });
+        }
+    }
 
     public bool IsPlayActive => ActiveSection == LauncherSection.Play;
     public bool IsGraphicsActive => ActiveSection == LauncherSection.Graphics;
@@ -273,6 +440,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 hasActiveRuntime: _state.ActiveInstallation is not null || !string.IsNullOrWhiteSpace(_state.ActiveRuntimeTag)))
         {
             Wizard.Open();
+        }
+        else if (!_state.BeyoundLarpNoticeDismissed)
+        {
+            IsMigrationNoticeOpen = true;
         }
 
         await Play.RefreshHomeFeedAsync(cancellationToken).ConfigureAwait(false);

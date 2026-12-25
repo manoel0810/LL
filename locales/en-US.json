@@ -592,5 +592,19 @@
   "runtime_options.game_default_value": "Game default ({value})",
   "runtime_options.invalid_value": "Not a valid value for this option: not saved.",
   "runtime_options.saved": "Saved",
-  "runtime_options.save_failed": "Could not save: {reason}"
+  "runtime_options.save_failed": "Could not save: {reason}",
+  "migration.topbar_cta": "New: Beyound Larp",
+  "migration.badge": "NEW LAUNCHER",
+  "migration.title": "LL is evolving into Beyound Larp",
+  "migration.body": "We have released Beyound Larp (v2), the successor to Larp Launcher built with Tauri v2 (Rust + Svelte 5). It features a data-driven Catalog V2, per-runtime isolation, Save Vault with profiles and immutable backups, PC preflight, and a modernized UI.",
+  "migration.safety_note": "Installation uses a separate folder and never modifies or deletes your LL v1 data or saves. Beyound Larp includes a non-destructive migration assistant in the Save Vault tab.",
+  "migration.dont_show_again": "Don't show this notice again",
+  "migration.continue_ll": "Continue in LL",
+  "migration.open_github": "View on GitHub",
+  "migration.install_cta": "Download & install",
+  "migration.launch_cta": "Open Beyound Larp",
+  "migration.checking": "Checking the latest Beyound Larp release...",
+  "migration.downloading": "Downloading Beyound Larp v{version} ({percent}%)...",
+  "migration.installed": "Beyound Larp v{version} verified (SHA-256) and installed to {path}.",
+  "migration.error": "Failed to install Beyound Larp: {reason}"
 }

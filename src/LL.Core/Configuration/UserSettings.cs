@@ -28,6 +28,9 @@ public sealed record UserSettings
     /// <summary>True once the first-run setup wizard was finished or dismissed; it is not shown again automatically.</summary>
     public bool FirstRunWizardCompleted { get; init; }
 
+    /// <summary>True once the user dismissed the Beyound Larp migration announcement ("don't show again").</summary>
+    public bool BeyoundLarpNoticeDismissed { get; init; }
+
     /// <summary>
     /// Whether anonymous error reports may be sent: null until the user answers, and nothing is sent before that.
     /// </summary>
