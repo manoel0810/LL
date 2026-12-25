@@ -2,11 +2,13 @@ pub mod integrity;
 
 use std::collections::BTreeMap;
 use std::path::Path;
+#[cfg(windows)]
 use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
+#[cfg(windows)]
 use crate::platform;
 use crate::workspace::WorkspacePaths;
 
