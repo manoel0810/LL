@@ -1,3 +1,5 @@
+pub mod shaders;
+
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
@@ -257,7 +259,7 @@ pub fn plan_launch(
     }
 }
 
-fn resolve_inside(root: &Path, relative: &str) -> Result<PathBuf> {
+pub(crate) fn resolve_inside(root: &Path, relative: &str) -> Result<PathBuf> {
     let rel_path = Path::new(relative);
     ensure!(
         !rel_path.is_absolute(),
@@ -278,7 +280,7 @@ fn resolve_inside(root: &Path, relative: &str) -> Result<PathBuf> {
     Ok(target_canon)
 }
 
-fn trim_path(path: &Path) -> String {
+pub(crate) fn trim_path(path: &Path) -> String {
     let s = path.to_string_lossy();
     let trimmed = s.trim_end_matches(['/', '\\']);
     if trimmed.len() == 2 && trimmed.ends_with(':') {
@@ -364,6 +366,17 @@ impl SessionManager {
         log_dir: &Path,
         emit_log: Arc<dyn Fn(LogEntry) + Send + Sync>,
         emit_state: Arc<dyn Fn(SessionSnapshot) + Send + Sync>,
+    ) -> Result<SessionSnapshot> {
+        self.start_with_exit(plan, log_dir, emit_log, emit_state, None)
+    }
+
+    pub fn start_with_exit(
+        &self,
+        plan: &LaunchPlan,
+        log_dir: &Path,
+        emit_log: Arc<dyn Fn(LogEntry) + Send + Sync>,
+        emit_state: Arc<dyn Fn(SessionSnapshot) + Send + Sync>,
+        on_exit: Option<Arc<dyn Fn(Option<i32>) + Send + Sync>>,
     ) -> Result<SessionSnapshot> {
         let mut guard = self.inner.lock().expect("lock");
         if guard.is_some() {
@@ -492,6 +505,9 @@ impl SessionManager {
             final_snap.last_exit_code = code;
             *last_c.lock().expect("lock") = final_snap.clone();
             emit_state_w(final_snap);
+            if let Some(cb) = on_exit {
+                cb(code);
+            }
         });
 
         Ok(snapshot)
