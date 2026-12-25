@@ -1119,13 +1119,35 @@ fn export_diagnostic_bundle(
 }
 
 #[tauri::command]
-fn check_self_update() -> Result<SelfUpdateInfo, String> {
-    updater::check_self_update(env!("CARGO_PKG_VERSION")).map_err(|e| format!("{e:#}"))
+async fn check_self_update() -> Result<SelfUpdateInfo, String> {
+    tauri::async_runtime::spawn_blocking(|| updater::check_self_update(env!("CARGO_PKG_VERSION")))
+        .await
+        .map_err(|e| format!("check_self_update task failed: {e}"))?
+        .map_err(|e| format!("{e:#}"))
 }
 
 #[tauri::command]
-fn stage_self_update(info: SelfUpdateInfo, state: State<'_, AppState>) -> Result<String, String> {
-    updater::stage_self_update(&state.paths, &info).map_err(|e| format!("{e:#}"))
+async fn stage_self_update(info: SelfUpdateInfo, state: State<'_, AppState>) -> Result<String, String> {
+    let paths = state.paths.clone();
+    tauri::async_runtime::spawn_blocking(move || updater::stage_self_update(&paths, &info))
+        .await
+        .map_err(|e| format!("stage_self_update task failed: {e}"))?
+        .map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+async fn apply_self_update(
+    info: SelfUpdateInfo,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let paths = state.paths.clone();
+    tauri::async_runtime::spawn_blocking(move || updater::apply_self_update(&paths, &info))
+        .await
+        .map_err(|e| format!("apply_self_update task failed: {e}"))?
+        .map_err(|e| format!("{e:#}"))?;
+    app.exit(0);
+    Ok(())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -1183,6 +1205,7 @@ pub fn run() {
             export_diagnostic_bundle,
             check_self_update,
             stage_self_update,
+            apply_self_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Beyound Larp");

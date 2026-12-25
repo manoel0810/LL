@@ -90,6 +90,9 @@ public sealed partial class LauncherStateStore : ObservableObject, IDisposable
     [ObservableProperty]
     private bool _firstRunWizardCompleted;
 
+    [ObservableProperty]
+    private bool _beyoundLarpNoticeDismissed;
+
     /// <summary>Anonymous error reports: null until the user answers (nothing is sent before), then their choice.</summary>
     [ObservableProperty]
     private bool? _errorReportsEnabled;
@@ -132,6 +135,7 @@ public sealed partial class LauncherStateStore : ObservableObject, IDisposable
                 CompatibilityWrapperPath = s.CompatibilityWrapperPath ?? string.Empty;
                 SidebarCollapsed = s.SidebarCollapsed;
                 FirstRunWizardCompleted = s.FirstRunWizardCompleted;
+                BeyoundLarpNoticeDismissed = s.BeyoundLarpNoticeDismissed;
                 ErrorReportsEnabled = s.ErrorReportsEnabled;
                 TrustedTitleSha256 = s.TrustedTitleSha256 ?? [];
                 LastGameIntegrityReport = s.LastGameIntegrityReport;
@@ -161,6 +165,7 @@ public sealed partial class LauncherStateStore : ObservableObject, IDisposable
                 CompatibilityWrapperPath = CompatibilityWrapperPath,
                 SidebarCollapsed = SidebarCollapsed,
                 FirstRunWizardCompleted = FirstRunWizardCompleted,
+                BeyoundLarpNoticeDismissed = BeyoundLarpNoticeDismissed,
                 ErrorReportsEnabled = ErrorReportsEnabled,
                 TrustedTitleSha256 = TrustedTitleSha256,
                 LastGameIntegrityReport = LastGameIntegrityReport
@@ -309,6 +314,16 @@ public sealed partial class LauncherStateStore : ObservableObject, IDisposable
         CompatibilityWrapperPath = path ?? string.Empty;
         StateChanged?.Invoke(this, EventArgs.Empty);
         TriggerAutoSave();
+    }
+
+    public void UpdateBeyoundLarpNoticeDismissed(bool dismissed, bool persist = true)
+    {
+        BeyoundLarpNoticeDismissed = dismissed;
+        StateChanged?.Invoke(this, EventArgs.Empty);
+        if (persist)
+        {
+            TriggerAutoSave();
+        }
     }
 
     public void UpdateActiveRuntimeTag(string? tag)

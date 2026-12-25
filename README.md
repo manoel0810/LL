@@ -1,17 +1,20 @@
-# LL — Larp Launcher
+# LL — Larp Launcher & Beyound Larp (v2)
 
-**A desktop launcher, configurator and updater for the `larp` family of Xbox Series X|S compatibility layers: [larp-amd](https://github.com/iceboerg00/larp-amd), [LarpCity](https://git.larpcity.xyz/larpcity/larp), and the experimental [LarpCity Neo](https://git.larpcity.xyz/larpcity/larpcity-neo), [MiniXS](https://github.com/Androtim/MiniXS), [VIctory Bogdy](https://git.victorybogdy.com/victory-bogdy/victory-bogdy) and [VODKA](https://github.com/skuza-oss/vodka).**
+**A desktop launcher, configurator and updater for the `larp` family of Xbox Series X|S compatibility layers: [LarpCity](https://git.larpcity.xyz/larpcity/larp), [VIctory Bogdy](https://git.victorybogdy.com/victory-bogdy/victory-bogdy), [Vodka Continued](https://git.gtahub.st/ClemEsBot1/vodka-continued), the experimental [LarpCity Neo](https://git.larpcity.xyz/larpcity/larpcity-neo), and legacy/offline entries ([larp-amd](https://github.com/iceboerg00/larp-amd), [MiniXS](https://github.com/Androtim/MiniXS), [VODKA](https://git.vodka.build/skuza/vodka)).**
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![CI](https://github.com/manoel0810/LL/actions/workflows/ci.yml/badge.svg)](https://github.com/manoel0810/LL/actions/workflows/ci.yml)
-[![Platform](https://img.shields.io/badge/.NET%2010-Windows%20%E2%80%A2%20Linux-7a5cff)](#download)
-[![UI Framework](https://img.shields.io/badge/UI-Avalonia%2011-ff2e7e)](docs/DESIGN_SYSTEM.md)
+[![Beyound Larp CI](https://github.com/manoel0810/LL/actions/workflows/beyound-larp-ci.yml/badge.svg)](https://github.com/manoel0810/LL/actions/workflows/beyound-larp-ci.yml)
+[![LL v1 CI](https://github.com/manoel0810/LL/actions/workflows/ci.yml/badge.svg)](https://github.com/manoel0810/LL/actions/workflows/ci.yml)
+[![Platform](https://img.shields.io/badge/Windows%20%E2%80%A2%20Linux-Tauri%20v2%20%2F%20.NET%2010-7a5cff)](#download)
+[![UI Framework](https://img.shields.io/badge/v2-Rust%20%2B%20Svelte%205-ff2e7e)](beyound-larp/README.md)
 
 > **Bring Your Own Files (BYOF)**
-> LL contains **no game files, firmware, decryption keys or copyrighted assets**, and never downloads any. You point it at your own locally unpacked title. LL is an independent open-source project, not affiliated with or endorsed by any game developer, publisher or console manufacturer.
+> LL and Beyound Larp contain **no game files, firmware, decryption keys or copyrighted assets**, and never download any. You point them at your own locally unpacked title. This is an independent open-source project, not affiliated with or endorsed by any game developer, publisher or console manufacturer.
 
-> **Transition to Beyound Larp (v2)**
-> The data-driven successor to LL — **Beyound Larp** (Tauri v2: Rust + TypeScript / Svelte 5) — is being prepared in [`beyound-larp/`](beyound-larp/README.md) alongside the new declarative [`catalog/v2/`](catalog/v2/) format (see [`LL_MIGRATE_ESPEC.md`](LL_MIGRATE_ESPEC.md)). LL v1 remains fully functional during the beta period, and Beyound Larp includes a non-destructive migration assistant in **Save Vault** that imports your game folder, saves, and detected local installations without modifying LL v1.
+> **New successor available — [Beyound Larp v0.1.0](https://github.com/manoel0810/LL/releases/tag/beyound-larp-v0.1.0)**
+> **Beyound Larp** is the active, data-driven v2 successor to LL (built with **Tauri v2: Rust + TypeScript / Svelte 5**). It lives in [`beyound-larp/`](beyound-larp/README.md) with declarative [`catalog/v2/`](catalog/v2/) manifests (zero code changes to add runtimes), per-runtime isolation, a profile-based **Save Vault** with immutable backups, PC preflight, and a modernized UI (see [`LL_MIGRATE_ESPEC.md`](LL_MIGRATE_ESPEC.md)).
+>
+> **LL v1 (`0.8.0`)** now displays a migration notice on startup with a one-click, SHA-256 verified **Download & Install** flow for Beyound Larp into a separate folder, and Beyound Larp includes a non-destructive LL v1 migration assistant in **Save Vault** so your saves, game folder, and local runtimes carry over safely.
 
 ---
 
@@ -33,12 +36,13 @@ Running a `larp` build by hand means picking the right package for your GPU, ver
 
 | Runtime | Source | Channels | Notes |
 |---|---|---|---|
-| **larp-amd** *DOWN - 404* | [iceboerg00/larp-amd](https://github.com/iceboerg00/larp-amd) (GitHub) | Windows | The original runtime and LL's default. |
+| **larp-amd** *DOWN - 404* | [iceboerg00/larp-amd](https://github.com/iceboerg00/larp-amd) (GitHub) | Windows | The original runtime and LL v1's legacy default. |
 | **LarpCity** | [larpcity/larp](https://git.larpcity.xyz/larpcity/larp) (Forgejo) | Windows NVIDIA, Windows AMD, Windows Arc, Linux (Proton) | `FULL` and incremental `UPDATE` packages; Arc is release-candidate only for now. |
 | **LarpCity Neo** *(Experimental)* | [larpcity/larpcity-neo](https://git.larpcity.xyz/larpcity/larpcity-neo) (Forgejo) | Windows NVIDIA, Windows AMD | Test builds of a rewrite: `FULL` only, English only, fewer options. Never recommended by default. |
 | **MiniXS** *(Experimental)* *DOWN - 404* | [Androtim/MiniXS](https://github.com/Androtim/MiniXS) (GitHub) | Windows NVIDIA and AMD | A LarpCity fork tuned for low RAM/VRAM, published as a single `MiniXS.exe` (checked against its `MiniXS.exe.sha256`). After installing, LL runs `MiniXS.exe get-d3d12`, which downloads the Direct3D 12 Agility SDK from NuGet and checks its SHA-256. Never recommended by default. |
-| **VIctory Bogdy** *(Experimental)* | [victory-bogdy/victory-bogdy](https://git.victorybogdy.com/victory-bogdy/victory-bogdy) (Forgejo; formerly `git.gtahub.st/ByBogdy`) | Windows AMD and NVIDIA | A VODKA/larp fork focused on AMD Radeon. Its zip is published in numbered parts (`.zip.001`, `.002`, ...): LL downloads every part, joins them and checks the joined zip against `SHA256SUMS.txt`. It is started by the package's own `scripts/PLAY_AMD.ps1`, which needs [PowerShell 7](https://aka.ms/powershell-release?tag=stable) and sets the engine's own switches; the game's F10 menu holds its settings, so LL's Graphics and Controls pages do not apply to it. Never recommended by default. |
-| **VODKA** *(Experimental)* | [skuza-oss/vodka](https://github.com/skuza-oss/vodka) (GitHub) | Windows NVIDIA | NVIDIA RTX and an AVX2 CPU only. Its zip leaves out the Direct3D 12 Agility SDK, DLSS, Streamline, FSR, XeSS and SDL3, so LL runs the package's own `scripts/get-runtimes.ps1` after installing (and before a launch if they are missing). That script downloads them from Microsoft, NVIDIA, AMD, Intel and SDL and checks each file's SHA-256 and signature. Never recommended by default. |
+| **VIctory Bogdy** | [victory-bogdy/victory-bogdy](https://git.victorybogdy.com/victory-bogdy/victory-bogdy) (Forgejo; formerly `git.gtahub.st/ByBogdy`) | Windows AMD and NVIDIA | **Active** in Catalog V2. A VODKA/larp fork focused on AMD Radeon published as split `.zip.001` parts (joined and checked against `SHA256SUMS.txt`), started via `scripts/PLAY_AMD.ps1` ([PowerShell 7](https://aka.ms/powershell-release?tag=stable)). |
+| **Vodka Continued** | [ClemEsBot1/vodka-continued](https://git.gtahub.st/ClemEsBot1/vodka-continued) (Forgejo) | Windows NVIDIA and AMD | **Active** in Catalog V2. Maintained continuation of VODKA with lower memory use, delegated native launcher (`vodka-continued-launcher.exe`), `direct-cli` fallback (`vodka-continued.exe`), and shader preparation support. |
+| **VODKA** *DOWN* | [skuza/vodka](https://git.vodka.build/skuza/vodka) (Forgejo) | Windows NVIDIA | Original project shut down; superseded by **Vodka Continued**. Kept in the catalog for existing local installations. |
 
 Runtimes are described by JSON manifests in [`runtimes-catalog/`](runtimes-catalog/). Drop your own manifest in `<workspace>/runtimes-catalog/` to add a fork or override a bundled one, without rebuilding LL. The format is documented in [`docs/MULTI_RUNTIME_EVOLUTION_PLAN.md`](docs/MULTI_RUNTIME_EVOLUTION_PLAN.md).
 
@@ -48,7 +52,18 @@ A runtime marked experimental (currently LarpCity Neo, MiniXS and VIctory Bogdy)
 
 ## Download
 
-Get the latest build from [GitHub Releases](https://github.com/manoel0810/LL/releases). Each release has self-contained zips for **`win-x64`**, **`win-arm64`**, **`linux-x64`** and **`linux-arm64`**, each with a `.sha256` file. No .NET install is needed. macOS builds are paused.
+### Beyound Larp (v2 — Recommended)
+
+Get the latest **`beyound-larp-v*`** release from [GitHub Releases](https://github.com/manoel0810/LL/releases/tag/beyound-larp-v0.1.0). Each release includes:
+- `beyound-larp-windows-x64.zip`
+- `beyound-larp-linux-x64.tar.gz`
+- `SHA256SUMS.txt`
+
+Unzip/extract anywhere and run `beyound-larp.exe` (Windows) or `./beyound-larp` (Linux). If you already use LL v1, open **Save Vault** to import your game folder, saves, and detected local runtimes non-destructively.
+
+### LL v1 (Legacy)
+
+Get the latest **`v*`** build from [GitHub Releases](https://github.com/manoel0810/LL/releases). Each release has self-contained zips for **`win-x64`**, **`win-arm64`**, **`linux-x64`** and **`linux-arm64`**, each with a `.sha256` file. No .NET install is needed. macOS builds are paused.
 
 Unzip anywhere and run `LL.App` (`LL.App.exe` on Windows). Each installation in the picker shows how much disk space its folder takes. The first-run wizard asks for your game folder, suggests a runtime for your hardware and applies recommended settings. You can skip it and reopen it from Settings.
 
@@ -80,6 +95,43 @@ A report carries LL's version, the OS, the GPU vendor and model, the active runt
 
 ## Building from source
 
+### Beyound Larp (v2 — Tauri v2: Rust + Svelte 5)
+
+Requires [Node.js 22+](https://nodejs.org/) and [Rust (stable)](https://rustup.rs/). On **Linux**, install the Tauri system dependencies first:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y --no-install-recommends \
+  libwebkit2gtk-4.1-dev \
+  libappindicator3-dev \
+  librsvg2-dev \
+  patchelf \
+  libssl-dev \
+  libgtk-3-dev
+```
+
+> On Windows PowerShell, use `npm.cmd` and `npx.cmd` if execution policy blocks `.ps1` scripts.
+
+```bash
+cd beyound-larp
+
+# Frontend check, build, and tests (Catalog V2 schema, SHA-256, i18n, WCAG AA contrast)
+npm ci
+npm run check
+npm run build
+npm test
+
+# Rust checks, unit tests, and release binary
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+cargo test --manifest-path src-tauri/Cargo.toml
+cargo build --manifest-path src-tauri/Cargo.toml --release --locked
+
+# Run desktop app in development mode
+npx tauri dev
+```
+
+### LL v1 (Legacy — .NET 10 + Avalonia 11)
+
 Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 
 ```bash
@@ -91,13 +143,16 @@ dotnet run --project src/LL.App
 dotnet publish src/LL.App -c Release -r win-x64 --self-contained
 ```
 
-The solution has three layers: `LL.Core` (pure .NET domain logic, no I/O), `LL.Infrastructure` (releases, downloads, verification, hardware probes, process launching) and `LL.App` (Avalonia 11 + CommunityToolkit.Mvvm), plus `LL.Tests` (xUnit, NSubstitute and headless UI tests).
+The LL v1 solution has three layers: `LL.Core` (pure .NET domain logic, no I/O), `LL.Infrastructure` (releases, downloads, verification, hardware probes, process launching) and `LL.App` (Avalonia 11 + CommunityToolkit.Mvvm), plus `LL.Tests` (xUnit, NSubstitute and headless UI tests).
 
 ## Documentation
 
 | Document | Purpose |
 |---|---|
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Layers, dependency rules, cross-platform strategy, design decisions |
+| [`beyound-larp/README.md`](beyound-larp/README.md) | Beyound Larp (v2) overview, workspace layout, development and LL v1 migration |
+| [`LL_MIGRATE_ESPEC.md`](LL_MIGRATE_ESPEC.md) | Beyound Larp architectural spec, ADRs, Catalog V2 design and roadmap status |
+| [`catalog/schema/runtime-v2.schema.json`](catalog/schema/runtime-v2.schema.json) | JSON Schema (Draft 2020-12) for Catalog V2 manifests |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | LL v1 layers, dependency rules, cross-platform strategy, design decisions |
 | [`docs/MULTI_RUNTIME_EVOLUTION_PLAN.md`](docs/MULTI_RUNTIME_EVOLUTION_PLAN.md) | Runtime catalog, manifest format, install and verification rules |
 | [`docs/LARP_INTEGRATION.md`](docs/LARP_INTEGRATION.md) | `larp` CLI, `LARP_*` variables, INI files, save preservation |
 | [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) | Colors, themes, typography and screen anatomy |
@@ -114,7 +169,8 @@ Contributor and AI-assistant rules are in [`AGENTS.md`](AGENTS.md), [`CLAUDE.md`
 - **[LarpCity](https://git.larpcity.xyz/larpcity)**: the LarpCity and LarpCity Neo runtimes.
 - **[Androtim/MiniXS](https://github.com/Androtim/MiniXS)**: the MiniXS runtime (`GPL-3.0-or-later`).
 - **[victory-bogdy/victory-bogdy](https://git.victorybogdy.com/victory-bogdy/victory-bogdy)**: the VIctory Bogdy runtime (`GPL-3.0`).
-- **[skuza-oss/vodka](https://github.com/skuza-oss/vodka)**: the VODKA runtime (`GPL-3.0`).
+- **[ClemEsBot1/vodka-continued](https://git.gtahub.st/ClemEsBot1/vodka-continued)**: the Vodka Continued runtime (`GPL-3.0`).
+- **[skuza/vodka](https://git.vodka.build/skuza/vodka)**: the original VODKA runtime (`GPL-3.0`).
 - **larp** and **VIctory** contributors: the original Xbox Series compatibility layer work.
 - **[4lwayz/portwatch-vi](https://github.com/4lwayz/portwatch-vi)**: visual design inspiration.
 

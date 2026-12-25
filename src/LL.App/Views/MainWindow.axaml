@@ -250,6 +250,12 @@
           </StackPanel>
 
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <!-- Reopen Beyound Larp migration announcement anytime -->
+            <Button Classes="ll-secondary"
+                    Padding="12,7"
+                    Command="{Binding OpenMigrationNoticeCommand}"
+                    Content="{loc:Tr migration.topbar_cta}" />
+
             <!-- Clickable Notifications Toggle with Bell Icon -->
             <Button Classes="ll-secondary"
                     Padding="12,7"
@@ -544,6 +550,96 @@
                     Command="{Binding Play.ConfirmTrustAndLaunchCommand}"
                     Content="{loc:Tr play.trust_confirm}" />
           </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- Beyound Larp (v2) migration announcement and verified installer -->
+    <Border Grid.Column="0"
+            Grid.ColumnSpan="2"
+            ZIndex="45"
+            Classes="ll-modal-scrim"
+            IsVisible="{Binding IsMigrationNoticeOpen}">
+      <Border Classes="ll-modal" MaxWidth="560">
+        <StackPanel Spacing="14">
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Border Classes="ll-banner-info" Padding="8,2" CornerRadius="6">
+              <TextBlock Classes="ll-mono"
+                         FontSize="11"
+                         Foreground="{DynamicResource LlInfoFgBrush}"
+                         Text="{loc:Tr migration.badge}" />
+            </Border>
+          </StackPanel>
+
+          <TextBlock Classes="ll-section-title"
+                     TextWrapping="Wrap"
+                     Text="{loc:Tr migration.title}" />
+
+          <TextBlock FontSize="13"
+                     TextWrapping="Wrap"
+                     Foreground="{DynamicResource LlInkSecondaryBrush}"
+                     Text="{loc:Tr migration.body}" />
+
+          <Border Classes="ll-banner-info">
+            <TextBlock FontSize="12.5"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource LlInfoFgBrush}"
+                       Text="{loc:Tr migration.safety_note}" />
+          </Border>
+
+          <ProgressBar Classes="ll-progress"
+                       Minimum="0"
+                       Maximum="100"
+                       IsVisible="{Binding IsInstallingSuccessor}"
+                       Value="{Binding SuccessorInstallProgress}" />
+
+          <Border Classes="ll-banner-error"
+                  IsVisible="{Binding HasSuccessorError}">
+            <TextBlock FontSize="12.5"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource LlErrorFgBrush}"
+                       Text="{Binding SuccessorStatusMessage}" />
+          </Border>
+
+          <Border Classes="ll-banner-ok"
+                  IsVisible="{Binding IsSuccessorInstalled}">
+            <TextBlock FontSize="12.5"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource LlSuccessFgBrush}"
+                       Text="{Binding SuccessorStatusMessage}" />
+          </Border>
+
+          <TextBlock Classes="ll-muted"
+                     FontSize="12"
+                     TextWrapping="Wrap"
+                     IsVisible="{Binding IsInstallingSuccessor}"
+                     Text="{Binding SuccessorStatusMessage}" />
+
+          <CheckBox Classes="ll-check"
+                    IsChecked="{Binding MigrationDontShowAgain}">
+            <TextBlock TextWrapping="Wrap"
+                       Foreground="{DynamicResource LlInkSecondaryBrush}"
+                       Text="{loc:Tr migration.dont_show_again}" />
+          </CheckBox>
+
+          <WrapPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Classes="ll-secondary"
+                    Margin="0,0,8,0"
+                    Command="{Binding DismissMigrationNoticeCommand}"
+                    Content="{loc:Tr migration.continue_ll}" />
+            <Button Classes="ll-secondary"
+                    Margin="0,0,8,0"
+                    Command="{Binding OpenSuccessorGitHubCommand}"
+                    Content="{loc:Tr migration.open_github}" />
+            <Button Classes="ll-primary"
+                    IsVisible="{Binding CanInstallSuccessor}"
+                    Command="{Binding InstallSuccessorCommand}"
+                    Content="{loc:Tr migration.install_cta}" />
+            <Button Classes="ll-primary"
+                    IsVisible="{Binding IsSuccessorInstalled}"
+                    Command="{Binding LaunchSuccessorCommand}"
+                    Content="{loc:Tr migration.launch_cta}" />
+          </WrapPanel>
         </StackPanel>
       </Border>
     </Border>

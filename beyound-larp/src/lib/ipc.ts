@@ -847,3 +847,7 @@ export async function checkSelfUpdate(): Promise<SelfUpdateInfo> {
 export async function stageSelfUpdate(info: SelfUpdateInfo): Promise<string> {
   return invoke<string>('stage_self_update', { info })
 }
+
+export async function applySelfUpdate(info: SelfUpdateInfo): Promise<void> {
+  return invoke<void>('apply_self_update', { info })
+}

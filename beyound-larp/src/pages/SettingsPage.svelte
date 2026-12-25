@@ -46,6 +46,7 @@
     onExportDiagnostics: () => void
     onCheckSelfUpdate: () => void
     onStageSelfUpdate: () => void
+    onApplySelfUpdate: () => void
   }
 
   let {
@@ -81,6 +82,7 @@
     onExportDiagnostics,
     onCheckSelfUpdate,
     onStageSelfUpdate,
+    onApplySelfUpdate,
   }: Props = $props()
 
   const locales = listLocales()
@@ -178,11 +180,21 @@
           {#if updateInfo?.hasUpdate}
             <button
               type="button"
-              class="btn btn-primary btn-sm"
+              class="btn btn-sm"
               disabled={updateBusy}
               onclick={onStageSelfUpdate}
             >
-              {t('updater.stage_btn', { version: updateInfo.latestVersion })}
+              {t('updater.download_only_btn')}
+            </button>
+            <button
+              type="button"
+              class="btn btn-primary btn-sm"
+              disabled={updateBusy}
+              onclick={onApplySelfUpdate}
+            >
+              {updateBusy
+                ? t('updater.applying', { version: updateInfo.latestVersion })
+                : t('updater.apply_btn', { version: updateInfo.latestVersion })}
             </button>
           {/if}
         </div>
