@@ -13,6 +13,7 @@
     WorkspaceState,
   } from '../lib/ipc'
   import SetupReviewModal from '../components/SetupReviewModal.svelte'
+  import ComboBox from '../components/ComboBox.svelte'
 
   export type SystemSubTab = 'health' | 'deps' | 'integrity' | 'shaders'
 
@@ -388,11 +389,17 @@
       <section class="card stack">
         <div class="row-between">
           <label class="kv-label" for="shader-mode">{t('system.shaders.mode')}</label>
-          <select id="shader-mode" class="select" style="max-width: 220px;" bind:value={shaderMode}>
-            <option value="fast">{t('system.shaders.fast')}</option>
-            <option value="balanced">{t('system.shaders.balanced')}</option>
-            <option value="full">{t('system.shaders.full')}</option>
-          </select>
+          <ComboBox
+            id="shader-mode"
+            maxWidth="240px"
+            value={shaderMode}
+            options={[
+              { value: 'fast', label: t('system.shaders.fast') },
+              { value: 'balanced', label: t('system.shaders.balanced') },
+              { value: 'full', label: t('system.shaders.full') },
+            ]}
+            onchange={(next) => (shaderMode = next as 'fast' | 'balanced' | 'full')}
+          />
         </div>
 
         <label class="toggle-row">

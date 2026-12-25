@@ -97,6 +97,8 @@
   import SettingsPage, { type SettingsSubTab } from './pages/SettingsPage.svelte'
   import SystemPage, { type SystemSubTab } from './pages/SystemPage.svelte'
   import SavesPage from './pages/SavesPage.svelte'
+  import ComboBox from './components/ComboBox.svelte'
+  import appIcon from './assets/app-icon.png'
 
   type TabId = 'play' | 'runtimes' | 'saves' | 'system' | 'logs' | 'settings'
 
@@ -884,7 +886,7 @@
   <!-- VODKA-style Horizontal Top Navigation Bar -->
   <header class="top" data-tauri-drag-region>
     <div class="brand" data-tauri-drag-region>
-      <span class="brand-mark" aria-hidden="true">BL</span>
+      <img class="brand-icon" src={appIcon} alt="" aria-hidden="true" />
       <span class="brand-name">{t('app.name')}</span>
       <span class="brand-version">v{appInfo.version}</span>
     </div>
@@ -921,16 +923,18 @@
           <span>{activeRuntime.shortName}</span>
         </div>
       {/if}
-      <select
-        class="theme-select-top"
-        aria-label={t('theme.label')}
+      <ComboBox
+        compact={true}
+        maxWidth="148px"
+        ariaLabel={t('theme.label')}
         value={themeId}
-        onchange={(e) => selectTheme((e.currentTarget as HTMLSelectElement).value as ThemeId)}
-      >
-        {#each THEME_PRESETS as preset}
-          <option value={preset.id}>{t(preset.labelKey)}</option>
-        {/each}
-      </select>
+        options={THEME_PRESETS.map((preset) => ({
+          value: preset.id,
+          label: t(preset.labelKey),
+          dotColor: preset.tokens.accent,
+        }))}
+        onchange={(next) => selectTheme(next as ThemeId)}
+      />
     </div>
   </header>
 
@@ -967,6 +971,7 @@
 
   <!-- Main Scrollable Page -->
   <main class="page-canvas">
+    <div class="page-inner">
     {#if activeTab === 'play'}
       <PlayPage
         {t}
@@ -1085,6 +1090,7 @@
         onRunMigration={handleRunMigration}
       />
     {/if}
+    </div>
   </main>
 
   <!-- VODKA Persistent Action Footer with skewed CTA -->

@@ -16,8 +16,8 @@
   --inset: clamp(16px, 3vw, 48px);
   --gutter: max(var(--inset), calc((100% - var(--wide)) / 2));
   --titlebar-height: 28px;
-  --topbar-height: 76px;
-  --footer-height: 74px;
+  --topbar-height: 82px;
+  --footer-height: 80px;
 
   --frame: var(--bg);
   --page: color-mix(in srgb, var(--bg-elevated) 78%, var(--bg));
@@ -43,7 +43,7 @@ body,
   overflow: hidden;
   background: var(--frame);
   color: var(--fg);
-  font: 500 13.5px/1.45 var(--font-sans);
+  font: 500 15px/1.5 var(--font-sans);
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   user-select: none;
@@ -129,37 +129,45 @@ input:focus-visible {
 .brand {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-shrink: 0;
   margin-inline-end: 8px;
+}
+
+.brand-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex-shrink: 0;
 }
 
 .brand-mark {
   display: inline-grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
   background: var(--accent);
   color: var(--accent-fg);
-  font: italic 900 13px/1 var(--font-display);
+  font: italic 900 14px/1 var(--font-display);
   letter-spacing: -0.02em;
 }
 
 .brand-name {
-  font: italic 900 20px/1 var(--font-display);
+  font: italic 900 21px/1 var(--font-display);
   letter-spacing: -0.02em;
   text-transform: uppercase;
   color: var(--fg);
 }
 
 .brand-version {
-  font: 700 10.5px/1 var(--font-mono);
+  font: 700 11.5px/1 var(--font-mono);
   color: var(--fg-muted);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--r-pill);
-  padding: 3px 6px;
+  padding: 4px 8px;
 }
 
 .nav {
@@ -167,7 +175,7 @@ input:focus-visible {
   display: flex;
   align-items: stretch;
   min-width: 0;
-  height: 44px;
+  height: 46px;
   padding: 4px;
   white-space: nowrap;
   overflow-x: auto;
@@ -201,10 +209,10 @@ input:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 0 14px;
+  padding: 0 15px;
   border: 0;
   background: transparent;
-  font: italic 800 15px/1 var(--font-display);
+  font: italic 800 16px/1 var(--font-display);
   letter-spacing: 0.01em;
   text-transform: uppercase;
   color: var(--fg-muted);
@@ -223,15 +231,15 @@ input:focus-visible {
   position: absolute;
   top: 0;
   right: 2px;
-  min-width: 17px;
-  height: 17px;
+  min-width: 18px;
+  height: 18px;
   padding: 0 5px;
   display: inline-grid;
   place-items: center;
   border-radius: var(--r-pill);
   background: var(--warn);
   color: var(--bg);
-  font: normal 800 10.5px/1 var(--font-sans);
+  font: normal 800 11px/1 var(--font-sans);
 }
 
 .top-spacer {
@@ -250,23 +258,23 @@ input:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  height: 30px;
-  padding: 0 10px;
+  height: 34px;
+  padding: 0 12px;
   border-radius: var(--r-pill);
   background: var(--surface);
   border: 1px solid var(--border);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--fg);
 }
 
 .theme-select-top {
-  height: 30px;
-  padding: 0 8px;
+  height: 34px;
+  padding: 0 10px;
   border-radius: var(--r-in);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--fg);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -283,12 +291,12 @@ input:focus-visible {
 
 .subtab {
   position: relative;
-  height: 40px;
-  padding: 0 14px;
+  height: 44px;
+  padding: 0 16px;
   border: 0;
   background: transparent;
   color: var(--fg-muted);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   transition: color 140ms var(--ease);
 }
@@ -310,13 +318,21 @@ input:focus-visible {
   background: var(--accent);
 }
 
-/* Scrollable page body */
+/* Scrollable page body with vertical & horizontal centering */
 .page-canvas {
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   background: var(--page);
-  padding: 22px var(--gutter) 28px;
+  padding: 28px var(--gutter) 32px;
+}
+
+.page-inner {
+  width: 100%;
+  max-width: 1080px;
+  margin: auto;
 }
 
 .page-header {
@@ -325,19 +341,19 @@ input:focus-visible {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 14px;
-  margin-bottom: 18px;
+  margin-bottom: 20px;
 }
 
 .page-title {
   margin: 0;
-  font: 800 24px/1.15 var(--font-display);
+  font: 800 28px/1.15 var(--font-display);
   letter-spacing: -0.02em;
 }
 
 .page-subtitle {
-  margin: 5px 0 0;
+  margin: 6px 0 0;
   color: var(--fg-muted);
-  font-size: 13px;
+  font-size: 14.5px;
 }
 
 /* Persistent VODKA Action Footer */
@@ -361,13 +377,13 @@ input:focus-visible {
 }
 
 .footer-status-title {
-  font-size: 13px;
+  font-size: 14.5px;
   font-weight: 700;
   color: var(--fg);
 }
 
 .footer-status-detail {
-  font-size: 12px;
+  font-size: 13.5px;
   color: var(--fg-muted);
 }
 
@@ -378,13 +394,13 @@ input:focus-visible {
 }
 
 .btn-launch {
-  height: 44px;
-  padding: 0 28px;
+  height: 48px;
+  padding: 0 30px;
   border: 0;
   border-radius: 6px;
   background: var(--slab-bg);
   color: var(--accent-fg);
-  font: italic 900 15px/1 var(--font-display);
+  font: italic 900 16px/1 var(--font-display);
   text-transform: uppercase;
   letter-spacing: 0.03em;
   transform: skewX(var(--sk));

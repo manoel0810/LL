@@ -9,6 +9,7 @@
     SaveMode,
     WorkspaceState,
   } from '../lib/ipc'
+  import ComboBox from '../components/ComboBox.svelte'
 
   interface Props {
     t: (key: string, params?: Record<string, string | number>) => string
@@ -180,14 +181,15 @@
               </div>
             </div>
             <div class="step-path">{inst.rootPath}</div>
-            <select
-              class="select"
+            <ComboBox
+              ariaLabel={t('play.isolation_mode')}
               value={workspace.saveModeByRuntime[inst.runtimeId] ?? 'vault'}
-              onchange={(e) => onChangeSaveMode(inst.runtimeId, (e.currentTarget as HTMLSelectElement).value as SaveMode)}
-            >
-              <option value="vault">{t('save_mode.vault')}</option>
-              <option value="isolated">{t('save_mode.isolated')}</option>
-            </select>
+              options={[
+                { value: 'vault', label: t('save_mode.vault') },
+                { value: 'isolated', label: t('save_mode.isolated') },
+              ]}
+              onchange={(next) => onChangeSaveMode(inst.runtimeId, next as SaveMode)}
+            />
             <div class="row-between">
               <div class="row-wrap">
                 <button type="button" class="btn btn-sm" onclick={() => onOpenEnv(inst.runtimeId)}>
@@ -224,16 +226,23 @@
       </div>
 
       <div class="row-wrap">
-        <select class="select" style="max-width: 220px;" aria-label={t('runtimes.channel_label')} bind:value={selectedChannel}>
-          {#each openRuntime.channelIds as ch}
-            <option value={ch}>{ch}</option>
-          {/each}
-        </select>
-        <select class="select" style="max-width: 260px;" bind:value={selectedMode}>
-          <option value="full">{t('runtimes.install_mode_full')}</option>
-          <option value="replace">{t('runtimes.install_mode_replace')}</option>
-          <option value="incremental-update">{t('runtimes.install_mode_update')}</option>
-        </select>
+        <ComboBox
+          maxWidth="240px"
+          ariaLabel={t('runtimes.channel_label')}
+          value={selectedChannel}
+          options={openRuntime.channelIds.map((ch) => ({ value: ch, label: ch }))}
+          onchange={(next) => (selectedChannel = next)}
+        />
+        <ComboBox
+          maxWidth="300px"
+          value={selectedMode}
+          options={[
+            { value: 'full', label: t('runtimes.install_mode_full') },
+            { value: 'replace', label: t('runtimes.install_mode_replace') },
+            { value: 'incremental-update', label: t('runtimes.install_mode_update') },
+          ]}
+          onchange={(next) => (selectedMode = next as InstallMode)}
+        />
       </div>
 
       {#if fetching}

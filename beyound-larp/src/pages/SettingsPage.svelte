@@ -9,6 +9,7 @@
   import type { ThemeId, ThemeState, ThemeTokenKey } from '../lib/theme'
   import DynamicOptionForm from '../components/DynamicOptionForm.svelte'
   import PaletteStudio from '../components/PaletteStudio.svelte'
+  import ComboBox from '../components/ComboBox.svelte'
 
   export type SettingsSubTab = 'runtime' | 'appearance' | 'general'
 
@@ -124,17 +125,13 @@
           <h2 class="runtime-title">{t('settings.language')}</h2>
           <p class="page-subtitle">{t('settings.language_hint')}</p>
         </div>
-        <select
-          class="select"
-          style="max-width: 220px;"
-          aria-label={t('lang.label')}
+        <ComboBox
+          maxWidth="240px"
+          ariaLabel={t('lang.label')}
           value={locale}
-          onchange={(e) => onSelectLocale((e.currentTarget as HTMLSelectElement).value)}
-        >
-          {#each locales as loc}
-            <option value={loc.code}>{loc.nativeName}</option>
-          {/each}
-        </select>
+          options={locales.map((loc) => ({ value: loc.code, label: loc.nativeName }))}
+          onchange={(next) => onSelectLocale(next)}
+        />
       </div>
     </section>
 

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { DynamicOptionItem, RuntimeOptionsSchemaDto } from '../lib/ipc'
+  import ComboBox from './ComboBox.svelte'
 
   interface Props {
     t: (key: string, params?: Record<string, string | number>) => string
@@ -318,16 +319,12 @@
                   </span>
                 </label>
               {:else if opt.type === 'enum' && opt.choices.length > 0}
-                <select
-                  class="select"
+                <ComboBox
+                  ariaLabel={optionLabel(opt)}
                   value={draftValues[opt.id] ?? opt.currentValue}
-                  onchange={(e) =>
-                    updateDraft(opt.id, (e.currentTarget as HTMLSelectElement).value)}
-                >
-                  {#each opt.choices as choice}
-                    <option value={choice}>{choice}</option>
-                  {/each}
-                </select>
+                  options={opt.choices.map((choice) => ({ value: choice, label: choice }))}
+                  onchange={(next) => updateDraft(opt.id, next)}
+                />
               {:else if opt.type === 'int'}
                 <input
                   type="number"

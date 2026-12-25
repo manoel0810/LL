@@ -446,3 +446,15 @@ Decisões confirmadas em **2026-12-24** para início da **Fase 0**:
 | **ADR-BL-001** | **Stack (Opção A)** | **Tauri v2 (`Rust` + `TypeScript` / `Svelte 5` + `Vite`)** | Máxima fidelidade ao design system do VODKA, binário leve (~10–15 MB), zero overhead de Chromium e integração nativa Win32/Linux. |
 | **ADR-BL-002** | **Nome e Diretório** | Nome de exibição: **Beyound Larp** · Diretório: `beyound-larp/` (`E:\LL\beyound-larp`) | Slug em *kebab-case* (hífen em vez de espaço) adotado para compatibilidade com Cargo, Tauri e pipelines de CI no Linux e Windows. |
 | **ADR-BL-003** | **Escopo do MVP (Fase 1)** | **Aprovado** | Prioriza Catálogo V2, Isolamento com Save Vault, Delegação para Launcher Nativo e UI padrão VODKA na Fase 1, antes dos checks avançados de sistema (Fase 2). |
+
+---
+
+## 7. Status de Execução do Roadmap
+
+| Fase | Escopo principal | Status | Commit (`feat/beyound-larp`) | Verificação |
+|---|---|---|---|---|
+| **Fase 0** | Fundação, `catalog/schema/runtime-v2.schema.json`, 6 manifestos V2, scaffolding Tauri v2 + Svelte 5 + 14 tokens + i18n + CI | **Concluída** | `7968dad` | Frontend build/check OK, Node 6/6, Cargo test 2/2, Clippy 0 avisos |
+| **Fase 1** | Motor de Catálogo V2 (sync ETag/SHA-256 + adaptador V1→V2), isolamento + Save Vault link, `delegate-launcher`/`direct-cli`/`script`, telas MVP | **Concluída** | `bbcdf49` | Frontend build/check OK, Node 6/6, Cargo test 14/14, Clippy 0 avisos |
+| **Fase 2** | Redesign top-nav VODKA, preflight do PC + remediação guiada, integridade `CYBERLEEK`, engine de dependências SHA-256, `shaderPrep` | **Concluída** | `7fba89b` | Frontend build/check OK, Node 6/6, Cargo test 23/23, Clippy 0 avisos |
+| **Fase 3** | Instalador transacional (split-zip, SHA-256, overlay/replace/rollback), Save Vault completo (perfis, backups imutáveis, desfazer), migração LL v1 | **Concluída** | `361fd52` | Frontend build/check OK, Node 6/6, Cargo test 31/31, Clippy 0 avisos |
+| **Fase 4** | Opções declarativas (`launcher-options.json`, perfis nomeados, preset VRAM), Palette Studio, diagnóstico sanitizado, self-update, release CI, `beyound-larp/README.md`, correções de GPU/VRAM 64-bit/i18n no preflight e transição documental | **Concluída** | `769d668` | Frontend build/check OK, Node 6/6, Cargo test 37/37, Clippy 0 avisos |

@@ -5,6 +5,7 @@
     SaveMode,
     WorkspaceState,
   } from '../lib/ipc'
+  import ComboBox from '../components/ComboBox.svelte'
 
   interface Props {
     t: (key: string, params?: Record<string, string | number>) => string
@@ -156,15 +157,16 @@
       </div>
       <div class="kv-row">
         <span class="kv-label">{t('play.isolation_mode')}</span>
-        <select
-          class="select"
-          style="max-width: 240px;"
+        <ComboBox
+          maxWidth="260px"
+          ariaLabel={t('play.isolation_mode')}
           value={saveMode}
-          onchange={(e) => onChangeSaveMode(activeManifest.id, (e.currentTarget as HTMLSelectElement).value as SaveMode)}
-        >
-          <option value="vault">{t('save_mode.vault')}</option>
-          <option value="isolated">{t('save_mode.isolated')}</option>
-        </select>
+          options={[
+            { value: 'vault', label: t('save_mode.vault') },
+            { value: 'isolated', label: t('save_mode.isolated') },
+          ]}
+          onchange={(next) => onChangeSaveMode(activeManifest.id, next as SaveMode)}
+        />
       </div>
       {#if activeManifest.hasFallbackLaunch}
         <div class="kv-row">
