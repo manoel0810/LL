@@ -105,6 +105,14 @@ pub fn resolve_manifest_path(paths: &WorkspacePaths) -> Option<PathBuf> {
     if ws_candidate.is_file() {
         return Some(ws_candidate);
     }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(exe_dir) = exe.parent()
+    {
+        let bundled = exe_dir.join("game-integrity-manifest.json");
+        if bundled.is_file() {
+            return Some(bundled);
+        }
+    }
     let repo_candidate = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join("..")

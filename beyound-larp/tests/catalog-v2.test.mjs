@@ -20,7 +20,7 @@ const validateManifest = ajv.compile(schema)
 test('catalog/v2 index matches all manifest files and SHA-256 digests', () => {
   const index = JSON.parse(readFileSync(path.join(catalogDir, 'index.json'), 'utf8'))
   assert.equal(index.schemaVersion, 2)
-  assert.ok(Array.isArray(index.runtimes) && index.runtimes.length === 6)
+  assert.ok(Array.isArray(index.runtimes) && index.runtimes.length >= 7)
 
   const diskFiles = readdirSync(catalogDir)
     .filter((f) => f.endsWith('.json') && f !== 'index.json')
@@ -53,4 +53,15 @@ test('vodka manifest declares delegate-launcher with direct-cli fallback', () =>
   assert.equal(vodka.launch.primary.executable, 'vodka-launcher.exe')
   assert.equal(vodka.launch.fallback.mode, 'direct-cli')
   assert.equal(vodka.config.managedByNativeLauncher, true)
+})
+
+test('vodka-continued manifest declares delegate-launcher with direct-cli fallback', () => {
+  const vc = JSON.parse(readFileSync(path.join(catalogDir, 'vodka-continued.json'), 'utf8'))
+  assert.equal(vc.status, 'active')
+  assert.equal(vc.launch.primary.mode, 'delegate-launcher')
+  assert.equal(vc.launch.primary.executable, 'vodka-continued-launcher.exe')
+  assert.equal(vc.launch.fallback.mode, 'direct-cli')
+  assert.equal(vc.launch.fallback.executable, 'vodka-continued.exe')
+  assert.equal(vc.config.managedByNativeLauncher, true)
+  assert.equal(vc.shaderPrep.supported, true)
 })

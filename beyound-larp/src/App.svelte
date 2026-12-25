@@ -227,7 +227,7 @@
     (deps?.dependencies ?? []).filter((d) => d.recommended && d.status !== 'verified').length,
   )
   const systemBadgeCount = $derived((health?.issueCount ?? 0) + pendingDepCount)
-  const activeSupportsShaders = $derived(activeRuntime?.id === 'vodka')
+  const activeSupportsShaders = $derived(Boolean(activeRuntime?.supportsShaderPrep))
 
   function updateSlab() {
     if (!navEl) return

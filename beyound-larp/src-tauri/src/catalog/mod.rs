@@ -374,6 +374,7 @@ pub struct RuntimeSummaryV2 {
     pub launch_mode: String,
     pub has_fallback_launch: bool,
     pub managed_by_native_launcher: bool,
+    pub supports_shader_prep: bool,
     pub sha256: String,
     pub origin: CatalogOrigin,
     pub legacy_v1: bool,
@@ -397,6 +398,7 @@ impl From<&LoadedRuntimeV2> for RuntimeSummaryV2 {
             launch_mode: m.launch.primary.mode_name().to_owned(),
             has_fallback_launch: m.launch.fallback.is_some(),
             managed_by_native_launcher: m.config.managed_by_native_launcher,
+            supports_shader_prep: m.shader_prep.as_ref().is_some_and(|s| s.supported),
             sha256: entry.sha256.clone(),
             origin: entry.origin,
             legacy_v1: entry.legacy_v1,
@@ -581,6 +583,14 @@ fn parse_user_manifest(path: &Path) -> Result<LoadedRuntimeV2> {
 }
 
 pub fn default_catalog_dir() -> std::path::PathBuf {
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(exe_dir) = exe.parent()
+    {
+        let bundled = exe_dir.join("catalog").join("v2");
+        if bundled.join("index.json").is_file() {
+            return bundled;
+        }
+    }
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join("..")
@@ -596,7 +606,7 @@ mod tests {
     fn loads_all_six_v2_catalog_manifests_with_valid_sha256() {
         let dir = default_catalog_dir();
         let loaded = load_catalog_from_dir(&dir).expect("catalog/v2 must load cleanly");
-        assert_eq!(loaded.len(), 6);
+        assert!(loaded.len() >= 7);
 
         let vodka = loaded
             .iter()
@@ -605,6 +615,21 @@ mod tests {
         assert_eq!(vodka.manifest.launch.primary.mode_name(), "delegate-launcher");
         assert!(vodka.manifest.launch.fallback.is_some());
         assert!(vodka.manifest.config.managed_by_native_launcher);
+
+        let vodka_c = loaded
+            .iter()
+            .find(|r| r.manifest.id == "vodka-continued")
+            .expect("vodka-continued must exist");
+        assert_eq!(vodka_c.manifest.launch.primary.mode_name(), "delegate-launcher");
+        assert!(vodka_c
+            .manifest
+            .launch
+            .primary
+            .declared_executables()
+            .contains(&"vodka-continued-launcher.exe"));
+        assert!(vodka_c.manifest.launch.fallback.is_some());
+        assert!(vodka_c.manifest.config.managed_by_native_launcher);
+        assert!(RuntimeSummaryV2::from(vodka_c).supports_shader_prep);
 
         let bogdy = loaded
             .iter()

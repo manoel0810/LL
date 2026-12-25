@@ -25,6 +25,7 @@ export interface RuntimeSummaryV2 {
   launchMode: LaunchModeV2
   hasFallbackLaunch: boolean
   managedByNativeLauncher: boolean
+  supportsShaderPrep: boolean
   sha256: string
   origin: CatalogOrigin
   legacyV1: boolean
@@ -254,6 +255,7 @@ const PREVIEW_RUNTIMES: RuntimeSummaryV2[] = [
     launchMode: 'direct-cli',
     hasFallbackLaunch: false,
     managedByNativeLauncher: false,
+    supportsShaderPrep: false,
     sha256: 'preview',
     origin: 'bundled',
     legacyV1: false,
@@ -273,6 +275,7 @@ const PREVIEW_RUNTIMES: RuntimeSummaryV2[] = [
     launchMode: 'delegate-launcher',
     hasFallbackLaunch: true,
     managedByNativeLauncher: true,
+    supportsShaderPrep: true,
     sha256: 'preview',
     origin: 'bundled',
     legacyV1: false,

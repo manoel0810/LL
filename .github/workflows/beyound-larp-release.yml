@@ -88,6 +88,9 @@ jobs:
           cp "beyound-larp/src-tauri/target/release/${{ matrix.binary_name }}" "$STAGE/"
           cp -r catalog/v2 "$STAGE/catalog/"
           cp -r beyound-larp/locales "$STAGE/"
+          if [ -f game-integrity-manifest.json ]; then
+            cp game-integrity-manifest.json "$STAGE/"
+          fi
 
           mkdir -p artifacts
           ARCHIVE="artifacts/beyound-larp-${{ matrix.target_label }}.${{ matrix.archive_ext }}"
@@ -121,6 +124,7 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          name: Beyound Larp ${{ github.ref_name }}
           generate_release_notes: true
           files: |
             release-files/beyound-larp-*

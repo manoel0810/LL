@@ -33,6 +33,12 @@
       "sha256": "ad69c7866820e1185ab8ff7e76ea4252ca0ab9758537bcf3ada6242a6a5d0f64"
     },
     {
+      "id": "vodka-continued",
+      "file": "vodka-continued.json",
+      "status": "active",
+      "sha256": "f36bff1d769c570a4428f305ffb10890cf03e7538da4cc457be8695613c08f0b"
+    },
+    {
       "id": "vodka",
       "file": "vodka.json",
       "status": "down",
