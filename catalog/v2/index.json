@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-24T21:00:00Z",
+  "runtimes": [
+    {
+      "id": "larp-amd",
+      "file": "larp-amd.json",
+      "status": "down",
+      "sha256": "93206056965c58338ff18e71aaa939a19369aac5e7a1e0261846880b2be6e68d"
+    },
+    {
+      "id": "larpcity-neo",
+      "file": "larpcity-neo.json",
+      "status": "experimental",
+      "sha256": "9396154ccc4eb3135ae13d0bb9838eea9cd929b3d6b273df25c318801d8c8095"
+    },
+    {
+      "id": "larpcity",
+      "file": "larpcity.json",
+      "status": "active",
+      "sha256": "2216b82a3ef77786d652c601be10d89ed6c89bea4b13483464bd5d9d44b78b57"
+    },
+    {
+      "id": "minixs",
+      "file": "minixs.json",
+      "status": "down",
+      "sha256": "dd034f7245b0ef082ef0ac7d6de77ee05f0a25b1e18b2ddab558fd259aadf037"
+    },
+    {
+      "id": "victory-bogdy",
+      "file": "victory-bogdy.json",
+      "status": "active",
+      "sha256": "ad69c7866820e1185ab8ff7e76ea4252ca0ab9758537bcf3ada6242a6a5d0f64"
+    },
+    {
+      "id": "vodka-continued",
+      "file": "vodka-continued.json",
+      "status": "active",
+      "sha256": "f36bff1d769c570a4428f305ffb10890cf03e7538da4cc457be8695613c08f0b"
+    },
+    {
+      "id": "vodka",
+      "file": "vodka.json",
+      "status": "down",
+      "sha256": "13d4ffd4332ec481cf5016ce0faba80c796a56b454a9f632bbd3c7ecc084006b"
+    }
+  ]
+}

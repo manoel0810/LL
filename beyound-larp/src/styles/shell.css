@@ -1,0 +1,428 @@
+/* ============================================================================
+ * Beyound Larp Shell Layout — VODKA Top Navigation Pattern
+ * Derived exclusively from the 14 tokens in tokens.css (zero hardcoded hex).
+ * ============================================================================ */
+
+:root {
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, monospace;
+  --r: 8px;
+  --r-in: 6px;
+  --r-pill: 999px;
+  --sk: -12deg;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --wide: 1360px;
+  --inset: clamp(16px, 3vw, 48px);
+  --gutter: max(var(--inset), calc((100% - var(--wide)) / 2));
+  --titlebar-height: 32px;
+  --topbar-height: 86px;
+  --footer-height: 80px;
+
+  --frame: var(--bg);
+  --page: color-mix(in srgb, var(--bg-elevated) 78%, var(--bg));
+  --raise: var(--surface);
+  --raise-hi: var(--surface-hover);
+  --line: color-mix(in srgb, var(--fg) 9%, transparent);
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --slab-bg: linear-gradient(180deg, color-mix(in srgb, var(--accent) 82%, var(--fg)), var(--accent) 62%);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--frame);
+  color: var(--fg);
+  font: 500 15px/1.5 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+
+.app-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--frame);
+  overflow: hidden;
+}
+
+/* Discrete frameless titlebar overlaid at top right */
+.titlebar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--titlebar-height);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  z-index: 5;
+}
+
+.window-controls {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 6px 0 0;
+}
+
+.win-btn {
+  width: 38px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-in);
+  background: transparent;
+  color: var(--fg-muted);
+  transition: background 120ms var(--ease), color 120ms var(--ease), transform 90ms var(--ease);
+}
+
+.win-btn:hover {
+  background: var(--surface-hover);
+  color: var(--fg);
+}
+
+.win-btn:active {
+  transform: scale(0.94);
+}
+
+.win-btn.close:hover {
+  background: var(--danger);
+  color: var(--accent-fg);
+}
+
+/* VODKA Top Header with skewed sliding slab */
+.top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: var(--topbar-height);
+  padding: 26px var(--gutter) 0;
+  background: var(--frame);
+  border-bottom: 1px solid var(--line);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  margin-inline-end: 8px;
+}
+
+.brand-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.brand-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font: italic 900 14px/1 var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+.brand-name {
+  font: italic 900 21px/1 var(--font-display);
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  color: var(--fg);
+}
+
+.brand-version {
+  font: 700 11.5px/1 var(--font-mono);
+  color: var(--fg-muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  padding: 4px 8px;
+}
+
+.nav {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  height: 46px;
+  padding: 4px;
+  white-space: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.nav::-webkit-scrollbar {
+  display: none;
+}
+
+.slab {
+  position: absolute;
+  inset-block: 4px;
+  left: 0;
+  width: calc(var(--w, 0px) - 4px);
+  transform: translateX(calc(var(--x, 0px) + 2px)) skewX(var(--sk));
+  border-radius: 5px;
+  background: var(--slab-bg);
+  transition: transform 280ms var(--ease), width 280ms var(--ease);
+  pointer-events: none;
+}
+
+.slab.hidden {
+  opacity: 0;
+}
+
+.nv {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 15px;
+  border: 0;
+  background: transparent;
+  font: italic 800 16px/1 var(--font-display);
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  color: var(--fg-muted);
+  transition: color 140ms var(--ease);
+}
+
+.nv:hover {
+  color: var(--fg);
+}
+
+.nv.active {
+  color: var(--accent-fg);
+}
+
+.nav-badge {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--r-pill);
+  background: var(--warn);
+  color: var(--bg);
+  font: normal 800 11px/1 var(--font-sans);
+}
+
+.top-spacer {
+  flex: 1;
+  min-width: 8px;
+}
+
+.top-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.runtime-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--fg);
+}
+
+.theme-select-top {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--r-in);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Sub-tabs row below top nav */
+.subtabs {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 var(--gutter);
+  background: var(--frame);
+  border-bottom: 1px solid var(--line);
+}
+
+.subtab {
+  position: relative;
+  height: 44px;
+  padding: 0 16px;
+  border: 0;
+  background: transparent;
+  color: var(--fg-muted);
+  font-size: 14px;
+  font-weight: 600;
+  transition: color 140ms var(--ease);
+}
+
+.subtab:hover {
+  color: var(--fg);
+}
+
+.subtab.active {
+  color: var(--fg);
+}
+
+.subtab.active::after {
+  content: "";
+  position: absolute;
+  inset: auto 10px 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--accent);
+}
+
+/* Scrollable page body with vertical & horizontal centering */
+.page-canvas {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--page);
+  padding: 28px var(--gutter) 32px;
+}
+
+.page-inner {
+  width: 100%;
+  max-width: 1080px;
+  margin: auto;
+}
+
+.page-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.page-title {
+  margin: 0;
+  font: 800 28px/1.15 var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+.page-subtitle {
+  margin: 6px 0 0;
+  color: var(--fg-muted);
+  font-size: 14.5px;
+}
+
+/* Persistent VODKA Action Footer */
+.action-footer {
+  flex: none;
+  height: var(--footer-height);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 var(--gutter);
+  background: var(--frame);
+  border-top: 1px solid var(--line);
+}
+
+.footer-status {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.footer-status-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--fg);
+}
+
+.footer-status-detail {
+  font-size: 13.5px;
+  color: var(--fg-muted);
+}
+
+.footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.btn-launch {
+  height: 48px;
+  padding: 0 30px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--slab-bg);
+  color: var(--accent-fg);
+  font: italic 900 16px/1 var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  transform: skewX(var(--sk));
+  transition: transform 140ms var(--ease), opacity 140ms var(--ease);
+}
+
+.btn-launch > span {
+  display: inline-block;
+  transform: skewX(12deg);
+}
+
+.btn-launch:hover:not(:disabled) {
+  transform: skewX(var(--sk)) translateY(-1px);
+}
+
+.btn-launch:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}

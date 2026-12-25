@@ -1,0 +1,80 @@
+/* ============================================================================
+ * Beyound Larp Design Tokens (14 semantic tokens, VODKA-inspired)
+ * ----------------------------------------------------------------------------
+ * Only this file may define raw hex colors. Every surface, border, ink,
+ * control, and status indicator in shell.css, components.css, and Svelte views
+ * must reference these 14 tokens.
+ * ============================================================================ */
+
+:root,
+:root[data-theme="vice"] {
+  color-scheme: dark;
+  --bg: #0b0814;
+  --bg-elevated: #140f24;
+  --surface: #1f1736;
+  --surface-hover: #2c214a;
+  --border: #3d2e63;
+  --border-strong: #654b9e;
+  --fg: #ffffff;
+  --fg-muted: #d3c4e6;
+  --fg-subtle: #9e8bb8;
+  --accent: #ff4d94;
+  --accent-fg: #16040e;
+  --ok: #34f5c5;
+  --warn: #ffbe55;
+  --danger: #ff6478;
+}
+
+:root[data-theme="ember"] {
+  color-scheme: dark;
+  --bg: #0d0b0a;
+  --bg-elevated: #171311;
+  --surface: #221c19;
+  --surface-hover: #302722;
+  --border: #40352e;
+  --border-strong: #615046;
+  --fg: #faf6f2;
+  --fg-muted: #c9beb4;
+  --fg-subtle: #968a7f;
+  --accent: #ff7a26;
+  --accent-fg: #170900;
+  --ok: #4ade80;
+  --warn: #fbbf24;
+  --danger: #ff6b6b;
+}
+
+:root[data-theme="obsidian"] {
+  color-scheme: dark;
+  --bg: #0a0a0c;
+  --bg-elevated: #141418;
+  --surface: #1e1e24;
+  --surface-hover: #2a2a32;
+  --border: #383844;
+  --border-strong: #565666;
+  --fg: #fafafa;
+  --fg-muted: #c4c4cf;
+  --fg-subtle: #8e8e9c;
+  --accent: #f5f5f7;
+  --accent-fg: #0a0a0c;
+  --ok: #4ade80;
+  --warn: #fbbf24;
+  --danger: #f87171;
+}
+
+:root[data-theme="paper"] {
+  color-scheme: light;
+  --bg: #f4f3ef;
+  --bg-elevated: #ffffff;
+  --surface: #eae8e1;
+  --surface-hover: #dfdcd3;
+  --border: #c8c4b8;
+  --border-strong: #999487;
+  --fg: #121211;
+  --fg-muted: #474540;
+  --fg-subtle: #6b6860;
+  --accent: #18181b;
+  --accent-fg: #ffffff;
+  --ok: #157347;
+  --warn: #9a5400;
+  --danger: #be123c;
+}

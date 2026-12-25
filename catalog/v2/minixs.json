@@ -1,0 +1,121 @@
+{
+  "$schema": "../schema/runtime-v2.schema.json",
+  "schemaVersion": 2,
+  "id": "minixs",
+  "name": "MiniXS (Androtim)",
+  "shortName": "MiniXS",
+  "status": "down",
+  "source": {
+    "provider": "github",
+    "owner": "Androtim",
+    "repo": "MiniXS",
+    "homepage": "https://github.com/Androtim/MiniXS"
+  },
+  "channels": [
+    {
+      "id": "windows",
+      "labelKey": "channel.windows_nvidia_amd",
+      "os": [
+        "windows"
+      ],
+      "gpu": [
+        "nvidia",
+        "amd"
+      ],
+      "assets": {
+        "full": {
+          "pattern": "^MiniXS\\.exe$",
+          "format": "single-exe"
+        },
+        "checksums": [
+          "MiniXS.exe.sha256"
+        ]
+      }
+    }
+  ],
+  "detection": {
+    "priority": 115,
+    "markersAny": [
+      "MiniXS.exe"
+    ],
+    "buildTextRegex": "(?i)\\bMiniXS\\b",
+    "versionRegex": "v\\d+\\.\\d+\\.\\d+(?:-rc\\.\\d+)?"
+  },
+  "isolation": {
+    "mode": "dedicated-env",
+    "saveVaultMode": "junction-default",
+    "titleId": "7952987A"
+  },
+  "dependencies": {
+    "postInstall": {
+      "executable": "MiniXS.exe",
+      "args": [
+        "get-d3d12"
+      ],
+      "completedWhenFilesExist": [
+        "D3D12/D3D12Core.dll"
+      ]
+    }
+  },
+  "launch": {
+    "primary": {
+      "mode": "direct-cli",
+      "executable": "MiniXS.exe",
+      "workingDir": "{installDir}",
+      "args": [
+        "run",
+        "{gameExe}",
+        "--execute"
+      ],
+      "clearEnvPrefixes": [
+        "LARP_"
+      ],
+      "env": {
+        "LARP_DATA_DIR": "{dataDir}",
+        "LARP_CACHE_DIR": "{cacheDir}"
+      }
+    }
+  },
+  "config": {
+    "managedByNativeLauncher": false,
+    "options": [
+      {
+        "id": "no_tearing",
+        "section": "graphics",
+        "type": "bool",
+        "default": false,
+        "target": {
+          "kind": "env",
+          "key": "LARP_NO_TEARING",
+          "trueValue": "1",
+          "falseValue": "0"
+        },
+        "labelKey": "opt.no_tearing"
+      },
+      {
+        "id": "nv_cvv",
+        "section": "graphics",
+        "type": "bool",
+        "default": false,
+        "gpu": [
+          "nvidia"
+        ],
+        "target": {
+          "kind": "env",
+          "key": "LARP_CVV",
+          "trueValue": "1",
+          "falseValue": "0"
+        },
+        "labelKey": "opt.nv_cvv"
+      }
+    ]
+  },
+  "changelog": {
+    "shaderImpact": {
+      "scopeRegex": "shader[- ]cache\\s+(?:notice|compatible)",
+      "fullRegex": "will\\s+rebuild|full\\s+(?:shader\\s+)?(?:cache\\s+)?rebuild",
+      "partialRegex": "re-?translat|recompiles?\\s+only",
+      "noneRegex": "shader[- ]cache\\s+compatible|does\\s+not\\s+invalidate"
+    }
+  }
+}

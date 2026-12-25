@@ -78,6 +78,7 @@ public static class ServiceCollectionExtensions
             sp.GetService<RuntimeAdapterRegistry>(),
             sp.GetRequiredService<RuntimePackageSetup>()));
         services.AddSingleton<ISelfUpdateService, SelfUpdateService>();
+        services.AddSingleton<ISuccessorInstallerService, BeyoundLarpInstallerService>();
         services.AddSingleton<ILarpProcessRunner>(sp => new LarpProcessRunner(
             sp.GetRequiredService<IProcessExecutor>(),
             sp.GetRequiredService<WorkspacePaths>(),

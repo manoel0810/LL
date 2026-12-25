@@ -274,3 +274,21 @@ public interface IRuntimeCatalogSyncService
 {
     public Task<Result<RuntimeCatalogSyncOutcome>> SyncAsync(CancellationToken cancellationToken = default);
 }
+
+/// <summary>
+/// Discovers, verifies, installs, and launches the Beyound Larp successor application.
+/// </summary>
+public interface ISuccessorInstallerService
+{
+    public string FallbackReleaseUrl { get; }
+
+    public Task<Result<SuccessorReleaseInfo>> FetchLatestReleaseAsync(
+        CancellationToken cancellationToken = default);
+
+    public Task<Result<SuccessorInstallOutcome>> DownloadAndInstallAsync(
+        SuccessorReleaseInfo release,
+        IProgress<double>? progress = null,
+        CancellationToken cancellationToken = default);
+
+    public Result LaunchInstalled(string executablePath);
+}

@@ -1,0 +1,116 @@
+{
+  "$schema": "../schema/runtime-v2.schema.json",
+  "schemaVersion": 2,
+  "id": "larpcity-neo",
+  "name": "LarpCity Neo",
+  "shortName": "Neo",
+  "status": "experimental",
+  "source": {
+    "provider": "forgejo",
+    "baseUrl": "https://git.larpcity.xyz",
+    "owner": "larpcity",
+    "repo": "larpcity-neo",
+    "homepage": "https://git.larpcity.xyz/larpcity/larpcity-neo"
+  },
+  "channels": [
+    {
+      "id": "windows-nvidia",
+      "labelKey": "channel.windows_nvidia",
+      "os": [
+        "windows"
+      ],
+      "gpu": [
+        "nvidia"
+      ],
+      "assets": {
+        "full": {
+          "pattern": "^larpcity-neo-t\\d+-windows-nvidia-FULL\\.zip$",
+          "format": "zip"
+        },
+        "checksums": [
+          "sha256.txt"
+        ]
+      }
+    },
+    {
+      "id": "windows-amd",
+      "labelKey": "channel.windows_amd",
+      "os": [
+        "windows"
+      ],
+      "gpu": [
+        "amd"
+      ],
+      "assets": {
+        "full": {
+          "pattern": "^larpcity-neo-t\\d+-windows-amd-FULL\\.zip$",
+          "format": "zip"
+        },
+        "checksums": [
+          "sha256-amd.txt"
+        ]
+      }
+    }
+  ],
+  "detection": {
+    "priority": 110,
+    "markersAny": [
+      "README-NEO.txt",
+      "copy-from-larp.cmd",
+      "bin/package.txt"
+    ],
+    "buildTextRegex": "(?i)\\bneo-t\\d+\\b|LarpCity Neo",
+    "versionRegex": "neo-t\\d+"
+  },
+  "isolation": {
+    "mode": "dedicated-env",
+    "saveVaultMode": "junction-default",
+    "titleId": "7952987A"
+  },
+  "launch": {
+    "primary": {
+      "mode": "direct-cli",
+      "executable": "bin/larp.exe",
+      "workingDir": "{installDir}",
+      "args": [
+        "run",
+        "{gameExe}",
+        "--execute"
+      ],
+      "clearEnvPrefixes": [
+        "LARP_"
+      ],
+      "env": {
+        "LARP_DATA_DIR": "{dataDir}",
+        "LARP_CACHE_DIR": "{cacheDir}"
+      }
+    }
+  },
+  "config": {
+    "managedByNativeLauncher": false,
+    "options": [
+      {
+        "id": "card_budget",
+        "section": "graphics",
+        "type": "int",
+        "min": 1024,
+        "max": 65536,
+        "optional": true,
+        "target": {
+          "kind": "cli-flag",
+          "flag": "--card-budget"
+        },
+        "labelKey": "opt.card_budget"
+      }
+    ]
+  },
+  "changelog": {
+    "shaderImpact": {
+      "scopeRegex": "shader\\s+cache\\s+impact\\s*:",
+      "sectionHeadingRegex": "^#{2,4}\\s*shader\\s+cache\\s+impact",
+      "fullRegex": "\\bFULL\\b",
+      "partialRegex": "\\bPARTIAL\\b|re-?translat|\\d[\\d,]*\\s+of\\s+\\d[\\d,]*\\s+programs|pipelines?\\s+(?:are\\s+)?rebuilt",
+      "noneRegex": "\\bNONE\\b|touch(?:es)?\\s+no\\s+shader"
+    }
+  }
+}
