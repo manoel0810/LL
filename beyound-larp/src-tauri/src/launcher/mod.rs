@@ -277,11 +277,12 @@ pub(crate) fn resolve_inside(root: &Path, relative: &str) -> Result<PathBuf> {
         relative
     );
     ensure!(target_canon.is_file(), "'{}' is not a file", relative);
-    Ok(target_canon)
+    Ok(platform::strip_verbatim_prefix(&target_canon))
 }
 
 pub(crate) fn trim_path(path: &Path) -> String {
-    let s = path.to_string_lossy();
+    let clean = platform::strip_verbatim_prefix(path);
+    let s = clean.to_string_lossy();
     let trimmed = s.trim_end_matches(['/', '\\']);
     if trimmed.len() == 2 && trimmed.ends_with(':') {
         s.to_string()
@@ -672,6 +673,77 @@ mod tests {
 
         let _ = fs::remove_dir_all(&ws_root);
         let _ = fs::remove_dir_all(&install);
+        let _ = fs::remove_dir_all(&game);
+    }
+
+    #[test]
+    fn script_and_direct_cli_plans_never_emit_verbatim_prefix() {
+        let catalog = load_catalog_from_dir(&default_catalog_dir()).expect("catalog");
+        let ws_root = temp_dir("ws-verb");
+        let game = temp_dir("game-verb");
+        fs::write(game.join("Title.exe"), b"").expect("touch Title.exe");
+
+        // victory-bogdy (script mode)
+        let bogdy = &catalog
+            .iter()
+            .find(|r| r.manifest.id == "victory-bogdy")
+            .expect("victory-bogdy")
+            .manifest;
+        let bogdy_install = temp_dir("inst-bogdy-verb");
+        fs::create_dir_all(bogdy_install.join("scripts")).expect("mkdir scripts");
+        fs::write(bogdy_install.join("scripts").join("PLAY_AMD.ps1"), b"").expect("touch ps1");
+        let bogdy_env = provision_environment(
+            &WorkspacePaths::from_root(ws_root.clone()),
+            bogdy,
+            SaveMode::Isolated,
+        )
+        .expect("bogdy env");
+
+        if let Ok(plan) = plan_launch(bogdy, &bogdy_install, &bogdy_env, &game, false, &BTreeMap::new()) {
+            assert!(!plan.program.to_string_lossy().contains(r"\\?\"));
+            assert!(!plan.working_dir.to_string_lossy().contains(r"\\?\"));
+            for arg in &plan.args {
+                assert!(!arg.contains(r"\\?\"), "unexpected verbatim prefix in arg: {arg}");
+            }
+            for val in plan.env.values() {
+                assert!(!val.contains(r"\\?\"), "unexpected verbatim prefix in env: {val}");
+            }
+        } else {
+            // Even when pwsh is absent on the test host, resolve_inside must strip \\?\
+            let resolved = resolve_inside(&bogdy_install, "scripts/PLAY_AMD.ps1").expect("resolve");
+            assert!(!resolved.to_string_lossy().contains(r"\\?\"));
+        }
+
+        // larpcity (direct-cli mode)
+        let larpcity = &catalog
+            .iter()
+            .find(|r| r.manifest.id == "larpcity")
+            .expect("larpcity")
+            .manifest;
+        let lc_install = temp_dir("inst-lc-verb");
+        fs::create_dir_all(lc_install.join("bin")).expect("mkdir bin");
+        fs::write(lc_install.join("bin").join("larp.exe"), b"").expect("touch larp.exe");
+        let lc_env = provision_environment(
+            &WorkspacePaths::from_root(ws_root.clone()),
+            larpcity,
+            SaveMode::Isolated,
+        )
+        .expect("lc env");
+
+        let lc_plan =
+            plan_launch(larpcity, &lc_install, &lc_env, &game, false, &BTreeMap::new()).expect("plan");
+        assert!(!lc_plan.program.to_string_lossy().contains(r"\\?\"));
+        assert!(!lc_plan.working_dir.to_string_lossy().contains(r"\\?\"));
+        for arg in &lc_plan.args {
+            assert!(!arg.contains(r"\\?\"), "unexpected verbatim prefix in arg: {arg}");
+        }
+        for val in lc_plan.env.values() {
+            assert!(!val.contains(r"\\?\"), "unexpected verbatim prefix in env: {val}");
+        }
+
+        let _ = fs::remove_dir_all(&ws_root);
+        let _ = fs::remove_dir_all(&bogdy_install);
+        let _ = fs::remove_dir_all(&lc_install);
         let _ = fs::remove_dir_all(&game);
     }
 }

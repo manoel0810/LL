@@ -199,6 +199,7 @@
   let syncingCatalog = $state(false)
   let syncNotice = $state<{ kind: 'ok' | 'error'; text: string } | null>(null)
   let launchBusy = $state(false)
+  let isMaximized = $state(false)
   let optionsSchema = $state<RuntimeOptionsSchemaDto | null>(null)
   let optionsBusy = $state(false)
   let optionsNotice = $state<{ kind: 'ok' | 'error'; text: string } | null>(null)
@@ -807,7 +808,10 @@
     if (isRunningInTauri()) await getCurrentWindow().minimize()
   }
   async function windowToggleMaximize() {
-    if (isRunningInTauri()) await getCurrentWindow().toggleMaximize()
+    if (!isRunningInTauri()) return
+    const win = getCurrentWindow()
+    await win.toggleMaximize()
+    isMaximized = await win.isMaximized()
   }
   async function windowClose() {
     if (isRunningInTauri()) await getCurrentWindow().close()
@@ -819,6 +823,16 @@
     applyThemeState(themeState)
     saveLocale(locale)
     window.addEventListener('resize', onResize)
+
+    if (isRunningInTauri()) {
+      const win = getCurrentWindow()
+      isMaximized = await win.isMaximized()
+      unlisteners.push(
+        await win.onResized(async () => {
+          isMaximized = await win.isMaximized()
+        }),
+      )
+    }
 
     const [info, ws, catalog] = await Promise.all([
       getAppInfo(),
@@ -875,11 +889,48 @@
 
 <div class="app-shell">
   <!-- Discrete frameless window controls -->
-  <div class="titlebar" data-tauri-drag-region>
-    <div class="window-controls">
-      <button type="button" class="win-btn" title={t('win.minimize')} onclick={windowMinimize}>─</button>
-      <button type="button" class="win-btn" title={t('win.maximize')} onclick={windowToggleMaximize}>□</button>
-      <button type="button" class="win-btn close" title={t('win.close')} onclick={windowClose}>✕</button>
+  <div class="titlebar" data-tauri-drag-region role="presentation" ondblclick={windowToggleMaximize}>
+    <div class="window-controls" role="presentation" ondblclick={(e) => e.stopPropagation()}>
+      <button
+        type="button"
+        class="win-btn"
+        title={t('win.minimize')}
+        aria-label={t('win.minimize')}
+        onclick={windowMinimize}
+      >
+        <svg viewBox="0 0 12 12" width="12" height="12" fill="none" aria-hidden="true">
+          <path d="M2 6h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        class="win-btn"
+        title={isMaximized ? t('win.restore') : t('win.maximize')}
+        aria-label={isMaximized ? t('win.restore') : t('win.maximize')}
+        onclick={windowToggleMaximize}
+      >
+        {#if isMaximized}
+          <svg viewBox="0 0 12 12" width="12" height="12" fill="none" aria-hidden="true">
+            <rect x="2" y="4" width="6" height="6" rx="1" stroke="currentColor" stroke-width="1.4" />
+            <path d="M4 4V2.8A.8.8 0 0 1 4.8 2h4.4a.8.8 0 0 1 .8.8v4.4a.8.8 0 0 1-.8.8H8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+          </svg>
+        {:else}
+          <svg viewBox="0 0 12 12" width="12" height="12" fill="none" aria-hidden="true">
+            <rect x="2" y="2" width="8" height="8" rx="1.4" stroke="currentColor" stroke-width="1.5" />
+          </svg>
+        {/if}
+      </button>
+      <button
+        type="button"
+        class="win-btn close"
+        title={t('win.close')}
+        aria-label={t('win.close')}
+        onclick={windowClose}
+      >
+        <svg viewBox="0 0 12 12" width="12" height="12" fill="none" aria-hidden="true">
+          <path d="M2.5 2.5l7 7m0-7l-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+        </svg>
+      </button>
     </div>
   </div>
 

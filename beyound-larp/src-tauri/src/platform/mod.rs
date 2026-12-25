@@ -195,6 +195,20 @@ pub fn reveal_path(path: &Path) -> Result<()> {
     }
 }
 
+pub fn strip_verbatim_prefix(path: &Path) -> PathBuf {
+    let raw = path.to_string_lossy();
+    if let Some(rest) = raw
+        .strip_prefix(r"\\?\UNC\")
+        .or_else(|| raw.strip_prefix(r"\\?\unc\"))
+    {
+        return PathBuf::from(format!(r"\\{rest}"));
+    }
+    if let Some(rest) = raw.strip_prefix(r"\\?\") {
+        return PathBuf::from(rest);
+    }
+    path.to_path_buf()
+}
+
 pub fn configure_child_window(cmd: &mut Command, hidden: bool) {
     #[cfg(windows)]
     {
@@ -206,5 +220,26 @@ pub fn configure_child_window(cmd: &mut Command, hidden: bool) {
     #[cfg(not(windows))]
     {
         let _ = (cmd, hidden);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn strips_windows_verbatim_prefixes() {
+        assert_eq!(
+            strip_verbatim_prefix(Path::new(r"\\?\C:\foo\bar")),
+            PathBuf::from(r"C:\foo\bar")
+        );
+        assert_eq!(
+            strip_verbatim_prefix(Path::new(r"\\?\UNC\srv\share\a")),
+            PathBuf::from(r"\\srv\share\a")
+        );
+        assert_eq!(
+            strip_verbatim_prefix(Path::new(r"C:\normal\path")),
+            PathBuf::from(r"C:\normal\path")
+        );
     }
 }

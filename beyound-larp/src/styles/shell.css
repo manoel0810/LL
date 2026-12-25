@@ -15,8 +15,8 @@
   --wide: 1360px;
   --inset: clamp(16px, 3vw, 48px);
   --gutter: max(var(--inset), calc((100% - var(--wide)) / 2));
-  --titlebar-height: 28px;
-  --topbar-height: 82px;
+  --titlebar-height: 32px;
+  --topbar-height: 86px;
   --footer-height: 80px;
 
   --frame: var(--bg);
@@ -90,23 +90,29 @@ input:focus-visible {
 .window-controls {
   display: flex;
   align-items: center;
+  gap: 3px;
+  padding: 3px 6px 0 0;
 }
 
 .win-btn {
-  width: 44px;
-  height: var(--titlebar-height);
+  width: 38px;
+  height: 28px;
   display: grid;
   place-items: center;
   border: 0;
+  border-radius: var(--r-in);
   background: transparent;
-  color: var(--fg-subtle);
-  font-size: 11px;
-  transition: background 120ms var(--ease), color 120ms var(--ease);
+  color: var(--fg-muted);
+  transition: background 120ms var(--ease), color 120ms var(--ease), transform 90ms var(--ease);
 }
 
 .win-btn:hover {
-  background: var(--surface);
+  background: var(--surface-hover);
   color: var(--fg);
+}
+
+.win-btn:active {
+  transform: scale(0.94);
 }
 
 .win-btn.close:hover {
@@ -121,7 +127,7 @@ input:focus-visible {
   align-items: center;
   gap: 10px;
   height: var(--topbar-height);
-  padding: 20px var(--gutter) 0;
+  padding: 26px var(--gutter) 0;
   background: var(--frame);
   border-bottom: 1px solid var(--line);
 }

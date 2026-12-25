@@ -310,5 +310,6 @@
   "footer.last_exit": "Última saída: código {code}",
   "win.minimize": "Minimizar",
   "win.maximize": "Maximizar",
+  "win.restore": "Restaurar",
   "win.close": "Fechar"
 }

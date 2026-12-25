@@ -465,19 +465,21 @@ pub fn run_post_install_hook(install_root: &Path, manifest: &RuntimeManifestV2) 
         "postInstall executable '{}' escapes installation directory",
         hook.executable
     );
+    let root_clean = platform::strip_verbatim_prefix(&root_canon);
+    let exe_clean = platform::strip_verbatim_prefix(&exe_canon);
 
     let mut cmd = if hook.executable.to_ascii_lowercase().ends_with(".ps1") {
         let mut c = Command::new(platform::find_windows_powershell());
         c.args(["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"])
-            .arg(&exe_canon)
+            .arg(&exe_clean)
             .args(&hook.args);
         c
     } else {
-        let mut c = Command::new(&exe_canon);
+        let mut c = Command::new(&exe_clean);
         c.args(&hook.args);
         c
     };
-    cmd.current_dir(&root_canon);
+    cmd.current_dir(&root_clean);
     platform::configure_child_window(&mut cmd, true);
 
     let output = cmd.output().context("running postInstall hook")?;
