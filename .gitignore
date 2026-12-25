@@ -39,3 +39,9 @@ temp/
 tmp/
 *.tmp
 *.bak
+
+# Beyound Larp (Tauri v2 / Node / Rust)
+node_modules/
+beyound-larp/dist/
+beyound-larp/src-tauri/target/
+beyound-larp/src-tauri/gen/

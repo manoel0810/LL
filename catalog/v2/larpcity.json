@@ -1,0 +1,187 @@
+{
+  "$schema": "../schema/runtime-v2.schema.json",
+  "schemaVersion": 2,
+  "id": "larpcity",
+  "name": "LarpCity",
+  "shortName": "LarpCity",
+  "status": "active",
+  "source": {
+    "provider": "forgejo",
+    "baseUrl": "https://git.larpcity.xyz",
+    "owner": "larpcity",
+    "repo": "larp",
+    "homepage": "https://git.larpcity.xyz/larpcity/larp"
+  },
+  "channels": [
+    {
+      "id": "windows-nvidia",
+      "labelKey": "channel.windows_nvidia",
+      "os": ["windows"],
+      "gpu": ["nvidia"],
+      "tagExcludeRegex": "-(amd|arc|linux)",
+      "assets": {
+        "full": {
+          "pattern": "^larp-v.*-windows(?:-nvidia)?-FULL\\.zip$",
+          "format": "zip"
+        },
+        "update": {
+          "pattern": "^larp-v.*-windows(?:-nvidia)?-UPDATE\\.zip$",
+          "format": "zip",
+          "preservePaths": ["user.env", "data/**"]
+        },
+        "checksums": ["SHA256SUMS.txt", "sha256.txt"]
+      }
+    },
+    {
+      "id": "windows-amd",
+      "labelKey": "channel.windows_amd",
+      "os": ["windows"],
+      "gpu": ["amd"],
+      "tagIncludeRegex": "(^v\\d+\\.\\d+\\.\\d+$|-amd)",
+      "assets": {
+        "full": {
+          "pattern": "^larp-v.*-windows-amd-FULL\\.zip$",
+          "format": "zip"
+        },
+        "update": {
+          "pattern": "^larp-v.*-windows-amd-UPDATE\\.zip$",
+          "format": "zip",
+          "preservePaths": ["user.env", "data/**"]
+        },
+        "checksums": ["SHA256SUMS.txt", "sha256.txt"]
+      }
+    },
+    {
+      "id": "windows-arc",
+      "labelKey": "channel.windows_arc",
+      "os": ["windows"],
+      "gpu": ["intel"],
+      "tagIncludeRegex": "-arc",
+      "assets": {
+        "full": {
+          "pattern": "^larp-v.*-windows-arc-FULL\\.zip$",
+          "format": "zip"
+        },
+        "update": {
+          "pattern": "^larp-v.*-windows-arc-UPDATE\\.zip$",
+          "format": "zip",
+          "preservePaths": ["user.env", "data/**"]
+        },
+        "checksums": ["SHA256SUMS.txt", "sha256.txt"]
+      }
+    },
+    {
+      "id": "linux-proton",
+      "labelKey": "channel.linux_proton",
+      "os": ["linux"],
+      "gpu": ["amd", "nvidia", "intel"],
+      "tagIncludeRegex": "(^v\\d+\\.\\d+\\.\\d+$|-linux)",
+      "assets": {
+        "full": {
+          "pattern": "^larp-v.*-linux.*-FULL\\.zip$",
+          "format": "zip"
+        },
+        "update": {
+          "pattern": "^larp-v.*-linux.*-UPDATE\\.zip$",
+          "format": "zip",
+          "preservePaths": ["user.env", "data/**"]
+        },
+        "checksums": ["SHA256SUMS.txt", "sha256.txt"]
+      }
+    }
+  ],
+  "detection": {
+    "priority": 100,
+    "markersAny": ["FRAME-GENERATION.md", "user.example.ps1", "bin/streamline", "linux/run.sh"],
+    "buildTextRegex": "LarpCity",
+    "versionRegex": "v\\d+\\.\\d+\\.\\d+(?:-(?:amd|arc|linux))?(?:-rc\\.\\d+)?"
+  },
+  "isolation": {
+    "mode": "dedicated-env",
+    "saveVaultMode": "junction-default",
+    "titleId": "7952987A"
+  },
+  "launch": {
+    "primary": {
+      "mode": "direct-cli",
+      "executableCandidates": ["bin/larp.exe", "larp.exe"],
+      "workingDir": "{installDir}",
+      "args": ["run", "{gameExe}", "--execute", "--console", "{opt:console}"],
+      "clearEnvPrefixes": ["LARP_"],
+      "userEnvFile": "user.env",
+      "env": {
+        "LARP_DATA_DIR": "{dataDir}",
+        "LARP_CACHE_DIR": "{cacheDir}"
+      }
+    }
+  },
+  "config": {
+    "managedByNativeLauncher": false,
+    "externalSchemaFile": "bin/launcher-options.json",
+    "options": [
+      {
+        "id": "console",
+        "section": "graphics",
+        "type": "enum",
+        "choices": ["series-x", "series-s"],
+        "default": "series-x",
+        "target": { "kind": "template" },
+        "labelKey": "opt.console"
+      },
+      {
+        "id": "card_budget",
+        "section": "graphics",
+        "type": "int",
+        "min": 1024,
+        "max": 65536,
+        "optional": true,
+        "target": { "kind": "cli-flag", "flag": "--card-budget" },
+        "labelKey": "opt.card_budget"
+      },
+      {
+        "id": "no_tearing",
+        "section": "graphics",
+        "type": "bool",
+        "default": false,
+        "target": { "kind": "env", "key": "LARP_NO_TEARING", "trueValue": "1", "falseValue": "0" },
+        "labelKey": "opt.no_tearing"
+      },
+      {
+        "id": "nv_cvv",
+        "section": "graphics",
+        "type": "bool",
+        "default": false,
+        "gpu": ["nvidia"],
+        "target": { "kind": "env", "key": "LARP_CVV", "trueValue": "1", "falseValue": "0" },
+        "labelKey": "opt.nv_cvv"
+      },
+      {
+        "id": "pack_copies",
+        "section": "graphics",
+        "type": "bool",
+        "default": true,
+        "gpu": ["amd"],
+        "target": { "kind": "env", "key": "LARP_PACK_COPIES", "trueValue": "1", "falseValue": "0" },
+        "labelKey": "opt.pack_copies"
+      },
+      {
+        "id": "proton_win11",
+        "section": "advanced",
+        "type": "bool",
+        "default": true,
+        "os": ["linux"],
+        "target": { "kind": "env", "key": "LARP_WIN11", "trueValue": "1", "falseValue": "0" },
+        "labelKey": "opt.proton_win11"
+      }
+    ]
+  },
+  "changelog": {
+    "shaderImpact": {
+      "scopeRegex": "shader\\s+cache\\s+impact\\s*:",
+      "sectionHeadingRegex": "^#{2,4}\\s*shader\\s+cache\\s+impact",
+      "fullRegex": "\\bFULL\\b",
+      "partialRegex": "\\bPARTIAL\\b|re-?translat|\\d[\\d,]*\\s+of\\s+\\d[\\d,]*\\s+programs|pipelines?\\s+(?:are\\s+)?rebuilt",
+      "noneRegex": "\\bNONE\\b|touch(?:es)?\\s+no\\s+shader"
+    }
+  }
+}

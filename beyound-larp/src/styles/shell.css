@@ -1,0 +1,330 @@
+/* ============================================================================
+ * Beyound Larp Shell Layout (3-zone frame: titlebar, rail + page, footer)
+ * Derived exclusively from the 14 tokens in tokens.css.
+ * ============================================================================ */
+
+:root {
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, monospace;
+  --r: 8px;
+  --r-in: 6px;
+  --r-pill: 999px;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --titlebar-height: 36px;
+  --footer-height: 72px;
+  --rail-width: 212px;
+  --rail-width-collapsed: 64px;
+
+  --frame: var(--bg);
+  --page: color-mix(in srgb, var(--bg-elevated) 82%, var(--surface));
+  --raise: var(--surface);
+  --raise-hi: var(--surface-hover);
+  --line: color-mix(in srgb, var(--fg) 9%, transparent);
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--frame);
+  color: var(--fg);
+  font: 500 13.5px/1.45 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.app-shell {
+  display: grid;
+  grid-template-rows: var(--titlebar-height) 1fr var(--footer-height);
+  height: 100%;
+  background: var(--frame);
+}
+
+/* Titlebar */
+.titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 8px 0 14px;
+  background: var(--frame);
+  border-bottom: 1px solid var(--line);
+}
+
+.titlebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.brand-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font: 800 10px/1 var(--font-display);
+  letter-spacing: 0.04em;
+}
+
+.brand-name {
+  font: 700 12.5px/1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-style: italic;
+}
+
+.brand-version {
+  font: 600 11px/1 var(--font-mono);
+  color: var(--fg-muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  padding: 3px 7px;
+}
+
+.titlebar-center {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.runtime-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 10px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--fg);
+}
+
+.window-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.win-btn {
+  width: 34px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-in);
+  background: transparent;
+  color: var(--fg-muted);
+  font-size: 12px;
+  transition: background 120ms var(--ease), color 120ms var(--ease);
+}
+
+.win-btn:hover {
+  background: var(--surface-hover);
+  color: var(--fg);
+}
+
+.win-btn.close:hover {
+  background: var(--danger);
+  color: var(--accent-fg);
+}
+
+/* Main workspace: rail + page */
+.workspace {
+  display: grid;
+  grid-template-columns: var(--rail-width) 1fr;
+  min-height: 0;
+  transition: grid-template-columns 180ms var(--ease);
+}
+
+.workspace.collapsed {
+  grid-template-columns: var(--rail-width-collapsed) 1fr;
+}
+
+.rail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 10px;
+  background: var(--frame);
+  border-right: 1px solid var(--line);
+  min-height: 0;
+}
+
+.rail-toggle {
+  align-self: flex-end;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--r-in);
+  background: var(--surface);
+  color: var(--fg-muted);
+  margin-bottom: 6px;
+}
+
+.workspace.collapsed .rail-toggle {
+  align-self: center;
+}
+
+.rail-toggle:hover {
+  background: var(--surface-hover);
+  color: var(--fg);
+}
+
+.rail-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+}
+
+.rail-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--fg-muted);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: background 120ms var(--ease), color 120ms var(--ease);
+}
+
+.workspace.collapsed .rail-item {
+  justify-content: center;
+  padding: 8px 0;
+}
+
+.rail-item:hover {
+  background: var(--surface);
+  color: var(--fg);
+}
+
+.rail-item.active {
+  background: var(--accent-soft);
+  color: var(--fg);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+.rail-icon {
+  font-size: 14px;
+  width: 20px;
+  text-align: center;
+  flex: none;
+}
+
+.rail-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.mini-label {
+  font-size: 11px;
+  color: var(--fg-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* Scrollable page surface */
+.page-canvas {
+  background: var(--page);
+  padding: 24px 28px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.page-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.page-title {
+  margin: 0;
+  font: 700 26px/1.15 var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+.page-subtitle {
+  margin: 6px 0 0;
+  color: var(--fg-muted);
+  font-size: 13px;
+}
+
+/* Action Footer */
+.action-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 20px;
+  background: var(--frame);
+  border-top: 1px solid var(--line);
+}
+
+.footer-status {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.footer-status-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.footer-status-detail {
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+
+.footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}

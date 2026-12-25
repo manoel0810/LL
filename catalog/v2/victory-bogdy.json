@@ -1,0 +1,70 @@
+{
+  "$schema": "../schema/runtime-v2.schema.json",
+  "schemaVersion": 2,
+  "id": "victory-bogdy",
+  "name": "VIctory Bogdy (ByBogdy)",
+  "shortName": "Bogdy",
+  "status": "experimental",
+  "source": {
+    "provider": "forgejo",
+    "baseUrl": "https://git.victorybogdy.com",
+    "owner": "victory-bogdy",
+    "repo": "victory-bogdy",
+    "homepage": "https://git.victorybogdy.com/victory-bogdy/victory-bogdy"
+  },
+  "channels": [
+    {
+      "id": "windows-amd-nvidia",
+      "labelKey": "channel.windows_nvidia_amd",
+      "os": ["windows"],
+      "gpu": ["amd", "nvidia"],
+      "tagIncludeRegex": "^v\\d+\\.\\d+\\.\\d+$",
+      "assets": {
+        "full": {
+          "pattern": "^victory-bogdy-v\\d+\\.\\d+\\.\\d+-windows-x64-[a-z0-9-]+\\.zip\\.001$",
+          "format": "split-zip"
+        },
+        "checksums": ["SHA256SUMS.txt"]
+      }
+    }
+  ],
+  "detection": {
+    "priority": 125,
+    "markersAny": ["victory-amd.exe", "scripts/PLAY_AMD.ps1"],
+    "buildTextRegex": "(?i)\\bVIctory\\s*Bogdy\\b",
+    "versionRegex": "v\\d+\\.\\d+\\.\\d+"
+  },
+  "isolation": {
+    "mode": "dedicated-env",
+    "saveVaultMode": "junction-default",
+    "titleId": "7952987A"
+  },
+  "launch": {
+    "primary": {
+      "mode": "script",
+      "script": "scripts/PLAY_AMD.ps1",
+      "shell": "pwsh",
+      "workingDir": "{installDir}",
+      "args": [
+        "-GameDirectory",
+        "{gameDir}",
+        "-DataDirectory",
+        "{dataDir}",
+        "-CacheDirectory",
+        "{cacheDir}",
+        "-LogDirectory",
+        "{logsDir}",
+        "-NoConsole"
+      ]
+    }
+  },
+  "config": {
+    "managedByNativeLauncher": false,
+    "options": []
+  },
+  "changelog": {
+    "shaderImpact": {
+      "fullRegex": "(?i)prepares?\\s+the\\s+shaders\\s+again|shaders\\s+are\\s+translated\\s+again|prepara\\s+de\\s+nuevo\\s+los\\s+shaders"
+    }
+  }
+}
