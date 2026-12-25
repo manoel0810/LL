@@ -10,6 +10,9 @@
 > **Bring Your Own Files (BYOF)**
 > LL contains **no game files, firmware, decryption keys or copyrighted assets**, and never downloads any. You point it at your own locally unpacked title. LL is an independent open-source project, not affiliated with or endorsed by any game developer, publisher or console manufacturer.
 
+> **Transition to Beyound Larp (v2)**
+> The data-driven successor to LL — **Beyound Larp** (Tauri v2: Rust + TypeScript / Svelte 5) — is being prepared in [`beyound-larp/`](beyound-larp/README.md) alongside the new declarative [`catalog/v2/`](catalog/v2/) format (see [`LL_MIGRATE_ESPEC.md`](LL_MIGRATE_ESPEC.md)). LL v1 remains fully functional during the beta period, and Beyound Larp includes a non-destructive migration assistant in **Save Vault** that imports your game folder, saves, and detected local installations without modifying LL v1.
+
 ---
 
 ## What it does

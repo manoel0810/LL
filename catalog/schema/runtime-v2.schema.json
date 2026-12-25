@@ -1,0 +1,443 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/manoel0810/LL/catalog/schema/runtime-v2.schema.json",
+  "title": "Beyound Larp Runtime Manifest V2",
+  "description": "Declarative, data-driven runtime catalog manifest for Beyound Larp.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id",
+    "name",
+    "shortName",
+    "status",
+    "source",
+    "channels",
+    "isolation",
+    "launch",
+    "config"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": 2
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,48}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "shortName": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "type": "string",
+      "enum": ["active", "down", "deprecated", "experimental"]
+    },
+    "statusNotice": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider", "owner", "repo"],
+      "properties": {
+        "provider": {
+          "type": "string",
+          "enum": ["github", "forgejo", "direct-url"]
+        },
+        "baseUrl": {
+          "type": "string",
+          "format": "uri"
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1
+        },
+        "repo": {
+          "type": "string",
+          "minLength": 1
+        },
+        "homepage": {
+          "type": "string",
+          "format": "uri"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "provider": { "const": "forgejo" } },
+            "required": ["provider"]
+          },
+          "then": {
+            "required": ["baseUrl"]
+          }
+        }
+      ]
+    },
+    "channels": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/channel"
+      }
+    },
+    "detection": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "priority": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "markersAny": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "buildTextRegex": {
+          "type": "string"
+        },
+        "versionRegex": {
+          "type": "string"
+        }
+      }
+    },
+    "isolation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "saveVaultMode", "titleId"],
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["dedicated-env", "legacy-shared"]
+        },
+        "saveVaultMode": {
+          "type": "string",
+          "enum": ["junction-default", "isolated-only"]
+        },
+        "titleId": {
+          "type": "string",
+          "pattern": "^[A-Fa-f0-9]{8}$"
+        }
+      }
+    },
+    "dependencies": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "required": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "optionalByGpu": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 }
+          }
+        },
+        "postInstall": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["executable", "args", "completedWhenFilesExist"],
+          "properties": {
+            "executable": { "type": "string", "minLength": 1 },
+            "args": {
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "completedWhenFilesExist": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    },
+    "launch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["primary"],
+      "properties": {
+        "primary": { "$ref": "#/$defs/launchStrategy" },
+        "fallback": { "$ref": "#/$defs/launchStrategy" }
+      }
+    },
+    "shaderPrep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["supported", "executable", "argsByMode"],
+      "properties": {
+        "supported": { "type": "boolean" },
+        "executable": { "type": "string", "minLength": 1 },
+        "argsByMode": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    },
+    "config": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["managedByNativeLauncher", "options"],
+      "properties": {
+        "managedByNativeLauncher": { "type": "boolean" },
+        "externalSchemaFile": { "type": "string", "minLength": 1 },
+        "options": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/configOption" }
+        }
+      }
+    },
+    "changelog": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "shaderImpact": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "scopeRegex": { "type": "string" },
+            "sectionHeadingRegex": { "type": "string" },
+            "fullRegex": { "type": "string" },
+            "partialRegex": { "type": "string" },
+            "noneRegex": { "type": "string" },
+            "waveLanesResetRegex": { "type": "string" }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "osKind": {
+      "type": "string",
+      "enum": ["windows", "linux", "macos"]
+    },
+    "gpuVendor": {
+      "type": "string",
+      "enum": ["nvidia", "amd", "intel"]
+    },
+    "assetSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pattern", "format"],
+      "properties": {
+        "pattern": { "type": "string", "minLength": 1 },
+        "format": {
+          "type": "string",
+          "enum": ["zip", "split-zip", "single-exe"]
+        },
+        "preservePaths": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "channel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "labelKey", "os", "gpu", "assets"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,48}$" },
+        "labelKey": { "type": "string", "minLength": 1 },
+        "os": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/osKind" }
+        },
+        "gpu": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/gpuVendor" }
+        },
+        "tagIncludeRegex": { "type": "string" },
+        "tagExcludeRegex": { "type": "string" },
+        "assets": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["full", "checksums"],
+          "properties": {
+            "full": { "$ref": "#/$defs/assetSpec" },
+            "update": { "$ref": "#/$defs/assetSpec" },
+            "checksums": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    },
+    "launchStrategy": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "executable", "workingDir"],
+          "properties": {
+            "mode": { "const": "delegate-launcher" },
+            "executable": { "type": "string", "minLength": 1 },
+            "workingDir": { "type": "string", "minLength": 1 },
+            "handoff": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "mode": {
+                  "type": "string",
+                  "enum": ["working-dir-only", "args", "env"]
+                },
+                "singleInstance": { "type": "boolean" }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "workingDir", "args"],
+          "anyOf": [
+            { "required": ["executable"] },
+            { "required": ["executableCandidates"] }
+          ],
+          "properties": {
+            "mode": { "const": "direct-cli" },
+            "executable": { "type": "string", "minLength": 1 },
+            "executableCandidates": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string", "minLength": 1 }
+            },
+            "workingDir": { "type": "string", "minLength": 1 },
+            "args": {
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "clearEnvPrefixes": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 }
+            },
+            "userEnvFile": { "type": "string", "minLength": 1 },
+            "env": {
+              "type": "object",
+              "additionalProperties": { "type": "string" }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "script", "shell", "workingDir", "args"],
+          "properties": {
+            "mode": { "const": "script" },
+            "script": { "type": "string", "minLength": 1 },
+            "shell": {
+              "type": "string",
+              "enum": ["pwsh", "powershell", "sh"]
+            },
+            "workingDir": { "type": "string", "minLength": 1 },
+            "args": {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          }
+        }
+      ]
+    },
+    "configOption": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "section", "type", "target", "labelKey"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9_][a-z0-9_-]{0,63}$" },
+        "section": {
+          "type": "string",
+          "enum": ["graphics", "controls", "advanced"]
+        },
+        "type": {
+          "type": "string",
+          "enum": ["bool", "enum", "int", "string"]
+        },
+        "choices": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" }
+        },
+        "min": { "type": "integer" },
+        "max": { "type": "integer" },
+        "optional": { "type": "boolean" },
+        "default": {},
+        "labelKey": { "type": "string", "minLength": 1 },
+        "gpu": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/gpuVendor" }
+        },
+        "os": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/osKind" }
+        },
+        "dependsOn": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id"],
+          "properties": {
+            "id": { "type": "string", "minLength": 1 },
+            "equals": {}
+          }
+        },
+        "target": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind"],
+              "properties": {
+                "kind": { "const": "template" }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "flag"],
+              "properties": {
+                "kind": { "const": "cli-flag" },
+                "flag": { "type": "string", "minLength": 1 }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "key"],
+              "properties": {
+                "kind": { "const": "env" },
+                "key": { "type": "string", "minLength": 1 },
+                "trueValue": { "type": "string" },
+                "falseValue": { "type": "string" }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "file", "key"],
+              "properties": {
+                "kind": { "const": "ini" },
+                "file": { "type": "string", "minLength": 1 },
+                "section": { "type": "string" },
+                "key": { "type": "string", "minLength": 1 }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

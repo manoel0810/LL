@@ -1,0 +1,129 @@
+{
+  "$schema": "../schema/runtime-v2.schema.json",
+  "schemaVersion": 2,
+  "id": "vodka",
+  "name": "VODKA",
+  "shortName": "VODKA",
+  "status": "down",
+  "source": {
+    "provider": "forgejo",
+    "baseUrl": "https://git.vodka.build",
+    "owner": "skuza",
+    "repo": "vodka",
+    "homepage": "https://git.vodka.build/skuza/vodka"
+  },
+  "channels": [
+    {
+      "id": "windows-x64",
+      "labelKey": "channel.windows_x64",
+      "os": [
+        "windows"
+      ],
+      "gpu": [
+        "nvidia",
+        "amd"
+      ],
+      "assets": {
+        "full": {
+          "pattern": "^vodka-win64\\.zip$",
+          "format": "zip"
+        },
+        "checksums": [
+          "SHA256SUMS.txt"
+        ]
+      }
+    }
+  ],
+  "detection": {
+    "priority": 120,
+    "markersAny": [
+      "vodka-launcher.exe",
+      "vodka.exe"
+    ],
+    "buildTextRegex": "(?i)\\bvodka\\b",
+    "versionRegex": "v\\d+\\.\\d+\\.\\d+"
+  },
+  "isolation": {
+    "mode": "dedicated-env",
+    "saveVaultMode": "junction-default",
+    "titleId": "7952987A"
+  },
+  "dependencies": {
+    "required": [
+      "d3d12-agility-1.620.2",
+      "sdl3-3.4.20"
+    ],
+    "optionalByGpu": {
+      "nvidia": [
+        "dlss-310.9.16",
+        "dlss-rr-310.9.16",
+        "dlss-latewarp-310.7"
+      ],
+      "amd": [
+        "fsr-dx12"
+      ]
+    }
+  },
+  "launch": {
+    "primary": {
+      "mode": "delegate-launcher",
+      "executable": "vodka-launcher.exe",
+      "workingDir": "{installDir}",
+      "handoff": {
+        "mode": "working-dir-only",
+        "singleInstance": true
+      }
+    },
+    "fallback": {
+      "mode": "direct-cli",
+      "executable": "vodka.exe",
+      "workingDir": "{installDir}",
+      "args": [
+        "run",
+        "{gameExe}",
+        "--execute"
+      ],
+      "clearEnvPrefixes": [
+        "LARP_",
+        "VODKA_"
+      ],
+      "env": {
+        "LARP_DATA_DIR": "{dataDir}",
+        "LARP_CACHE_DIR": "{cacheDir}"
+      }
+    }
+  },
+  "shaderPrep": {
+    "supported": true,
+    "executable": "vodka.exe",
+    "argsByMode": {
+      "fast": [
+        "prepare-shaders",
+        "{gameDir}"
+      ],
+      "balanced": [
+        "prepare-shaders",
+        "{gameDir}",
+        "--prepare-mode",
+        "balanced"
+      ],
+      "full": [
+        "prepare-shaders",
+        "{gameDir}",
+        "--pipelines"
+      ]
+    }
+  },
+  "config": {
+    "managedByNativeLauncher": true,
+    "options": []
+  },
+  "changelog": {
+    "shaderImpact": {
+      "scopeRegex": "first\\s+launch\\s+after\\s+upgrading",
+      "fullRegex": "full\\s+(?:shader\\s+)?(?:cache\\s+)?rebuild|cache\\s+is\\s+(?:discarded|invalidated)",
+      "partialRegex": "re-?translat|\\d[\\d,]*\\s+of\\s+[\\d,]*\\d\\s*\\)?\\s*(?:pipelines|programs)",
+      "noneRegex": "no\\s+shader\\s+(?:cache\\s+)?(?:impact|changes?)"
+    }
+  }
+}
