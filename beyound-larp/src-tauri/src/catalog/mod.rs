@@ -1,3 +1,6 @@
+pub mod sync;
+pub mod v1_adapter;
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
@@ -5,6 +8,29 @@ use std::path::Path;
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum CatalogOrigin {
+    Bundled,
+    Remote,
+    User,
+    UserLegacyV1,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogIssue {
+    pub file: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MergedCatalog {
+    pub runtimes: Vec<LoadedRuntimeV2>,
+    pub issues: Vec<CatalogIssue>,
+}
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -191,6 +217,27 @@ impl LaunchStrategyV2 {
             Self::Script { .. } => "script",
         }
     }
+
+    pub fn declared_executables(&self) -> Vec<&str> {
+        match self {
+            Self::DelegateLauncher { executable, .. } => vec![executable.as_str()],
+            Self::DirectCli {
+                executable,
+                executable_candidates,
+                ..
+            } => {
+                let mut list = Vec::new();
+                if let Some(exe) = executable.as_deref() {
+                    list.push(exe);
+                }
+                for cand in executable_candidates {
+                    list.push(cand.as_str());
+                }
+                list
+            }
+            Self::Script { script, .. } => vec![script.as_str()],
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -306,6 +353,8 @@ pub struct ShaderImpactRulesV2 {
 pub struct LoadedRuntimeV2 {
     pub manifest: RuntimeManifestV2,
     pub sha256: String,
+    pub origin: CatalogOrigin,
+    pub legacy_v1: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -325,6 +374,8 @@ pub struct RuntimeSummaryV2 {
     pub has_fallback_launch: bool,
     pub managed_by_native_launcher: bool,
     pub sha256: String,
+    pub origin: CatalogOrigin,
+    pub legacy_v1: bool,
 }
 
 impl From<&LoadedRuntimeV2> for RuntimeSummaryV2 {
@@ -345,6 +396,8 @@ impl From<&LoadedRuntimeV2> for RuntimeSummaryV2 {
             has_fallback_launch: m.launch.fallback.is_some(),
             managed_by_native_launcher: m.config.managed_by_native_launcher,
             sha256: entry.sha256.clone(),
+            origin: entry.origin,
+            legacy_v1: entry.legacy_v1,
         }
     }
 }
@@ -362,6 +415,10 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 pub fn load_catalog_from_dir(dir: &Path) -> Result<Vec<LoadedRuntimeV2>> {
+    load_indexed_dir(dir, CatalogOrigin::Bundled)
+}
+
+fn load_indexed_dir(dir: &Path, origin: CatalogOrigin) -> Result<Vec<LoadedRuntimeV2>> {
     let index_path = dir.join("index.json");
     let index_bytes = fs::read(&index_path)
         .with_context(|| format!("reading catalog index {}", index_path.display()))?;
@@ -414,10 +471,111 @@ pub fn load_catalog_from_dir(dir: &Path) -> Result<Vec<LoadedRuntimeV2>> {
         loaded.push(LoadedRuntimeV2 {
             manifest,
             sha256: actual_sha,
+            origin,
+            legacy_v1: false,
         });
     }
 
     Ok(loaded)
+}
+
+pub fn load_merged_catalog(
+    bundled_dir: &Path,
+    remote_dir: &Path,
+    user_dir: &Path,
+) -> Result<MergedCatalog> {
+    let mut map: BTreeMap<String, LoadedRuntimeV2> = BTreeMap::new();
+    let mut issues: Vec<CatalogIssue> = Vec::new();
+
+    for entry in load_indexed_dir(bundled_dir, CatalogOrigin::Bundled)? {
+        map.insert(entry.manifest.id.clone(), entry);
+    }
+
+    if remote_dir.join("index.json").is_file() {
+        match load_indexed_dir(remote_dir, CatalogOrigin::Remote) {
+            Ok(remote_entries) => {
+                for entry in remote_entries {
+                    map.insert(entry.manifest.id.clone(), entry);
+                }
+            }
+            Err(err) => issues.push(CatalogIssue {
+                file: "remote/index.json".to_owned(),
+                message: format!("{err:#}"),
+            }),
+        }
+    }
+
+    if user_dir.is_dir() {
+        for item in fs::read_dir(user_dir)? {
+            let item = item?;
+            let path = item.path();
+            if !path.is_file() || path.extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            let file_name = item.file_name().to_string_lossy().to_string();
+            if file_name == "index.json" {
+                continue;
+            }
+            match parse_user_manifest(&path) {
+                Ok(entry) => {
+                    map.insert(entry.manifest.id.clone(), entry);
+                }
+                Err(err) => issues.push(CatalogIssue {
+                    file: file_name,
+                    message: format!("{err:#}"),
+                }),
+            }
+        }
+    }
+
+    let mut runtimes: Vec<LoadedRuntimeV2> = map.into_values().collect();
+    runtimes.sort_by(|a, b| {
+        let rank = |s: RuntimeStatusV2| match s {
+            RuntimeStatusV2::Active => 0,
+            RuntimeStatusV2::Experimental => 1,
+            RuntimeStatusV2::Deprecated => 2,
+            RuntimeStatusV2::Down => 3,
+        };
+        rank(a.manifest.status)
+            .cmp(&rank(b.manifest.status))
+            .then_with(|| a.manifest.id.cmp(&b.manifest.id))
+    });
+
+    Ok(MergedCatalog { runtimes, issues })
+}
+
+fn parse_user_manifest(path: &Path) -> Result<LoadedRuntimeV2> {
+    let bytes = fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+    let sha256 = sha256_hex(&bytes);
+    let value: serde_json::Value =
+        serde_json::from_slice(&bytes).with_context(|| format!("parsing {}", path.display()))?;
+    let version = value
+        .get("schemaVersion")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(0);
+
+    match version {
+        2 => {
+            let manifest: RuntimeManifestV2 =
+                serde_json::from_value(value).context("parsing user v2 manifest")?;
+            Ok(LoadedRuntimeV2 {
+                manifest,
+                sha256,
+                origin: CatalogOrigin::User,
+                legacy_v1: false,
+            })
+        }
+        1 => {
+            let manifest = v1_adapter::convert_v1_to_v2(&bytes)?;
+            Ok(LoadedRuntimeV2 {
+                manifest,
+                sha256,
+                origin: CatalogOrigin::UserLegacyV1,
+                legacy_v1: true,
+            })
+        }
+        other => anyhow::bail!("unsupported schemaVersion {other} (expected 1 or 2)"),
+    }
 }
 
 pub fn default_catalog_dir() -> std::path::PathBuf {
