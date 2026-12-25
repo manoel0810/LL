@@ -1,6 +1,9 @@
 <script lang="ts">
   import type {
+    InstallMode,
+    InstallProgress,
     LaunchModeV2,
+    ReleaseInfo,
     RuntimeStatusV2,
     RuntimeSummaryV2,
     SaveMode,
@@ -13,14 +16,23 @@
     runtimes: RuntimeSummaryV2[]
     syncing: boolean
     syncNotice: { kind: 'ok' | 'error'; text: string } | null
+    installProgress: InstallProgress | null
     onSyncOnline: () => void
     onReloadCatalog: () => void
     onOpenUserCatalog: () => void
     onImportLocal: () => void
     onActivateInstall: (id: string) => void
     onRemoveInstall: (id: string) => void
+    onUninstallManaged: (id: string) => void
     onChangeSaveMode: (runtimeId: string, mode: SaveMode) => void
     onOpenEnv: (runtimeId: string) => void
+    onFetchReleases: (runtimeId: string) => Promise<ReleaseInfo[]>
+    onInstallRelease: (
+      runtimeId: string,
+      channelId: string,
+      release: ReleaseInfo,
+      mode: InstallMode,
+    ) => Promise<void>
   }
 
   let {
@@ -29,15 +41,30 @@
     runtimes,
     syncing,
     syncNotice,
+    installProgress,
     onSyncOnline,
     onReloadCatalog,
     onOpenUserCatalog,
     onImportLocal,
     onActivateInstall,
     onRemoveInstall,
+    onUninstallManaged,
     onChangeSaveMode,
     onOpenEnv,
+    onFetchReleases,
+    onInstallRelease,
   }: Props = $props()
+
+  let openRuntimeId = $state<string | null>(null)
+  let fetching = $state(false)
+  let releases = $state<ReleaseInfo[]>([])
+  let selectedChannel = $state('')
+  let selectedMode = $state<InstallMode>('full')
+  let releaseError = $state<string | null>(null)
+
+  const openRuntime = $derived(
+    openRuntimeId ? runtimes.find((r) => r.id === openRuntimeId) ?? null : null,
+  )
 
   function statusClass(status: RuntimeStatusV2): string {
     if (status === 'active') return 'ok'
@@ -53,6 +80,29 @@
         return t('launch.direct_cli')
       case 'script':
         return t('launch.script')
+    }
+  }
+
+  function impactBadgeClass(impact: ReleaseInfo['shaderImpact']): string {
+    if (impact === 'full') return 'badge-danger'
+    if (impact === 'partial') return 'badge-warn'
+    if (impact === 'none') return 'badge-ok'
+    return ''
+  }
+
+  async function openReleases(rt: RuntimeSummaryV2) {
+    openRuntimeId = rt.id
+    selectedChannel = rt.channelIds[0] ?? ''
+    selectedMode = 'full'
+    releases = []
+    releaseError = null
+    fetching = true
+    try {
+      releases = await onFetchReleases(rt.id)
+    } catch (err) {
+      releaseError = err instanceof Error ? err.message : String(err)
+    } finally {
+      fetching = false
     }
   }
 </script>
@@ -83,6 +133,20 @@
     <div class={['notice-bar', syncNotice.kind]}>{syncNotice.text}</div>
   {/if}
 
+  {#if installProgress}
+    <section class="card stack" style="gap: 6px;">
+      <div class="row-between">
+        <span class="check-title">{installProgress.message}</span>
+        {#if installProgress.percent !== null}
+          <span class="kv-value">{Math.round(installProgress.percent)}%</span>
+        {/if}
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" style={`width: ${(installProgress.percent ?? 25).toFixed(1)}%`}></div>
+      </div>
+    </section>
+  {/if}
+
   {#if workspace.catalogIssues.length > 0}
     <section class="card">
       <div class="section-heading" style="margin-bottom: 8px;">{t('runtimes.issues_title')}</div>
@@ -95,7 +159,7 @@
     </section>
   {/if}
 
-  <!-- Local Installations -->
+  <!-- Local & Managed Installations -->
   <section class="stack">
     <h2 class="section-heading">{t('runtimes.installed_title')}</h2>
     {#if workspace.installations.length === 0}
@@ -106,9 +170,14 @@
           <article class={['runtime-card', inst.id === workspace.activeInstallationId && 'selected']}>
             <div class="row-between">
               <h3 class="runtime-title">{inst.displayName}</h3>
-              <span class={['badge', inst.id === workspace.activeInstallationId && 'badge-ok']}>
-                {inst.id === workspace.activeInstallationId ? t('runtimes.selected') : inst.runtimeId}
-              </span>
+              <div class="row-wrap">
+                {#if inst.managed}
+                  <span class="badge">{t('runtimes.managed_badge')}</span>
+                {/if}
+                <span class={['badge', inst.id === workspace.activeInstallationId && 'badge-ok']}>
+                  {inst.id === workspace.activeInstallationId ? t('runtimes.selected') : inst.runtimeId}
+                </span>
+              </div>
             </div>
             <div class="step-path">{inst.rootPath}</div>
             <select
@@ -124,9 +193,15 @@
                 <button type="button" class="btn btn-sm" onclick={() => onOpenEnv(inst.runtimeId)}>
                   {t('play.open_env')}
                 </button>
-                <button type="button" class="btn btn-sm" onclick={() => onRemoveInstall(inst.id)}>
-                  {t('runtimes.remove')}
-                </button>
+                {#if inst.managed}
+                  <button type="button" class="btn btn-sm" onclick={() => onUninstallManaged(inst.id)}>
+                    {t('runtimes.uninstall')}
+                  </button>
+                {:else}
+                  <button type="button" class="btn btn-sm" onclick={() => onRemoveInstall(inst.id)}>
+                    {t('runtimes.remove')}
+                  </button>
+                {/if}
               </div>
               {#if inst.id !== workspace.activeInstallationId}
                 <button type="button" class="btn btn-sm" onclick={() => onActivateInstall(inst.id)}>
@@ -139,6 +214,61 @@
       </div>
     {/if}
   </section>
+
+  <!-- Releases Drawer/Panel -->
+  {#if openRuntime}
+    <section class="card stack">
+      <div class="row-between">
+        <h2 class="runtime-title">{t('runtimes.releases_title', { runtime: openRuntime.name })}</h2>
+        <button type="button" class="btn btn-sm" onclick={() => (openRuntimeId = null)}>✕</button>
+      </div>
+
+      <div class="row-wrap">
+        <select class="select" style="max-width: 220px;" aria-label={t('runtimes.channel_label')} bind:value={selectedChannel}>
+          {#each openRuntime.channelIds as ch}
+            <option value={ch}>{ch}</option>
+          {/each}
+        </select>
+        <select class="select" style="max-width: 260px;" bind:value={selectedMode}>
+          <option value="full">{t('runtimes.install_mode_full')}</option>
+          <option value="replace">{t('runtimes.install_mode_replace')}</option>
+          <option value="incremental-update">{t('runtimes.install_mode_update')}</option>
+        </select>
+      </div>
+
+      {#if fetching}
+        <div class="check-detail">{t('runtimes.fetching_releases')}</div>
+      {:else if releaseError}
+        <div class="notice-bar error">{releaseError}</div>
+      {:else if releases.length === 0}
+        <div class="check-detail">{t('runtimes.releases_empty')}</div>
+      {:else}
+        <div class="stack" style="gap: 0;">
+          {#each releases as rel}
+            <div class="check-row">
+              <div class="check-copy">
+                <div class="check-title-line">
+                  <span class="check-title">{rel.tag}</span>
+                  <span class={['badge', impactBadgeClass(rel.shaderImpact)]}>
+                    {t('runtimes.shader_impact', { impact: rel.shaderImpact })}
+                  </span>
+                </div>
+                <span class="check-detail">{rel.name}</span>
+              </div>
+              <button
+                type="button"
+                class="btn btn-sm"
+                disabled={Boolean(installProgress) || !selectedChannel}
+                onclick={() => onInstallRelease(openRuntime.id, selectedChannel, rel, selectedMode)}
+              >
+                {t('runtimes.install')}
+              </button>
+            </div>
+          {/each}
+        </div>
+      {/if}
+    </section>
+  {/if}
 
   <!-- Catalog V2 Entries -->
   <section class="stack">
@@ -163,7 +293,14 @@
               <span class="badge">{t('runtimes.fallback_cli')}</span>
             {/if}
           </div>
-          <div class="runtime-meta" title={rt.sha256}>sha256:{rt.sha256.slice(0, 12)}</div>
+          <div class="row-between">
+            <span class="runtime-meta" title={rt.sha256}>sha256:{rt.sha256.slice(0, 12)}</span>
+            {#if rt.status !== 'down'}
+              <button type="button" class="btn btn-sm" onclick={() => openReleases(rt)}>
+                {t('runtimes.fetch_releases')}
+              </button>
+            {/if}
+          </div>
         </article>
       {/each}
     </div>

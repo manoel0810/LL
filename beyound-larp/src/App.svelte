@@ -5,17 +5,26 @@
   import {
     applyRemediation,
     cancelIntegrityCheck,
+    createSaveBackup,
+    createSaveProfile,
+    deleteSaveProfile,
+    detectLlV1Migration,
+    fetchRuntimeReleases,
     getAppInfo,
     getIntegrityStatus,
+    getSaveVaultOverview,
     getSystemHealth,
     getWorkspaceState,
     importDependencyFile,
     importLocalInstallation,
+    importSavesFolder,
     installDependency,
+    installRuntimeRelease,
     isRunningInTauri,
     listCatalogV2,
     listRuntimeDependencies,
     onDependencyProgress,
+    onInstallProgress,
     onIntegrityComplete,
     onIntegrityError,
     onIntegrityProgress,
@@ -24,7 +33,9 @@
     onShaderProgress,
     reloadCatalogV2,
     removeInstallation,
+    restoreSaveBackup,
     revealPath,
+    runLlV1Migration,
     runPostInstallHook,
     setActiveInstallation,
     setGameDir,
@@ -34,17 +45,25 @@
     startSession,
     startShaderPrep,
     stopSession,
+    switchSaveProfile,
     syncCatalogV2,
+    uninstallManagedInstallation,
     type AppInfo,
     type DependencyProgress,
+    type InstallMode,
+    type InstallProgress,
     type IntegrityProgress,
     type IntegrityStatusDto,
     type LaunchModeV2,
+    type LlV1Preview,
     type LogEntry,
+    type MigrationOptions,
+    type ReleaseInfo,
     type RuntimeDependenciesDto,
     type RuntimeStatusV2,
     type RuntimeSummaryV2,
     type SaveMode,
+    type SaveVaultOverview,
     type ShaderProgress,
     type SystemHealthReport,
     type WorkspaceState,
@@ -56,6 +75,7 @@
   import LogsPage from './pages/LogsPage.svelte'
   import SettingsPage from './pages/SettingsPage.svelte'
   import SystemPage, { type SystemSubTab } from './pages/SystemPage.svelte'
+  import SavesPage from './pages/SavesPage.svelte'
 
   type TabId = 'play' | 'runtimes' | 'saves' | 'system' | 'logs' | 'settings'
 
@@ -122,6 +142,27 @@
   let shaderProgress = $state<ShaderProgress | null>(null)
   let systemBusy = $state<string | null>(null)
   let systemError = $state<string | null>(null)
+  let saveOverview = $state<SaveVaultOverview>({
+    titleId: '7952987A',
+    activeProfile: 'default',
+    activeSummary: { exists: false, fileCount: 0, slotCount: 0, totalBytes: 0, newestUnix: null },
+    profiles: [],
+    backups: [],
+    externalSources: [],
+  })
+  let llV1Preview = $state<LlV1Preview>({
+    found: false,
+    workspaceRoot: '',
+    gameDir: null,
+    hasSaves: false,
+    savesSummary: { exists: false, fileCount: 0, slotCount: 0, totalBytes: 0, newestUnix: null },
+    zipBackupCount: 0,
+    detectedInstallations: [],
+  })
+  let undoBackupId = $state<string | null>(null)
+  let savesBusy = $state<string | null>(null)
+  let savesError = $state<string | null>(null)
+  let installProgress = $state<InstallProgress | null>(null)
   let gameWarning = $state<string | null>(null)
   let actionError = $state<string | null>(null)
   let syncingCatalog = $state(false)
@@ -191,10 +232,144 @@
   }
 
   async function refreshSystemState() {
-    const [h, intStatus] = await Promise.all([getSystemHealth(), getIntegrityStatus()])
+    const [h, intStatus, sv, mig] = await Promise.all([
+      getSystemHealth(),
+      getIntegrityStatus(),
+      getSaveVaultOverview(),
+      detectLlV1Migration(),
+    ])
     health = h
     integrity = intStatus
+    saveOverview = sv
+    llV1Preview = mig
     deps = await listRuntimeDependencies(h.facts.gpuVendor)
+  }
+
+  async function handleUninstallManaged(id: string) {
+    actionError = null
+    try {
+      workspace = await uninstallManagedInstallation(id)
+      await refreshSystemState()
+    } catch (err) {
+      actionError = err instanceof Error ? err.message : String(err)
+    }
+  }
+
+  async function handleInstallRelease(
+    runtimeId: string,
+    channelId: string,
+    release: ReleaseInfo,
+    mode: InstallMode,
+  ) {
+    syncNotice = null
+    try {
+      const outcome = await installRuntimeRelease(runtimeId, channelId, release, mode)
+      installProgress = null
+      workspace = await getWorkspaceState()
+      await refreshSystemState()
+      syncNotice = {
+        kind: 'ok',
+        text: t('runtimes.installed_ok', { name: outcome.installation.displayName }),
+      }
+    } catch (err) {
+      installProgress = null
+      syncNotice = {
+        kind: 'error',
+        text: err instanceof Error ? err.message : String(err),
+      }
+    }
+  }
+
+  async function handleCreateBackup() {
+    savesError = null
+    savesBusy = null
+    try {
+      await createSaveBackup()
+      await refreshSystemState()
+    } catch (err) {
+      savesError = err instanceof Error ? err.message : String(err)
+    }
+  }
+
+  async function handleRestoreBackup(id: string) {
+    savesError = null
+    savesBusy = null
+    try {
+      const outcome = await restoreSaveBackup(id)
+      undoBackupId = outcome.undoBackupId
+      await refreshSystemState()
+    } catch (err) {
+      savesError = err instanceof Error ? err.message : String(err)
+    }
+  }
+
+  async function handleUndoRestore() {
+    if (!undoBackupId) return
+    const target = undoBackupId
+    undoBackupId = null
+    await handleRestoreBackup(target)
+  }
+
+  async function handleCreateProfile(name: string) {
+    savesError = null
+    try {
+      saveOverview = await createSaveProfile(name)
+    } catch (err) {
+      savesError = err instanceof Error ? err.message : String(err)
+    }
+  }
+
+  async function handleSwitchProfile(name: string) {
+    savesError = null
+    try {
+      saveOverview = await switchSaveProfile(name)
+    } catch (err) {
+      savesError = err instanceof Error ? err.message : String(err)
+    }
+  }
+
+  async function handleDeleteProfile(name: string) {
+    savesError = null
+    try {
+      saveOverview = await deleteSaveProfile(name)
+    } catch (err) {
+      savesError = err instanceof Error ? err.message : String(err)
+    }
+  }
+
+  async function handleImportSaves(path: string) {
+    savesError = null
+    savesBusy = null
+    try {
+      undoBackupId = await importSavesFolder(path)
+      await refreshSystemState()
+    } catch (err) {
+      savesError = err instanceof Error ? err.message : String(err)
+    }
+  }
+
+  async function handleImportCustomSaves() {
+    if (!isRunningInTauri()) return
+    const picked = await open({ directory: true, multiple: false })
+    if (typeof picked !== 'string') return
+    await handleImportSaves(picked)
+  }
+
+  async function handleRunMigration(opts: MigrationOptions) {
+    savesError = null
+    savesBusy = null
+    try {
+      const res = await runLlV1Migration(llV1Preview.workspaceRoot, opts)
+      undoBackupId = res.backupId
+      workspace = await getWorkspaceState()
+      await refreshSystemState()
+      savesBusy = t('saves.migration_done', {
+        files: res.importedSavesFiles,
+        installs: res.importedInstallations,
+      })
+    } catch (err) {
+      savesError = err instanceof Error ? err.message : String(err)
+    }
   }
 
   async function pickGameDir() {
@@ -468,6 +643,9 @@
       await onShaderProgress((p) => {
         shaderProgress = p
       }),
+      await onInstallProgress((p) => {
+        installProgress = p
+      }),
     )
   })
 
@@ -579,14 +757,18 @@
         {runtimes}
         syncing={syncingCatalog}
         {syncNotice}
+        {installProgress}
         onSyncOnline={syncOnline}
         onReloadCatalog={reloadCatalog}
         onOpenUserCatalog={() => revealPath(workspace.userCatalogDir)}
         onImportLocal={importRuntimeFolder}
         onActivateInstall={activateInstall}
         onRemoveInstall={deleteInstall}
+        onUninstallManaged={handleUninstallManaged}
         onChangeSaveMode={changeSaveMode}
         onOpenEnv={openEnvDir}
+        onFetchReleases={fetchRuntimeReleases}
+        onInstallRelease={handleInstallRelease}
       />
     {:else if activeTab === 'system'}
       <SystemPage
@@ -632,16 +814,23 @@
         onRevealPath={revealPath}
       />
     {:else if activeTab === 'saves'}
-      <header class="page-header">
-        <div>
-          <h1 class="page-title">{t('saves.title')}</h1>
-          <p class="page-subtitle">{t('saves.subtitle')}</p>
-        </div>
-      </header>
-      <div class="empty-box">
-        <h3>{t('saves.placeholder_title')}</h3>
-        <p>{t('saves.placeholder_body')}</p>
-      </div>
+      <SavesPage
+        {t}
+        overview={saveOverview}
+        {llV1Preview}
+        {undoBackupId}
+        busyMessage={savesBusy}
+        errorMessage={savesError}
+        onCreateBackup={handleCreateBackup}
+        onRestoreBackup={handleRestoreBackup}
+        onUndoRestore={handleUndoRestore}
+        onCreateProfile={handleCreateProfile}
+        onSwitchProfile={handleSwitchProfile}
+        onDeleteProfile={handleDeleteProfile}
+        onImportSource={handleImportSaves}
+        onImportCustomFolder={handleImportCustomSaves}
+        onRunMigration={handleRunMigration}
+      />
     {/if}
   </main>
 

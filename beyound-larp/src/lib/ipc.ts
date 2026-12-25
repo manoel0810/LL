@@ -7,6 +7,8 @@ export type CatalogOrigin = 'bundled' | 'remote' | 'user' | 'user-legacy-v1'
 export type SaveMode = 'vault' | 'isolated'
 export type CheckStatus = 'ok' | 'warn' | 'bad' | 'info'
 export type DependencyStatus = 'verified' | 'needs-repair' | 'missing'
+export type ShaderImpactLevel = 'unknown' | 'none' | 'partial' | 'full'
+export type InstallMode = 'full' | 'replace' | 'incremental-update'
 
 export interface RuntimeSummaryV2 {
   id: string
@@ -16,6 +18,7 @@ export interface RuntimeSummaryV2 {
   provider: string
   homepage: string | null
   channelCount: number
+  channelIds: string[]
   optionCount: number
   isolationMode: string
   saveVaultMode: string
@@ -51,6 +54,8 @@ export interface LocalInstallation {
   rootPath: string
   runtimeId: string
   detectedVersion: string | null
+  managed: boolean
+  channelId: string | null
 }
 
 export interface GameDirCheck {
@@ -228,6 +233,7 @@ const PREVIEW_RUNTIMES: RuntimeSummaryV2[] = [
     provider: 'forgejo',
     homepage: 'https://git.larpcity.xyz/larpcity/larp',
     channelCount: 4,
+    channelIds: ['windows-nvidia', 'windows-amd', 'windows-arc', 'linux-proton'],
     optionCount: 6,
     isolationMode: 'dedicated-env',
     saveVaultMode: 'junction-default',
@@ -246,6 +252,7 @@ const PREVIEW_RUNTIMES: RuntimeSummaryV2[] = [
     provider: 'forgejo',
     homepage: 'https://git.vodka.build/skuza/vodka',
     channelCount: 1,
+    channelIds: ['windows-x64'],
     optionCount: 0,
     isolationMode: 'dedicated-env',
     saveVaultMode: 'junction-default',
@@ -477,4 +484,205 @@ export async function onShaderProgress(
 ): Promise<UnlistenFn> {
   if (!isTauri()) return () => {}
   return listen<ShaderProgress>('shader-progress', (event) => handler(event.payload))
+}
+
+// --- Phase 3: Save Vault, Transactional Installer, and LL v1 Migration ---
+
+export interface SaveTreeSummary {
+  exists: boolean
+  fileCount: number
+  slotCount: number
+  totalBytes: number
+  newestUnix: number | null
+}
+
+export interface SaveProfileInfo {
+  name: string
+  active: boolean
+  summary: SaveTreeSummary
+}
+
+export interface SaveBackupInfo {
+  id: string
+  createdUnix: number
+  reason: string
+  profile: string
+  fileCount: number
+  slotCount: number
+  totalBytes: number
+}
+
+export interface RestoreOutcome {
+  restoredId: string
+  undoBackupId: string | null
+}
+
+export interface ExternalSaveSource {
+  id: string
+  label: string
+  path: string
+  summary: SaveTreeSummary
+  writable: boolean
+}
+
+export interface SaveVaultOverview {
+  titleId: string
+  activeProfile: string
+  activeSummary: SaveTreeSummary
+  profiles: SaveProfileInfo[]
+  backups: SaveBackupInfo[]
+  externalSources: ExternalSaveSource[]
+}
+
+export interface ReleaseAssetInfo {
+  name: string
+  size: number
+  downloadUrl: string
+  digest: string | null
+}
+
+export interface ReleaseInfo {
+  tag: string
+  name: string
+  publishedAt: string
+  body: string
+  prerelease: boolean
+  shaderImpact: ShaderImpactLevel
+  assets: ReleaseAssetInfo[]
+}
+
+export interface InstallProgress {
+  stage: string
+  percent: number | null
+  bytes: number
+  total: number | null
+  message: string
+}
+
+export interface InstallOutcome {
+  installation: LocalInstallation
+  backupId: string | null
+  sha256: string
+}
+
+export interface LlV1DetectedInstall {
+  runtimeId: string
+  displayName: string
+  rootPath: string
+  detectedVersion: string | null
+}
+
+export interface LlV1Preview {
+  found: boolean
+  workspaceRoot: string
+  gameDir: string | null
+  hasSaves: boolean
+  savesSummary: SaveTreeSummary
+  zipBackupCount: number
+  detectedInstallations: LlV1DetectedInstall[]
+}
+
+export interface MigrationOptions {
+  importGameDir: boolean
+  importSaves: boolean
+  importInstallations: boolean
+  targetSaveProfile: string
+}
+
+export interface MigrationResult {
+  importedGameDir: string | null
+  importedSavesFiles: number
+  importedInstallations: number
+  backupId: string | null
+}
+
+export async function getSaveVaultOverview(): Promise<SaveVaultOverview> {
+  if (!isTauri()) {
+    return {
+      titleId: '7952987A',
+      activeProfile: 'default',
+      activeSummary: { exists: false, fileCount: 0, slotCount: 0, totalBytes: 0, newestUnix: null },
+      profiles: [],
+      backups: [],
+      externalSources: [],
+    }
+  }
+  return invoke<SaveVaultOverview>('get_save_vault_overview')
+}
+
+export async function createSaveProfile(name: string): Promise<SaveVaultOverview> {
+  return invoke<SaveVaultOverview>('create_save_profile', { name })
+}
+
+export async function switchSaveProfile(name: string): Promise<SaveVaultOverview> {
+  return invoke<SaveVaultOverview>('switch_save_profile', { name })
+}
+
+export async function deleteSaveProfile(name: string): Promise<SaveVaultOverview> {
+  return invoke<SaveVaultOverview>('delete_save_profile', { name })
+}
+
+export async function createSaveBackup(reason?: string): Promise<SaveBackupInfo | null> {
+  return invoke<SaveBackupInfo | null>('create_save_backup', { reason: reason ?? null })
+}
+
+export async function restoreSaveBackup(backupId: string): Promise<RestoreOutcome> {
+  return invoke<RestoreOutcome>('restore_save_backup', { backupId })
+}
+
+export async function importSavesFolder(sourcePath: string): Promise<string | null> {
+  return invoke<string | null>('import_saves_folder', { sourcePath })
+}
+
+export async function fetchRuntimeReleases(runtimeId: string): Promise<ReleaseInfo[]> {
+  return invoke<ReleaseInfo[]>('fetch_runtime_releases', { runtimeId })
+}
+
+export async function installRuntimeRelease(
+  runtimeId: string,
+  channelId: string,
+  release: ReleaseInfo,
+  mode: InstallMode,
+): Promise<InstallOutcome> {
+  return invoke<InstallOutcome>('install_runtime_release', {
+    runtimeId,
+    channelId,
+    release,
+    mode,
+  })
+}
+
+export async function uninstallManagedInstallation(
+  installationId: string,
+): Promise<WorkspaceState> {
+  return invoke<WorkspaceState>('uninstall_managed_installation', { installationId })
+}
+
+export async function detectLlV1Migration(customRoot?: string): Promise<LlV1Preview> {
+  if (!isTauri()) {
+    return {
+      found: false,
+      workspaceRoot: '',
+      gameDir: null,
+      hasSaves: false,
+      savesSummary: { exists: false, fileCount: 0, slotCount: 0, totalBytes: 0, newestUnix: null },
+      zipBackupCount: 0,
+      detectedInstallations: [],
+    }
+  }
+  return invoke<LlV1Preview>('detect_ll_v1_migration', { customRoot: customRoot ?? null })
+}
+
+export async function runLlV1Migration(
+  llRoot: string,
+  options: MigrationOptions,
+): Promise<MigrationResult> {
+  return invoke<MigrationResult>('run_ll_v1_migration', { llRoot, options })
+}
+
+export async function onInstallProgress(
+  handler: (p: InstallProgress) => void,
+): Promise<UnlistenFn> {
+  if (!isTauri()) return () => {}
+  return listen<InstallProgress>('install-progress', (event) => handler(event.payload))
 }

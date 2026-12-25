@@ -36,6 +36,15 @@ pub fn provision_environment(
     manifest: &RuntimeManifestV2,
     save_mode: SaveMode,
 ) -> Result<ProvisionedEnvironment> {
+    provision_environment_for_profile(paths, manifest, save_mode, "default")
+}
+
+pub fn provision_environment_for_profile(
+    paths: &WorkspacePaths,
+    manifest: &RuntimeManifestV2,
+    save_mode: SaveMode,
+    active_profile: &str,
+) -> Result<ProvisionedEnvironment> {
     let runtime_id = &manifest.id;
     let title_id = &manifest.isolation.title_id;
 
@@ -46,7 +55,7 @@ pub fn provision_environment(
     let config_dir = root_dir.join("config");
     let cache_dir = root_dir.join("cache");
     let logs_dir = root_dir.join("logs");
-    let vault_saves_dir = paths.vault_saves_dir(title_id);
+    let vault_saves_dir = paths.vault_profile_saves_dir(title_id, active_profile);
 
     for dir in [&title_dir, &config_dir, &cache_dir, &logs_dir, &vault_saves_dir] {
         fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;

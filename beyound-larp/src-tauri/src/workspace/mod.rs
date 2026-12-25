@@ -57,16 +57,36 @@ impl WorkspacePaths {
         self.environments_dir().join(runtime_id)
     }
 
+    pub fn runtimes_dir(&self) -> PathBuf {
+        self.root.join("runtimes")
+    }
+
+    pub fn staging_dir(&self) -> PathBuf {
+        self.root.join("staging")
+    }
+
     pub fn vault_dir(&self) -> PathBuf {
         self.root.join("vault")
     }
 
+    pub fn vault_title_dir(&self, title_id: &str) -> PathBuf {
+        self.vault_dir().join(title_id)
+    }
+
+    pub fn vault_profiles_dir(&self, title_id: &str) -> PathBuf {
+        self.vault_title_dir(title_id).join("profiles")
+    }
+
+    pub fn vault_profile_saves_dir(&self, title_id: &str, profile: &str) -> PathBuf {
+        self.vault_profiles_dir(title_id).join(profile).join("saves")
+    }
+
+    pub fn vault_backups_dir(&self, title_id: &str) -> PathBuf {
+        self.vault_title_dir(title_id).join("backups")
+    }
+
     pub fn vault_saves_dir(&self, title_id: &str) -> PathBuf {
-        self.vault_dir()
-            .join(title_id)
-            .join("profiles")
-            .join("default")
-            .join("saves")
+        self.vault_profile_saves_dir(title_id, "default")
     }
 }
 
@@ -87,9 +107,17 @@ pub struct LocalInstallation {
     pub runtime_id: String,
     #[serde(default)]
     pub detected_version: Option<String>,
+    #[serde(default)]
+    pub managed: bool,
+    #[serde(default)]
+    pub channel_id: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+fn default_save_profile() -> String {
+    "default".to_owned()
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LauncherSettings {
     #[serde(default)]
@@ -102,6 +130,24 @@ pub struct LauncherSettings {
     pub save_mode_by_runtime: BTreeMap<String, SaveMode>,
     #[serde(default)]
     pub use_fallback_by_runtime: BTreeMap<String, bool>,
+    #[serde(default = "default_save_profile")]
+    pub active_save_profile: String,
+    #[serde(default)]
+    pub ll_v1_migrated: bool,
+}
+
+impl Default for LauncherSettings {
+    fn default() -> Self {
+        Self {
+            game_dir: None,
+            active_installation_id: None,
+            installations: Vec::new(),
+            save_mode_by_runtime: BTreeMap::new(),
+            use_fallback_by_runtime: BTreeMap::new(),
+            active_save_profile: default_save_profile(),
+            ll_v1_migrated: false,
+        }
+    }
 }
 
 impl LauncherSettings {
@@ -334,9 +380,10 @@ mod tests {
                 root_path: "C:/VODKA".to_owned(),
                 runtime_id: "vodka".to_owned(),
                 detected_version: Some("v0.9.2".to_owned()),
+                managed: false,
+                channel_id: None,
             }],
-            save_mode_by_runtime: BTreeMap::new(),
-            use_fallback_by_runtime: BTreeMap::new(),
+            ..Default::default()
         };
         settings
             .save_mode_by_runtime

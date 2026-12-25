@@ -1,9 +1,12 @@
 pub mod catalog;
 pub mod deps;
+pub mod installer;
 pub mod isolation;
 pub mod launcher;
+pub mod migration;
 pub mod platform;
 pub mod preflight;
+pub mod saves;
 pub mod workspace;
 
 use std::collections::BTreeMap;
@@ -18,13 +21,16 @@ use catalog::sync::{
 };
 use catalog::{CatalogIssue, LoadedRuntimeV2, RuntimeSummaryV2, default_catalog_dir, load_merged_catalog};
 use deps::{DependencyProgress, RuntimeDependenciesDto};
+use installer::{InstallMode, InstallOutcome, InstallProgress, ReleaseInfo};
 use launcher::shaders::{ShaderPrepTracker, plan_shader_prep};
 use launcher::{LogEntry, SessionManager, SessionSnapshot};
+use migration::{LlV1Preview, MigrationOptions, MigrationResult};
 use preflight::integrity::{
     IntegrityProgress, IntegrityStatusDto, load_last_report, load_manifest, manifest_info,
     resolve_manifest_path, save_report, verify_game_integrity,
 };
 use preflight::SystemHealthReport;
+use saves::{DEFAULT_TITLE_ID, RestoreOutcome, SaveBackupInfo, SaveVaultOverview};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use workspace::{
@@ -103,8 +109,13 @@ impl AppState {
 
         let save_mode = settings.save_mode_for(&manifest.id);
         let use_fallback = settings.use_fallback_for(&manifest.id);
-        let env_dirs = isolation::provision_environment(&self.paths, manifest, save_mode)
-            .map_err(|e| format!("{e:#}"))?;
+        let env_dirs = isolation::provision_environment_for_profile(
+            &self.paths,
+            manifest,
+            save_mode,
+            &settings.active_save_profile,
+        )
+        .map_err(|e| format!("{e:#}"))?;
 
         let plan = launcher::plan_launch(
             manifest,
@@ -294,6 +305,8 @@ fn import_local_installation(
         root_path: root.to_string_lossy().to_string(),
         runtime_id: chosen_runtime_id,
         detected_version,
+        managed: false,
+        channel_id: None,
     };
 
     let mut settings = state.settings.lock().expect("lock");
@@ -349,7 +362,8 @@ fn set_runtime_save_mode(
         .map(|r| &r.manifest)
         .ok_or_else(|| format!("Unknown runtime '{runtime_id}'."))?;
 
-    isolation::provision_environment(&state.paths, manifest, mode)
+    let active_profile = state.settings.lock().expect("lock").active_save_profile.clone();
+    isolation::provision_environment_for_profile(&state.paths, manifest, mode, &active_profile)
         .map_err(|e| format!("{e:#}"))?;
 
     let mut settings = state.settings.lock().expect("lock");
@@ -588,8 +602,13 @@ fn start_shader_prep(
         .ok_or_else(|| "Runtime not found in catalog.".to_owned())?;
 
     let save_mode = settings.save_mode_for(&manifest.id);
-    let env_dirs = isolation::provision_environment(&state.paths, manifest, save_mode)
-        .map_err(|e| format!("{e:#}"))?;
+    let env_dirs = isolation::provision_environment_for_profile(
+        &state.paths,
+        manifest,
+        save_mode,
+        &settings.active_save_profile,
+    )
+    .map_err(|e| format!("{e:#}"))?;
     let plan = plan_shader_prep(manifest, Path::new(&install.root_path), &env_dirs, Path::new(&game_dir_str), &mode)
         .map_err(|e| format!("{e:#}"))?;
 
@@ -641,6 +660,230 @@ fn start_shader_prep(
         .map_err(|e| format!("{e:#}"))
 }
 
+// --- Phase 3: Save Vault, Transactional Installer, and LL v1 Migration ---
+
+#[tauri::command]
+fn get_save_vault_overview(state: State<'_, AppState>) -> SaveVaultOverview {
+    let settings = state.settings.lock().expect("lock").clone();
+    saves::get_overview(
+        &state.paths,
+        DEFAULT_TITLE_ID,
+        &settings.active_save_profile,
+        &settings.installations,
+    )
+}
+
+#[tauri::command]
+fn create_save_profile(name: String, state: State<'_, AppState>) -> Result<SaveVaultOverview, String> {
+    saves::create_profile(&state.paths, DEFAULT_TITLE_ID, &name).map_err(|e| format!("{e:#}"))?;
+    let settings = state.settings.lock().expect("lock").clone();
+    Ok(saves::get_overview(
+        &state.paths,
+        DEFAULT_TITLE_ID,
+        &settings.active_save_profile,
+        &settings.installations,
+    ))
+}
+
+#[tauri::command]
+fn switch_save_profile(name: String, state: State<'_, AppState>) -> Result<SaveVaultOverview, String> {
+    let valid = saves::validate_profile_name(&name).map_err(|e| format!("{e:#}"))?;
+    let saves_dir = state.paths.vault_profile_saves_dir(DEFAULT_TITLE_ID, &valid);
+    fs::create_dir_all(&saves_dir).map_err(|e| format!("{e:#}"))?;
+
+    let mut settings = state.settings.lock().expect("lock");
+    settings.active_save_profile = valid.clone();
+    settings.save(&state.paths).map_err(|e| format!("{e:#}"))?;
+    let snapshot = settings.clone();
+    drop(settings);
+
+    // Refresh junctions for already-provisioned Vault environments.
+    let catalog = state.catalog.lock().expect("lock").clone();
+    for entry in &catalog {
+        if snapshot.save_mode_for(&entry.manifest.id) == SaveMode::Vault
+            && state.paths.environment_dir(&entry.manifest.id).is_dir()
+        {
+            let _ = isolation::provision_environment_for_profile(
+                &state.paths,
+                &entry.manifest,
+                SaveMode::Vault,
+                &valid,
+            );
+        }
+    }
+
+    Ok(saves::get_overview(
+        &state.paths,
+        DEFAULT_TITLE_ID,
+        &valid,
+        &snapshot.installations,
+    ))
+}
+
+#[tauri::command]
+fn delete_save_profile(name: String, state: State<'_, AppState>) -> Result<SaveVaultOverview, String> {
+    let settings = state.settings.lock().expect("lock").clone();
+    saves::delete_profile(&state.paths, DEFAULT_TITLE_ID, &settings.active_save_profile, &name)
+        .map_err(|e| format!("{e:#}"))?;
+    Ok(saves::get_overview(
+        &state.paths,
+        DEFAULT_TITLE_ID,
+        &settings.active_save_profile,
+        &settings.installations,
+    ))
+}
+
+#[tauri::command]
+fn create_save_backup(
+    reason: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Option<SaveBackupInfo>, String> {
+    let settings = state.settings.lock().expect("lock").clone();
+    saves::create_backup(
+        &state.paths,
+        DEFAULT_TITLE_ID,
+        &settings.active_save_profile,
+        reason.as_deref().unwrap_or("Manual backup"),
+    )
+    .map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+fn restore_save_backup(
+    backup_id: String,
+    state: State<'_, AppState>,
+) -> Result<RestoreOutcome, String> {
+    let settings = state.settings.lock().expect("lock").clone();
+    saves::restore_backup(
+        &state.paths,
+        DEFAULT_TITLE_ID,
+        &settings.active_save_profile,
+        &backup_id,
+    )
+    .map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+fn import_saves_folder(
+    source_path: String,
+    state: State<'_, AppState>,
+) -> Result<Option<String>, String> {
+    let settings = state.settings.lock().expect("lock").clone();
+    let (_, undo_id) = saves::import_saves_from_folder(
+        Path::new(source_path.trim()),
+        &state.paths,
+        DEFAULT_TITLE_ID,
+        &settings.active_save_profile,
+        "Before import",
+    )
+    .map_err(|e| format!("{e:#}"))?;
+    Ok(undo_id)
+}
+
+#[tauri::command]
+fn fetch_runtime_releases(
+    runtime_id: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<ReleaseInfo>, String> {
+    let catalog = state.catalog.lock().expect("lock").clone();
+    let manifest = catalog
+        .iter()
+        .find(|r| r.manifest.id == runtime_id)
+        .map(|r| &r.manifest)
+        .ok_or_else(|| format!("Unknown runtime '{runtime_id}'."))?;
+    installer::fetch_releases(manifest).map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+fn install_runtime_release(
+    runtime_id: String,
+    channel_id: String,
+    release: ReleaseInfo,
+    mode: InstallMode,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<InstallOutcome, String> {
+    let catalog = state.catalog.lock().expect("lock").clone();
+    let manifest = catalog
+        .iter()
+        .find(|r| r.manifest.id == runtime_id)
+        .map(|r| r.manifest.clone())
+        .ok_or_else(|| format!("Unknown runtime '{runtime_id}'."))?;
+    let settings = state.settings.lock().expect("lock").clone();
+    let base_install = settings.active_installation().cloned();
+
+    let emit = move |p: InstallProgress| {
+        let _ = app.emit("install-progress", p);
+    };
+
+    let outcome = installer::install_release_transactional(
+        &state.paths,
+        &manifest,
+        &channel_id,
+        &release,
+        mode,
+        &settings.active_save_profile,
+        base_install.as_ref(),
+        &emit,
+    )
+    .map_err(|e| format!("{e:#}"))?;
+
+    let mut s = state.settings.lock().expect("lock");
+    s.installations.retain(|i| i.id != outcome.installation.id);
+    s.installations.push(outcome.installation.clone());
+    s.active_installation_id = Some(outcome.installation.id.clone());
+    s.save(&state.paths).map_err(|e| format!("{e:#}"))?;
+    Ok(outcome)
+}
+
+#[tauri::command]
+fn uninstall_managed_installation(
+    installation_id: String,
+    state: State<'_, AppState>,
+) -> Result<WorkspaceStateDto, String> {
+    let mut settings = state.settings.lock().expect("lock");
+    let install = settings
+        .installations
+        .iter()
+        .find(|i| i.id == installation_id)
+        .cloned()
+        .ok_or_else(|| format!("Installation '{installation_id}' not found."))?;
+    installer::uninstall_managed_installation(&state.paths, &install)
+        .map_err(|e| format!("{e:#}"))?;
+    settings.installations.retain(|i| i.id != installation_id);
+    if settings.active_installation_id.as_deref() == Some(installation_id.as_str()) {
+        settings.active_installation_id = settings.installations.first().map(|i| i.id.clone());
+    }
+    settings.save(&state.paths).map_err(|e| format!("{e:#}"))?;
+    drop(settings);
+    Ok(WorkspaceStateDto::from_state(&state))
+}
+
+#[tauri::command]
+fn detect_ll_v1_migration(
+    custom_root: Option<String>,
+    state: State<'_, AppState>,
+) -> LlV1Preview {
+    let catalog = state.catalog.lock().expect("lock").clone();
+    let custom = custom_root
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .map(Path::new);
+    migration::detect_ll_v1_workspace(custom, &catalog)
+}
+
+#[tauri::command]
+fn run_ll_v1_migration(
+    ll_root: String,
+    options: MigrationOptions,
+    state: State<'_, AppState>,
+) -> Result<MigrationResult, String> {
+    let catalog = state.catalog.lock().expect("lock").clone();
+    let mut settings = state.settings.lock().expect("lock");
+    migration::execute_ll_v1_migration(Path::new(ll_root.trim()), &state.paths, &mut settings, &catalog, &options)
+        .map_err(|e| format!("{e:#}"))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -673,6 +916,18 @@ pub fn run() {
             import_dependency_file,
             run_post_install_hook,
             start_shader_prep,
+            get_save_vault_overview,
+            create_save_profile,
+            switch_save_profile,
+            delete_save_profile,
+            create_save_backup,
+            restore_save_backup,
+            import_saves_folder,
+            fetch_runtime_releases,
+            install_runtime_release,
+            uninstall_managed_installation,
+            detect_ll_v1_migration,
+            run_ll_v1_migration,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Beyound Larp");
