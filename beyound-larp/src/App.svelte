@@ -5,6 +5,7 @@
   import {
     applyOptionProfile,
     applyRemediation,
+    applySelfUpdate,
     applyVramPreset,
     cancelIntegrityCheck,
     checkSelfUpdate,
@@ -463,6 +464,30 @@
     }
   }
 
+  async function handleApplySelfUpdate() {
+    if (!updateInfo) return
+    updateBusy = true
+    updateNotice = { kind: 'ok', text: t('updater.applying', { version: updateInfo.latestVersion }) }
+    try {
+      await applySelfUpdate(updateInfo)
+    } catch (err) {
+      updateNotice = { kind: 'error', text: err instanceof Error ? err.message : String(err) }
+      updateBusy = false
+    }
+  }
+
+  async function checkSelfUpdateSilently() {
+    if (!isRunningInTauri()) return
+    try {
+      const info = await checkSelfUpdate()
+      if (info.hasUpdate) {
+        updateInfo = info
+      }
+    } catch {
+      // Offline or rate-limited checks must never interrupt startup.
+    }
+  }
+
   async function handleUninstallManaged(id: string) {
     actionError = null
     try {
@@ -845,6 +870,7 @@
     await refreshSystemState()
     await tick()
     updateSlab()
+    void checkSelfUpdateSilently()
 
     unlisteners.push(
       await onSessionLog((entry) => {
@@ -968,6 +994,19 @@
     <div class="top-spacer" data-tauri-drag-region></div>
 
     <div class="top-right">
+      {#if updateInfo?.hasUpdate}
+        <button
+          type="button"
+          class="btn btn-sm"
+          onclick={() => {
+            activeTab = 'settings'
+            settingsSubTab = 'general'
+          }}
+        >
+          <span class="dot ok"></span>
+          <span>{t('updater.topbar_available', { version: updateInfo.latestVersion })}</span>
+        </button>
+      {/if}
       {#if activeRuntime}
         <div class="runtime-pill">
           <span class={['dot', statusClass(activeRuntime.status)]}></span>
@@ -1121,6 +1160,7 @@
         onExportDiagnostics={handleExportDiagnostics}
         onCheckSelfUpdate={handleCheckSelfUpdate}
         onStageSelfUpdate={handleStageSelfUpdate}
+        onApplySelfUpdate={handleApplySelfUpdate}
       />
     {:else if activeTab === 'saves'}
       <SavesPage
