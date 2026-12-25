@@ -10,6 +10,11 @@
   }
 
   let { t, plan, busy, onCancel, onConfirm }: Props = $props()
+
+  function translateOrFallback(key: string, fallback: string): string {
+    const out = t(key)
+    return out.startsWith('[missing:') ? fallback : out
+  }
 </script>
 
 <div class="modal-backdrop" role="presentation">
@@ -22,8 +27,8 @@
     </div>
 
     <div>
-      <div class="check-title">{plan.title}</div>
-      <p class="page-subtitle">{plan.explanation}</p>
+      <div class="check-title">{translateOrFallback(plan.titleKey, plan.title)}</div>
+      <p class="page-subtitle">{translateOrFallback(plan.explanationKey, plan.explanation)}</p>
     </div>
 
     {#if plan.requiresElevation}

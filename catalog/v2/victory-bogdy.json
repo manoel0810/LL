@@ -4,7 +4,7 @@
   "id": "victory-bogdy",
   "name": "VIctory Bogdy (ByBogdy)",
   "shortName": "Bogdy",
-  "status": "experimental",
+  "status": "active",
   "source": {
     "provider": "forgejo",
     "baseUrl": "https://git.victorybogdy.com",
@@ -16,21 +16,31 @@
     {
       "id": "windows-amd-nvidia",
       "labelKey": "channel.windows_nvidia_amd",
-      "os": ["windows"],
-      "gpu": ["amd", "nvidia"],
+      "os": [
+        "windows"
+      ],
+      "gpu": [
+        "amd",
+        "nvidia"
+      ],
       "tagIncludeRegex": "^v\\d+\\.\\d+\\.\\d+$",
       "assets": {
         "full": {
           "pattern": "^victory-bogdy-v\\d+\\.\\d+\\.\\d+-windows-x64-[a-z0-9-]+\\.zip\\.001$",
           "format": "split-zip"
         },
-        "checksums": ["SHA256SUMS.txt"]
+        "checksums": [
+          "SHA256SUMS.txt"
+        ]
       }
     }
   ],
   "detection": {
     "priority": 125,
-    "markersAny": ["victory-amd.exe", "scripts/PLAY_AMD.ps1"],
+    "markersAny": [
+      "victory-amd.exe",
+      "scripts/PLAY_AMD.ps1"
+    ],
     "buildTextRegex": "(?i)\\bVIctory\\s*Bogdy\\b",
     "versionRegex": "v\\d+\\.\\d+\\.\\d+"
   },

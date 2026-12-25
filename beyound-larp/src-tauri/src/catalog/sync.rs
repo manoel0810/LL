@@ -8,7 +8,7 @@ use serde::Serialize;
 use super::{CatalogIndexV2, RuntimeManifestV2, sha256_hex};
 
 pub const DEFAULT_REMOTE_CATALOG_BASE_URL: &str =
-    "https://raw.githubusercontent.com/manoel0810/LL/feat/beyound-larp/catalog/v2";
+    "https://raw.githubusercontent.com/manoel0810/LL/main/catalog/v2";
 
 const ETAG_FILE: &str = ".etag";
 

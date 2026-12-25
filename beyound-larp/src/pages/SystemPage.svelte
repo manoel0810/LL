@@ -93,6 +93,15 @@
     return new Date(unixSecs * 1000).toLocaleString()
   }
 
+  function translateOrFallback(
+    key: string,
+    fallback: string,
+    params?: Record<string, string>,
+  ): string {
+    const out = t(key, params)
+    return out.startsWith('[missing:') ? fallback : out
+  }
+
   async function confirmRemediation() {
     if (!pendingRemediation) return
     applyingRemediation = true
@@ -139,7 +148,9 @@
         </div>
         <div class="stat-tile">
           <span class="stat-label">{t('system.facts.driver')}</span>
-          <span class="stat-value">{health.facts.nvidiaDriver ?? health.facts.gpuVendor}</span>
+          <span class="stat-value">
+            {health.facts.nvidiaDriver ?? health.facts.driverVersion ?? health.facts.gpuVendor}
+          </span>
         </div>
         <div class="stat-tile">
           <span class="stat-label">{t('system.facts.ram')}</span>
@@ -161,8 +172,12 @@
                   {t(`system.status.${check.status}`)}
                 </span>
               </div>
-              <div class="step-path">{check.summary}</div>
-              <div class="check-detail">{check.detail}</div>
+              <div class="step-path">
+                {translateOrFallback(check.summaryKey, check.summary, check.params)}
+              </div>
+              <div class="check-detail">
+                {translateOrFallback(check.detailKey, check.detail, check.params)}
+              </div>
             </div>
             {#if check.remediation}
               <button

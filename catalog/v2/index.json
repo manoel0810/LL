@@ -6,37 +6,37 @@
       "id": "larp-amd",
       "file": "larp-amd.json",
       "status": "down",
-      "sha256": "33a0a14b710040269757c8f07cabc2f293e39e232e39da4e4e1c10157e5605da"
-    },
-    {
-      "id": "larpcity",
-      "file": "larpcity.json",
-      "status": "active",
-      "sha256": "f2659178be6a89de54f0b52af1084c58830a8b35db75df5574e20e6d34e578f1"
+      "sha256": "93206056965c58338ff18e71aaa939a19369aac5e7a1e0261846880b2be6e68d"
     },
     {
       "id": "larpcity-neo",
       "file": "larpcity-neo.json",
       "status": "experimental",
-      "sha256": "86e816362517bf6f9ad2c400ba0f9f50c18cae2c1e7cb0a697175e0cb132b82b"
+      "sha256": "9396154ccc4eb3135ae13d0bb9838eea9cd929b3d6b273df25c318801d8c8095"
+    },
+    {
+      "id": "larpcity",
+      "file": "larpcity.json",
+      "status": "active",
+      "sha256": "2216b82a3ef77786d652c601be10d89ed6c89bea4b13483464bd5d9d44b78b57"
     },
     {
       "id": "minixs",
       "file": "minixs.json",
       "status": "down",
-      "sha256": "07841bc3e333910d235e6448e01fd96e358ace8d5ed026d3879d3a6af5731914"
+      "sha256": "dd034f7245b0ef082ef0ac7d6de77ee05f0a25b1e18b2ddab558fd259aadf037"
     },
     {
       "id": "victory-bogdy",
       "file": "victory-bogdy.json",
-      "status": "experimental",
-      "sha256": "fac811ea4ed3f7bc958153ed6644595615a4c5a71010ea5a1c8c14aacb0ae79d"
+      "status": "active",
+      "sha256": "ad69c7866820e1185ab8ff7e76ea4252ca0ab9758537bcf3ada6242a6a5d0f64"
     },
     {
       "id": "vodka",
       "file": "vodka.json",
-      "status": "active",
-      "sha256": "a6e87a0e91776f48f795654bcf11b418bee6e5ca2421a937de69eb436bf39846"
+      "status": "down",
+      "sha256": "13d4ffd4332ec481cf5016ce0faba80c796a56b454a9f632bbd3c7ecc084006b"
     }
   ]
 }

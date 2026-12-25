@@ -1,5 +1,7 @@
 pub mod catalog;
+pub mod config_engine;
 pub mod deps;
+pub mod diagnostics;
 pub mod installer;
 pub mod isolation;
 pub mod launcher;
@@ -7,6 +9,7 @@ pub mod migration;
 pub mod platform;
 pub mod preflight;
 pub mod saves;
+pub mod updater;
 pub mod workspace;
 
 use std::collections::BTreeMap;
@@ -20,6 +23,7 @@ use catalog::sync::{
     CatalogSyncReport, DEFAULT_REMOTE_CATALOG_BASE_URL, ReqwestCatalogClient, sync_remote_catalog,
 };
 use catalog::{CatalogIssue, LoadedRuntimeV2, RuntimeSummaryV2, default_catalog_dir, load_merged_catalog};
+use config_engine::{NamedOptionProfile, RuntimeOptionsSchemaDto};
 use deps::{DependencyProgress, RuntimeDependenciesDto};
 use installer::{InstallMode, InstallOutcome, InstallProgress, ReleaseInfo};
 use launcher::shaders::{ShaderPrepTracker, plan_shader_prep};
@@ -33,6 +37,7 @@ use preflight::SystemHealthReport;
 use saves::{DEFAULT_TITLE_ID, RestoreOutcome, SaveBackupInfo, SaveVaultOverview};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
+use updater::SelfUpdateInfo;
 use workspace::{
     GameDirCheck, LauncherSettings, LocalInstallation, SaveMode, WorkspacePaths,
     detect_runtime_in_folder, make_installation_id, resolve_game_executable, validate_game_dir,
@@ -117,13 +122,14 @@ impl AppState {
         )
         .map_err(|e| format!("{e:#}"))?;
 
+        let option_values = settings.option_values_for(&manifest.id);
         let plan = launcher::plan_launch(
             manifest,
             Path::new(&installation.root_path),
             &env_dirs,
             game_dir,
             use_fallback,
-            &BTreeMap::new(),
+            &option_values,
         )
         .map_err(|e| format!("{e:#}"))?;
 
@@ -246,12 +252,12 @@ fn reload_catalog_v2(state: State<'_, AppState>) -> Result<CatalogSyncResponse, 
 #[tauri::command]
 fn sync_catalog_v2(state: State<'_, AppState>) -> Result<CatalogSyncResponse, String> {
     let client = ReqwestCatalogClient::new().map_err(|e| format!("{e:#}"))?;
-    let report = sync_remote_catalog(
-        &state.paths.remote_catalog_dir(),
-        DEFAULT_REMOTE_CATALOG_BASE_URL,
-        &client,
-    )
-    .map_err(|e| format!("{e:#}"))?;
+    let base_url = std::env::var("BEYOUND_LARP_CATALOG_URL")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| DEFAULT_REMOTE_CATALOG_BASE_URL.to_owned());
+    let report = sync_remote_catalog(&state.paths.remote_catalog_dir(), &base_url, &client)
+        .map_err(|e| format!("{e:#}"))?;
     let (runtimes, issues) = state.reload_catalog_inner()?;
     Ok(CatalogSyncResponse {
         report,
@@ -414,23 +420,58 @@ fn reveal_path(path: String) -> Result<(), String> {
 
 // --- Phase 2: System Health, CYBERLEEK Integrity, Dependencies & Shader Prep ---
 
+fn resolve_gpu_preference_executable(
+    settings: &LauncherSettings,
+    catalog: &[LoadedRuntimeV2],
+) -> Option<String> {
+    if let Some(install) = settings.active_installation()
+        && let Some(entry) = catalog.iter().find(|r| r.manifest.id == install.runtime_id)
+    {
+        let root = Path::new(&install.root_path);
+        let mut candidates = Vec::new();
+        if let Some(fallback) = &entry.manifest.launch.fallback {
+            candidates.extend(fallback.declared_executables());
+        }
+        candidates.extend(entry.manifest.launch.primary.declared_executables());
+        for rel in candidates {
+            if !rel.to_ascii_lowercase().ends_with(".exe") {
+                continue;
+            }
+            let full = root.join(rel);
+            if full.is_file() {
+                let s = full.to_string_lossy().to_string();
+                return Some(if cfg!(windows) { s.replace('/', "\\") } else { s });
+            }
+        }
+    }
+
+    settings.game_dir.as_deref().and_then(|d| {
+        let exe = resolve_game_executable(Path::new(d));
+        if exe.is_file() {
+            let s = exe.to_string_lossy().to_string();
+            Some(if cfg!(windows) { s.replace('/', "\\") } else { s })
+        } else {
+            None
+        }
+    })
+}
+
 #[tauri::command]
 fn get_system_health(state: State<'_, AppState>) -> SystemHealthReport {
     let settings = state.settings.lock().expect("lock").clone();
-    let target_exe = settings
-        .game_dir
-        .as_deref()
-        .map(|d| resolve_game_executable(Path::new(d)).to_string_lossy().to_string());
+    let catalog = state.catalog.lock().expect("lock").clone();
+    let target_exe = resolve_gpu_preference_executable(&settings, &catalog);
     preflight::run_system_health(&state.paths, target_exe.as_deref())
 }
 
 #[tauri::command]
-fn apply_remediation(id: String, state: State<'_, AppState>) -> Result<String, String> {
+fn apply_remediation(
+    id: String,
+    state: State<'_, AppState>,
+) -> Result<preflight::RemediationResult, String> {
     let settings = state.settings.lock().expect("lock").clone();
-    let target_exe = settings
-        .game_dir
-        .as_deref()
-        .map(|d| resolve_game_executable(Path::new(d)).to_string_lossy().to_string());
+    let catalog = state.catalog.lock().expect("lock").clone();
+    let target_exe = resolve_gpu_preference_executable(&settings, &catalog);
     preflight::apply_remediation(&id, target_exe.as_deref()).map_err(|e| format!("{e:#}"))
 }
 
@@ -884,6 +925,186 @@ fn run_ll_v1_migration(
         .map_err(|e| format!("{e:#}"))
 }
 
+// --- Phase 4: Declarative Options, Profiles, Diagnostics & Self-Update ---
+
+fn build_schema_for_runtime(
+    state: &AppState,
+    runtime_id: &str,
+    gpu_vendor: &str,
+) -> Result<RuntimeOptionsSchemaDto, String> {
+    let settings = state.settings.lock().expect("lock").clone();
+    let catalog = state.catalog.lock().expect("lock").clone();
+    let manifest = catalog
+        .iter()
+        .find(|r| r.manifest.id == runtime_id)
+        .map(|r| &r.manifest)
+        .ok_or_else(|| format!("Unknown runtime '{runtime_id}'."))?;
+    let install_root = settings
+        .active_installation()
+        .filter(|i| i.runtime_id == runtime_id)
+        .or_else(|| settings.installations.iter().find(|i| i.runtime_id == runtime_id))
+        .map(|i| Path::new(&i.root_path).to_path_buf());
+    let saved_values = settings.option_values_for(runtime_id);
+    let use_fallback = settings.use_fallback_for(runtime_id);
+    let profiles = config_engine::list_named_profiles(&state.paths, runtime_id);
+    Ok(config_engine::build_runtime_options_schema(
+        manifest,
+        install_root.as_deref(),
+        gpu_vendor,
+        std::env::consts::OS,
+        &saved_values,
+        use_fallback,
+        profiles,
+    ))
+}
+
+#[tauri::command]
+fn get_runtime_options_schema(
+    runtime_id: String,
+    gpu_vendor: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<RuntimeOptionsSchemaDto, String> {
+    let vendor = gpu_vendor.unwrap_or_else(|| "nvidia".to_owned());
+    build_schema_for_runtime(&state, &runtime_id, &vendor)
+}
+
+#[tauri::command]
+fn set_runtime_option_values(
+    runtime_id: String,
+    values: BTreeMap<String, String>,
+    gpu_vendor: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<RuntimeOptionsSchemaDto, String> {
+    {
+        let mut settings = state.settings.lock().expect("lock");
+        settings
+            .option_values_by_runtime
+            .insert(runtime_id.clone(), values);
+        settings.save(&state.paths).map_err(|e| format!("{e:#}"))?;
+    }
+    let vendor = gpu_vendor.unwrap_or_else(|| "nvidia".to_owned());
+    build_schema_for_runtime(&state, &runtime_id, &vendor)
+}
+
+#[tauri::command]
+fn apply_vram_preset(
+    runtime_id: String,
+    vram_gb: f64,
+    gpu_vendor: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<RuntimeOptionsSchemaDto, String> {
+    let catalog = state.catalog.lock().expect("lock").clone();
+    let manifest = catalog
+        .iter()
+        .find(|r| r.manifest.id == runtime_id)
+        .map(|r| &r.manifest)
+        .ok_or_else(|| format!("Unknown runtime '{runtime_id}'."))?;
+    let recommended = config_engine::recommend_vram_preset(vram_gb, manifest);
+    {
+        let mut settings = state.settings.lock().expect("lock");
+        let entry = settings
+            .option_values_by_runtime
+            .entry(runtime_id.clone())
+            .or_default();
+        for (k, v) in recommended {
+            entry.insert(k, v);
+        }
+        settings.save(&state.paths).map_err(|e| format!("{e:#}"))?;
+    }
+    let vendor = gpu_vendor.unwrap_or_else(|| "nvidia".to_owned());
+    build_schema_for_runtime(&state, &runtime_id, &vendor)
+}
+
+#[tauri::command]
+fn save_option_profile(
+    runtime_id: String,
+    name: String,
+    values: BTreeMap<String, String>,
+    state: State<'_, AppState>,
+) -> Result<NamedOptionProfile, String> {
+    config_engine::save_named_profile(&state.paths, &runtime_id, &name, &values)
+        .map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+fn apply_option_profile(
+    runtime_id: String,
+    name: String,
+    gpu_vendor: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<RuntimeOptionsSchemaDto, String> {
+    let profile = config_engine::load_named_profile(&state.paths, &runtime_id, &name)
+        .map_err(|e| format!("{e:#}"))?;
+    {
+        let mut settings = state.settings.lock().expect("lock");
+        settings
+            .option_values_by_runtime
+            .insert(runtime_id.clone(), profile.values);
+        settings.save(&state.paths).map_err(|e| format!("{e:#}"))?;
+    }
+    let vendor = gpu_vendor.unwrap_or_else(|| "nvidia".to_owned());
+    build_schema_for_runtime(&state, &runtime_id, &vendor)
+}
+
+#[tauri::command]
+fn delete_option_profile(
+    runtime_id: String,
+    name: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    config_engine::delete_named_profile(&state.paths, &runtime_id, &name)
+        .map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+fn export_option_profile(
+    runtime_id: String,
+    name: String,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    config_engine::export_named_profile_json(&state.paths, &runtime_id, &name)
+        .map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+fn import_option_profile(
+    runtime_id: String,
+    raw_json: String,
+    state: State<'_, AppState>,
+) -> Result<NamedOptionProfile, String> {
+    config_engine::import_named_profile_json(&state.paths, &runtime_id, &raw_json)
+        .map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+fn export_diagnostic_bundle(
+    output_path: String,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    let settings = state.settings.lock().expect("lock").clone();
+    let catalog = state.catalog.lock().expect("lock").clone();
+    let target_exe = resolve_gpu_preference_executable(&settings, &catalog);
+    let health = preflight::run_system_health(&state.paths, target_exe.as_deref());
+    diagnostics::create_sanitized_bundle(
+        &state.paths,
+        &settings,
+        &catalog,
+        &health,
+        Path::new(output_path.trim()),
+    )
+    .map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+fn check_self_update() -> Result<SelfUpdateInfo, String> {
+    updater::check_self_update(env!("CARGO_PKG_VERSION")).map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+fn stage_self_update(info: SelfUpdateInfo, state: State<'_, AppState>) -> Result<String, String> {
+    updater::stage_self_update(&state.paths, &info).map_err(|e| format!("{e:#}"))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -928,6 +1149,17 @@ pub fn run() {
             uninstall_managed_installation,
             detect_ll_v1_migration,
             run_ll_v1_migration,
+            get_runtime_options_schema,
+            set_runtime_option_values,
+            apply_vram_preset,
+            save_option_profile,
+            apply_option_profile,
+            delete_option_profile,
+            export_option_profile,
+            import_option_profile,
+            export_diagnostic_bundle,
+            check_self_update,
+            stage_self_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Beyound Larp");

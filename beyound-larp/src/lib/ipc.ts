@@ -104,9 +104,17 @@ export interface AppInfo {
 export interface RemediationPlan {
   id: string
   title: string
+  titleKey: string
   explanation: string
+  explanationKey: string
   commandPreview: string
   requiresElevation: boolean
+}
+
+export interface RemediationResult {
+  messageKey: string
+  params: Record<string, string>
+  fallbackMessage: string
 }
 
 export interface HealthCheck {
@@ -114,7 +122,10 @@ export interface HealthCheck {
   titleKey: string
   status: CheckStatus
   summary: string
+  summaryKey: string
   detail: string
+  detailKey: string
+  params: Record<string, string>
   remediation: RemediationPlan | null
 }
 
@@ -124,6 +135,9 @@ export interface HardwareFacts {
   gpuVendor: string
   vramGb: number
   nvidiaDriver: string | null
+  driverVersion: string | null
+  hasMultipleGpus: boolean
+  gpuHighPerfSet: boolean | null
   ramGb: number
   freeDiskGb: number
   hagsEnabled: boolean | null
@@ -378,6 +392,9 @@ export async function getSystemHealth(): Promise<SystemHealthReport> {
         gpuVendor: 'nvidia',
         vramGb: 12,
         nvidiaDriver: '572.16',
+        driverVersion: '572.16',
+        hasMultipleGpus: false,
+        gpuHighPerfSet: true,
         ramGb: 32,
         freeDiskGb: 120,
         hagsEnabled: true,
@@ -389,8 +406,8 @@ export async function getSystemHealth(): Promise<SystemHealthReport> {
   return invoke<SystemHealthReport>('get_system_health')
 }
 
-export async function applyRemediation(id: string): Promise<string> {
-  return invoke<string>('apply_remediation', { id })
+export async function applyRemediation(id: string): Promise<RemediationResult> {
+  return invoke<RemediationResult>('apply_remediation', { id })
 }
 
 export async function getIntegrityStatus(): Promise<IntegrityStatusDto> {
@@ -685,4 +702,145 @@ export async function onInstallProgress(
 ): Promise<UnlistenFn> {
   if (!isTauri()) return () => {}
   return listen<InstallProgress>('install-progress', (event) => handler(event.payload))
+}
+
+// --- Phase 4: Declarative Options, Profiles, Diagnostics & Self-Update ---
+
+export interface DynamicOptionItem {
+  id: string
+  section: string
+  tab: string
+  type: string
+  label: string
+  labelIsKey: boolean
+  choices: string[]
+  min: number | null
+  max: number | null
+  defaultValue: string
+  currentValue: string
+  targetKind: string
+  source: string
+  dependsOnId: string | null
+  dependsOnEquals: string | null
+  cardHint: string | null
+}
+
+export interface NamedOptionProfile {
+  name: string
+  runtimeId: string
+  values: Record<string, string>
+  updatedUnix: number
+}
+
+export interface RuntimeOptionsSchemaDto {
+  runtimeId: string
+  managedByNativeLauncher: boolean
+  usingFallback: boolean
+  hasExternalSchema: boolean
+  options: DynamicOptionItem[]
+  profiles: NamedOptionProfile[]
+}
+
+export interface SelfUpdateInfo {
+  currentVersion: string
+  latestVersion: string
+  tag: string
+  name: string
+  publishedAt: string
+  body: string
+  assetName: string
+  downloadUrl: string
+  sha256: string
+  hasUpdate: boolean
+}
+
+export async function getRuntimeOptionsSchema(
+  runtimeId: string,
+  gpuVendor?: string,
+): Promise<RuntimeOptionsSchemaDto> {
+  if (!isTauri()) {
+    return {
+      runtimeId,
+      managedByNativeLauncher: runtimeId === 'vodka',
+      usingFallback: false,
+      hasExternalSchema: false,
+      options: [],
+      profiles: [],
+    }
+  }
+  return invoke<RuntimeOptionsSchemaDto>('get_runtime_options_schema', {
+    runtimeId,
+    gpuVendor: gpuVendor ?? null,
+  })
+}
+
+export async function setRuntimeOptionValues(
+  runtimeId: string,
+  values: Record<string, string>,
+  gpuVendor?: string,
+): Promise<RuntimeOptionsSchemaDto> {
+  return invoke<RuntimeOptionsSchemaDto>('set_runtime_option_values', {
+    runtimeId,
+    values,
+    gpuVendor: gpuVendor ?? null,
+  })
+}
+
+export async function applyVramPreset(
+  runtimeId: string,
+  vramGb: number,
+  gpuVendor?: string,
+): Promise<RuntimeOptionsSchemaDto> {
+  return invoke<RuntimeOptionsSchemaDto>('apply_vram_preset', {
+    runtimeId,
+    vramGb,
+    gpuVendor: gpuVendor ?? null,
+  })
+}
+
+export async function saveOptionProfile(
+  runtimeId: string,
+  name: string,
+  values: Record<string, string>,
+): Promise<NamedOptionProfile> {
+  return invoke<NamedOptionProfile>('save_option_profile', { runtimeId, name, values })
+}
+
+export async function applyOptionProfile(
+  runtimeId: string,
+  name: string,
+  gpuVendor?: string,
+): Promise<RuntimeOptionsSchemaDto> {
+  return invoke<RuntimeOptionsSchemaDto>('apply_option_profile', {
+    runtimeId,
+    name,
+    gpuVendor: gpuVendor ?? null,
+  })
+}
+
+export async function deleteOptionProfile(runtimeId: string, name: string): Promise<void> {
+  return invoke<void>('delete_option_profile', { runtimeId, name })
+}
+
+export async function exportOptionProfile(runtimeId: string, name: string): Promise<string> {
+  return invoke<string>('export_option_profile', { runtimeId, name })
+}
+
+export async function importOptionProfile(
+  runtimeId: string,
+  rawJson: string,
+): Promise<NamedOptionProfile> {
+  return invoke<NamedOptionProfile>('import_option_profile', { runtimeId, rawJson })
+}
+
+export async function exportDiagnosticBundle(outputPath: string): Promise<string> {
+  return invoke<string>('export_diagnostic_bundle', { outputPath })
+}
+
+export async function checkSelfUpdate(): Promise<SelfUpdateInfo> {
+  return invoke<SelfUpdateInfo>('check_self_update')
+}
+
+export async function stageSelfUpdate(info: SelfUpdateInfo): Promise<string> {
+  return invoke<string>('stage_self_update', { info })
 }

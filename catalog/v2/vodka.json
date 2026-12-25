@@ -4,7 +4,7 @@
   "id": "vodka",
   "name": "VODKA",
   "shortName": "VODKA",
-  "status": "active",
+  "status": "down",
   "source": {
     "provider": "forgejo",
     "baseUrl": "https://git.vodka.build",
@@ -16,20 +16,30 @@
     {
       "id": "windows-x64",
       "labelKey": "channel.windows_x64",
-      "os": ["windows"],
-      "gpu": ["nvidia", "amd"],
+      "os": [
+        "windows"
+      ],
+      "gpu": [
+        "nvidia",
+        "amd"
+      ],
       "assets": {
         "full": {
           "pattern": "^vodka-win64\\.zip$",
           "format": "zip"
         },
-        "checksums": ["SHA256SUMS.txt"]
+        "checksums": [
+          "SHA256SUMS.txt"
+        ]
       }
     }
   ],
   "detection": {
     "priority": 120,
-    "markersAny": ["vodka-launcher.exe", "vodka.exe"],
+    "markersAny": [
+      "vodka-launcher.exe",
+      "vodka.exe"
+    ],
     "buildTextRegex": "(?i)\\bvodka\\b",
     "versionRegex": "v\\d+\\.\\d+\\.\\d+"
   },
@@ -39,10 +49,19 @@
     "titleId": "7952987A"
   },
   "dependencies": {
-    "required": ["d3d12-agility-1.620.2", "sdl3-3.4.20"],
+    "required": [
+      "d3d12-agility-1.620.2",
+      "sdl3-3.4.20"
+    ],
     "optionalByGpu": {
-      "nvidia": ["dlss-310.9.16", "dlss-rr-310.9.16", "dlss-latewarp-310.7"],
-      "amd": ["fsr-dx12"]
+      "nvidia": [
+        "dlss-310.9.16",
+        "dlss-rr-310.9.16",
+        "dlss-latewarp-310.7"
+      ],
+      "amd": [
+        "fsr-dx12"
+      ]
     }
   },
   "launch": {
@@ -59,8 +78,15 @@
       "mode": "direct-cli",
       "executable": "vodka.exe",
       "workingDir": "{installDir}",
-      "args": ["run", "{gameExe}", "--execute"],
-      "clearEnvPrefixes": ["LARP_", "VODKA_"],
+      "args": [
+        "run",
+        "{gameExe}",
+        "--execute"
+      ],
+      "clearEnvPrefixes": [
+        "LARP_",
+        "VODKA_"
+      ],
       "env": {
         "LARP_DATA_DIR": "{dataDir}",
         "LARP_CACHE_DIR": "{cacheDir}"
@@ -71,9 +97,21 @@
     "supported": true,
     "executable": "vodka.exe",
     "argsByMode": {
-      "fast": ["prepare-shaders", "{gameDir}"],
-      "balanced": ["prepare-shaders", "{gameDir}", "--prepare-mode", "balanced"],
-      "full": ["prepare-shaders", "{gameDir}", "--pipelines"]
+      "fast": [
+        "prepare-shaders",
+        "{gameDir}"
+      ],
+      "balanced": [
+        "prepare-shaders",
+        "{gameDir}",
+        "--prepare-mode",
+        "balanced"
+      ],
+      "full": [
+        "prepare-shaders",
+        "{gameDir}",
+        "--pipelines"
+      ]
     }
   },
   "config": {

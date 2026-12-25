@@ -1,22 +1,30 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from 'svelte'
-  import { open } from '@tauri-apps/plugin-dialog'
+  import { open, save } from '@tauri-apps/plugin-dialog'
   import { getCurrentWindow } from '@tauri-apps/api/window'
   import {
+    applyOptionProfile,
     applyRemediation,
+    applyVramPreset,
     cancelIntegrityCheck,
+    checkSelfUpdate,
     createSaveBackup,
     createSaveProfile,
+    deleteOptionProfile,
     deleteSaveProfile,
     detectLlV1Migration,
+    exportDiagnosticBundle,
+    exportOptionProfile,
     fetchRuntimeReleases,
     getAppInfo,
     getIntegrityStatus,
+    getRuntimeOptionsSchema,
     getSaveVaultOverview,
     getSystemHealth,
     getWorkspaceState,
     importDependencyFile,
     importLocalInstallation,
+    importOptionProfile,
     importSavesFolder,
     installDependency,
     installRuntimeRelease,
@@ -37,10 +45,13 @@
     revealPath,
     runLlV1Migration,
     runPostInstallHook,
+    saveOptionProfile,
     setActiveInstallation,
     setGameDir,
+    setRuntimeOptionValues,
     setRuntimeSaveMode,
     setRuntimeUseFallback,
+    stageSelfUpdate,
     startIntegrityCheck,
     startSession,
     startShaderPrep,
@@ -60,20 +71,30 @@
     type MigrationOptions,
     type ReleaseInfo,
     type RuntimeDependenciesDto,
+    type RuntimeOptionsSchemaDto,
     type RuntimeStatusV2,
     type RuntimeSummaryV2,
     type SaveMode,
     type SaveVaultOverview,
+    type SelfUpdateInfo,
     type ShaderProgress,
     type SystemHealthReport,
     type WorkspaceState,
   } from './lib/ipc'
   import { loadSavedLocale, saveLocale, translate } from './lib/i18n'
-  import { applyTheme, loadSavedTheme, THEME_PRESETS, type ThemeId } from './lib/theme'
+  import {
+    applyThemeState,
+    loadThemeState,
+    resetThemeOverrides,
+    THEME_PRESETS,
+    type ThemeId,
+    type ThemeState,
+    type ThemeTokenKey,
+  } from './lib/theme'
   import PlayPage from './pages/PlayPage.svelte'
   import RuntimesPage from './pages/RuntimesPage.svelte'
   import LogsPage from './pages/LogsPage.svelte'
-  import SettingsPage from './pages/SettingsPage.svelte'
+  import SettingsPage, { type SettingsSubTab } from './pages/SettingsPage.svelte'
   import SystemPage, { type SystemSubTab } from './pages/SystemPage.svelte'
   import SavesPage from './pages/SavesPage.svelte'
 
@@ -97,9 +118,17 @@
     { id: 'shaders', labelKey: 'system.tab.shaders' },
   ]
 
+  const settingsSubTabs: { id: SettingsSubTab; labelKey: string }[] = [
+    { id: 'runtime', labelKey: 'settings.tab.runtime' },
+    { id: 'appearance', labelKey: 'settings.tab.appearance' },
+    { id: 'general', labelKey: 'settings.tab.general' },
+  ]
+
   let activeTab = $state<TabId>('play')
   let systemSubTab = $state<SystemSubTab>('health')
-  let themeId = $state<ThemeId>(loadSavedTheme())
+  let settingsSubTab = $state<SettingsSubTab>('runtime')
+  let themeState = $state<ThemeState>(loadThemeState())
+  const themeId = $derived(themeState.preset)
   let locale = $state(loadSavedLocale())
   let navEl = $state<HTMLElement | null>(null)
   let slabX = $state(0)
@@ -168,6 +197,14 @@
   let syncingCatalog = $state(false)
   let syncNotice = $state<{ kind: 'ok' | 'error'; text: string } | null>(null)
   let launchBusy = $state(false)
+  let optionsSchema = $state<RuntimeOptionsSchemaDto | null>(null)
+  let optionsBusy = $state(false)
+  let optionsNotice = $state<{ kind: 'ok' | 'error'; text: string } | null>(null)
+  let diagBusy = $state(false)
+  let diagNotice = $state<{ kind: 'ok' | 'error'; text: string } | null>(null)
+  let updateInfo = $state<SelfUpdateInfo | null>(null)
+  let updateBusy = $state(false)
+  let updateNotice = $state<{ kind: 'ok' | 'error'; text: string } | null>(null)
 
   const unlisteners: (() => void)[] = []
 
@@ -205,8 +242,20 @@
   })
 
   function selectTheme(next: ThemeId) {
-    themeId = next
-    applyTheme(next)
+    themeState = { preset: next, overrides: {} }
+    applyThemeState(themeState)
+  }
+
+  function changeThemeToken(key: ThemeTokenKey, hex: string) {
+    themeState = {
+      preset: themeState.preset,
+      overrides: { ...themeState.overrides, [key]: hex },
+    }
+    applyThemeState(themeState)
+  }
+
+  function handleResetThemeOverrides() {
+    themeState = resetThemeOverrides(themeState.preset)
   }
 
   function selectLocale(next: string) {
@@ -231,6 +280,18 @@
     }
   }
 
+  async function refreshOptionsSchema(gpuVendor?: string) {
+    if (!activeRuntime) {
+      optionsSchema = null
+      return
+    }
+    try {
+      optionsSchema = await getRuntimeOptionsSchema(activeRuntime.id, gpuVendor ?? health?.facts.gpuVendor)
+    } catch (err) {
+      optionsNotice = { kind: 'error', text: err instanceof Error ? err.message : String(err) }
+    }
+  }
+
   async function refreshSystemState() {
     const [h, intStatus, sv, mig] = await Promise.all([
       getSystemHealth(),
@@ -243,6 +304,160 @@
     saveOverview = sv
     llV1Preview = mig
     deps = await listRuntimeDependencies(h.facts.gpuVendor)
+    await refreshOptionsSchema(h.facts.gpuVendor)
+  }
+
+  async function handleSaveOptionValues(values: Record<string, string>) {
+    if (!activeRuntime) return
+    optionsBusy = true
+    optionsNotice = null
+    try {
+      optionsSchema = await setRuntimeOptionValues(activeRuntime.id, values, health?.facts.gpuVendor)
+      optionsNotice = { kind: 'ok', text: t('options.saved_ok') }
+    } catch (err) {
+      optionsNotice = { kind: 'error', text: err instanceof Error ? err.message : String(err) }
+    } finally {
+      optionsBusy = false
+    }
+  }
+
+  async function handleApplyVramPreset() {
+    if (!activeRuntime) return
+    optionsBusy = true
+    optionsNotice = null
+    try {
+      optionsSchema = await applyVramPreset(
+        activeRuntime.id,
+        health?.facts.vramGb ?? 0,
+        health?.facts.gpuVendor,
+      )
+      optionsNotice = { kind: 'ok', text: t('options.vram_applied') }
+    } catch (err) {
+      optionsNotice = { kind: 'error', text: err instanceof Error ? err.message : String(err) }
+    } finally {
+      optionsBusy = false
+    }
+  }
+
+  async function handleSaveOptionProfile(name: string, values: Record<string, string>) {
+    if (!activeRuntime) return
+    optionsBusy = true
+    optionsNotice = null
+    try {
+      await saveOptionProfile(activeRuntime.id, name, values)
+      await refreshOptionsSchema()
+      optionsNotice = { kind: 'ok', text: t('options.profile_saved', { name }) }
+    } catch (err) {
+      optionsNotice = { kind: 'error', text: err instanceof Error ? err.message : String(err) }
+    } finally {
+      optionsBusy = false
+    }
+  }
+
+  async function handleApplyOptionProfile(name: string) {
+    if (!activeRuntime) return
+    optionsBusy = true
+    optionsNotice = null
+    try {
+      optionsSchema = await applyOptionProfile(activeRuntime.id, name, health?.facts.gpuVendor)
+      optionsNotice = { kind: 'ok', text: t('options.profile_applied', { name }) }
+    } catch (err) {
+      optionsNotice = { kind: 'error', text: err instanceof Error ? err.message : String(err) }
+    } finally {
+      optionsBusy = false
+    }
+  }
+
+  async function handleDeleteOptionProfile(name: string) {
+    if (!activeRuntime) return
+    optionsBusy = true
+    optionsNotice = null
+    try {
+      await deleteOptionProfile(activeRuntime.id, name)
+      await refreshOptionsSchema()
+    } catch (err) {
+      optionsNotice = { kind: 'error', text: err instanceof Error ? err.message : String(err) }
+    } finally {
+      optionsBusy = false
+    }
+  }
+
+  async function handleExportOptionProfile(name: string): Promise<string | null> {
+    if (!activeRuntime) return null
+    try {
+      return await exportOptionProfile(activeRuntime.id, name)
+    } catch (err) {
+      optionsNotice = { kind: 'error', text: err instanceof Error ? err.message : String(err) }
+      return null
+    }
+  }
+
+  async function handleImportOptionProfile(rawJson: string) {
+    if (!activeRuntime) return
+    optionsBusy = true
+    optionsNotice = null
+    try {
+      const prof = await importOptionProfile(activeRuntime.id, rawJson)
+      await refreshOptionsSchema()
+      optionsNotice = { kind: 'ok', text: t('options.profile_saved', { name: prof.name }) }
+    } catch (err) {
+      optionsNotice = { kind: 'error', text: err instanceof Error ? err.message : String(err) }
+    } finally {
+      optionsBusy = false
+    }
+  }
+
+  async function handleExportDiagnostics() {
+    if (!isRunningInTauri()) return
+    diagBusy = true
+    diagNotice = null
+    try {
+      const target = await save({
+        defaultPath: 'beyound-larp-diagnostics.zip',
+        filters: [{ name: 'ZIP', extensions: ['zip'] }],
+      })
+      if (!target) return
+      const savedPath = await exportDiagnosticBundle(target)
+      diagNotice = { kind: 'ok', text: t('diag.exported_ok', { path: savedPath }) }
+    } catch (err) {
+      diagNotice = { kind: 'error', text: err instanceof Error ? err.message : String(err) }
+    } finally {
+      diagBusy = false
+    }
+  }
+
+  async function handleCheckSelfUpdate() {
+    if (!isRunningInTauri()) return
+    updateBusy = true
+    updateNotice = null
+    try {
+      const info = await checkSelfUpdate()
+      updateInfo = info
+      updateNotice = {
+        kind: 'ok',
+        text: info.hasUpdate
+          ? t('updater.available', { version: info.latestVersion })
+          : t('updater.up_to_date'),
+      }
+    } catch (err) {
+      updateNotice = { kind: 'error', text: err instanceof Error ? err.message : String(err) }
+    } finally {
+      updateBusy = false
+    }
+  }
+
+  async function handleStageSelfUpdate() {
+    if (!updateInfo) return
+    updateBusy = true
+    updateNotice = null
+    try {
+      const stagedPath = await stageSelfUpdate(updateInfo)
+      updateNotice = { kind: 'ok', text: t('updater.staged_ok', { path: stagedPath }) }
+    } catch (err) {
+      updateNotice = { kind: 'error', text: err instanceof Error ? err.message : String(err) }
+    } finally {
+      updateBusy = false
+    }
   }
 
   async function handleUninstallManaged(id: string) {
@@ -487,8 +702,9 @@
     systemError = null
     systemBusy = null
     try {
-      const msg = await applyRemediation(id)
-      systemBusy = msg
+      const res = await applyRemediation(id)
+      const localized = t(res.messageKey, res.params)
+      systemBusy = localized.startsWith('[missing:') ? res.fallbackMessage : localized
       await refreshSystemState()
     } catch (err) {
       systemError = err instanceof Error ? err.message : String(err)
@@ -598,7 +814,7 @@
   const onResize = () => updateSlab()
 
   onMount(async () => {
-    applyTheme(themeId)
+    applyThemeState(themeState)
     saveLocale(locale)
     window.addEventListener('resize', onResize)
 
@@ -718,7 +934,7 @@
     </div>
   </header>
 
-  <!-- Sub-tabs row (shown for System sections, VODKA pattern) -->
+  <!-- Sub-tabs row (shown for System & Settings sections, VODKA pattern) -->
   {#if activeTab === 'system'}
     <div class="subtabs" role="tablist">
       {#each systemSubTabs as st}
@@ -728,6 +944,20 @@
           role="tab"
           aria-selected={systemSubTab === st.id}
           onclick={() => (systemSubTab = st.id)}
+        >
+          {t(st.labelKey)}
+        </button>
+      {/each}
+    </div>
+  {:else if activeTab === 'settings'}
+    <div class="subtabs" role="tablist">
+      {#each settingsSubTabs as st}
+        <button
+          type="button"
+          class={['subtab', settingsSubTab === st.id && 'active']}
+          role="tab"
+          aria-selected={settingsSubTab === st.id}
+          onclick={() => (settingsSubTab = st.id)}
         >
           {t(st.labelKey)}
         </button>
@@ -804,14 +1034,37 @@
     {:else if activeTab === 'settings'}
       <SettingsPage
         {t}
-        {themeId}
+        subTab={settingsSubTab}
+        {themeState}
         {locale}
         {appInfo}
         catalogCount={runtimes.length}
         {workspace}
-        onSelectTheme={selectTheme}
+        runtimeName={activeRuntime?.name ?? ''}
+        vramGb={health?.facts.vramGb ?? 0}
+        {optionsSchema}
+        {optionsBusy}
+        {optionsNotice}
+        {diagBusy}
+        {diagNotice}
+        {updateInfo}
+        {updateBusy}
+        {updateNotice}
+        onSelectPreset={selectTheme}
+        onChangeToken={changeThemeToken}
+        onResetOverrides={handleResetThemeOverrides}
         onSelectLocale={selectLocale}
         onRevealPath={revealPath}
+        onSaveOptionValues={handleSaveOptionValues}
+        onApplyVramPreset={handleApplyVramPreset}
+        onSaveOptionProfile={handleSaveOptionProfile}
+        onApplyOptionProfile={handleApplyOptionProfile}
+        onDeleteOptionProfile={handleDeleteOptionProfile}
+        onExportOptionProfile={handleExportOptionProfile}
+        onImportOptionProfile={handleImportOptionProfile}
+        onExportDiagnostics={handleExportDiagnostics}
+        onCheckSelfUpdate={handleCheckSelfUpdate}
+        onStageSelfUpdate={handleStageSelfUpdate}
       />
     {:else if activeTab === 'saves'}
       <SavesPage

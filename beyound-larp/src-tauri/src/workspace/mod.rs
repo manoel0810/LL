@@ -65,6 +65,10 @@ impl WorkspacePaths {
         self.root.join("staging")
     }
 
+    pub fn option_profiles_dir(&self, runtime_id: &str) -> PathBuf {
+        self.root.join("profiles").join(runtime_id)
+    }
+
     pub fn vault_dir(&self) -> PathBuf {
         self.root.join("vault")
     }
@@ -130,6 +134,8 @@ pub struct LauncherSettings {
     pub save_mode_by_runtime: BTreeMap<String, SaveMode>,
     #[serde(default)]
     pub use_fallback_by_runtime: BTreeMap<String, bool>,
+    #[serde(default)]
+    pub option_values_by_runtime: BTreeMap<String, BTreeMap<String, String>>,
     #[serde(default = "default_save_profile")]
     pub active_save_profile: String,
     #[serde(default)]
@@ -144,6 +150,7 @@ impl Default for LauncherSettings {
             installations: Vec::new(),
             save_mode_by_runtime: BTreeMap::new(),
             use_fallback_by_runtime: BTreeMap::new(),
+            option_values_by_runtime: BTreeMap::new(),
             active_save_profile: default_save_profile(),
             ll_v1_migrated: false,
         }
@@ -184,6 +191,13 @@ impl LauncherSettings {
             .get(runtime_id)
             .copied()
             .unwrap_or(false)
+    }
+
+    pub fn option_values_for(&self, runtime_id: &str) -> BTreeMap<String, String> {
+        self.option_values_by_runtime
+            .get(runtime_id)
+            .cloned()
+            .unwrap_or_default()
     }
 
     pub fn active_installation(&self) -> Option<&LocalInstallation> {

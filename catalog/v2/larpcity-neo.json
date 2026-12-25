@@ -16,33 +16,49 @@
     {
       "id": "windows-nvidia",
       "labelKey": "channel.windows_nvidia",
-      "os": ["windows"],
-      "gpu": ["nvidia"],
+      "os": [
+        "windows"
+      ],
+      "gpu": [
+        "nvidia"
+      ],
       "assets": {
         "full": {
           "pattern": "^larpcity-neo-t\\d+-windows-nvidia-FULL\\.zip$",
           "format": "zip"
         },
-        "checksums": ["sha256.txt"]
+        "checksums": [
+          "sha256.txt"
+        ]
       }
     },
     {
       "id": "windows-amd",
       "labelKey": "channel.windows_amd",
-      "os": ["windows"],
-      "gpu": ["amd"],
+      "os": [
+        "windows"
+      ],
+      "gpu": [
+        "amd"
+      ],
       "assets": {
         "full": {
           "pattern": "^larpcity-neo-t\\d+-windows-amd-FULL\\.zip$",
           "format": "zip"
         },
-        "checksums": ["sha256-amd.txt"]
+        "checksums": [
+          "sha256-amd.txt"
+        ]
       }
     }
   ],
   "detection": {
     "priority": 110,
-    "markersAny": ["README-NEO.txt", "copy-from-larp.cmd", "bin/package.txt"],
+    "markersAny": [
+      "README-NEO.txt",
+      "copy-from-larp.cmd",
+      "bin/package.txt"
+    ],
     "buildTextRegex": "(?i)\\bneo-t\\d+\\b|LarpCity Neo",
     "versionRegex": "neo-t\\d+"
   },
@@ -56,8 +72,14 @@
       "mode": "direct-cli",
       "executable": "bin/larp.exe",
       "workingDir": "{installDir}",
-      "args": ["run", "{gameExe}", "--execute"],
-      "clearEnvPrefixes": ["LARP_"],
+      "args": [
+        "run",
+        "{gameExe}",
+        "--execute"
+      ],
+      "clearEnvPrefixes": [
+        "LARP_"
+      ],
       "env": {
         "LARP_DATA_DIR": "{dataDir}",
         "LARP_CACHE_DIR": "{cacheDir}"
@@ -74,7 +96,10 @@
         "min": 1024,
         "max": 65536,
         "optional": true,
-        "target": { "kind": "cli-flag", "flag": "--card-budget" },
+        "target": {
+          "kind": "cli-flag",
+          "flag": "--card-budget"
+        },
         "labelKey": "opt.card_budget"
       }
     ]

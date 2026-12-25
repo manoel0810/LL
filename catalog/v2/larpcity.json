@@ -16,8 +16,12 @@
     {
       "id": "windows-nvidia",
       "labelKey": "channel.windows_nvidia",
-      "os": ["windows"],
-      "gpu": ["nvidia"],
+      "os": [
+        "windows"
+      ],
+      "gpu": [
+        "nvidia"
+      ],
       "tagExcludeRegex": "-(amd|arc|linux)",
       "assets": {
         "full": {
@@ -27,16 +31,26 @@
         "update": {
           "pattern": "^larp-v.*-windows(?:-nvidia)?-UPDATE\\.zip$",
           "format": "zip",
-          "preservePaths": ["user.env", "data/**"]
+          "preservePaths": [
+            "user.env",
+            "data/**"
+          ]
         },
-        "checksums": ["SHA256SUMS.txt", "sha256.txt"]
+        "checksums": [
+          "SHA256SUMS.txt",
+          "sha256.txt"
+        ]
       }
     },
     {
       "id": "windows-amd",
       "labelKey": "channel.windows_amd",
-      "os": ["windows"],
-      "gpu": ["amd"],
+      "os": [
+        "windows"
+      ],
+      "gpu": [
+        "amd"
+      ],
       "tagIncludeRegex": "(^v\\d+\\.\\d+\\.\\d+$|-amd)",
       "assets": {
         "full": {
@@ -46,16 +60,26 @@
         "update": {
           "pattern": "^larp-v.*-windows-amd-UPDATE\\.zip$",
           "format": "zip",
-          "preservePaths": ["user.env", "data/**"]
+          "preservePaths": [
+            "user.env",
+            "data/**"
+          ]
         },
-        "checksums": ["SHA256SUMS.txt", "sha256.txt"]
+        "checksums": [
+          "SHA256SUMS.txt",
+          "sha256.txt"
+        ]
       }
     },
     {
       "id": "windows-arc",
       "labelKey": "channel.windows_arc",
-      "os": ["windows"],
-      "gpu": ["intel"],
+      "os": [
+        "windows"
+      ],
+      "gpu": [
+        "intel"
+      ],
       "tagIncludeRegex": "-arc",
       "assets": {
         "full": {
@@ -65,16 +89,28 @@
         "update": {
           "pattern": "^larp-v.*-windows-arc-UPDATE\\.zip$",
           "format": "zip",
-          "preservePaths": ["user.env", "data/**"]
+          "preservePaths": [
+            "user.env",
+            "data/**"
+          ]
         },
-        "checksums": ["SHA256SUMS.txt", "sha256.txt"]
+        "checksums": [
+          "SHA256SUMS.txt",
+          "sha256.txt"
+        ]
       }
     },
     {
       "id": "linux-proton",
       "labelKey": "channel.linux_proton",
-      "os": ["linux"],
-      "gpu": ["amd", "nvidia", "intel"],
+      "os": [
+        "linux"
+      ],
+      "gpu": [
+        "amd",
+        "nvidia",
+        "intel"
+      ],
       "tagIncludeRegex": "(^v\\d+\\.\\d+\\.\\d+$|-linux)",
       "assets": {
         "full": {
@@ -84,15 +120,26 @@
         "update": {
           "pattern": "^larp-v.*-linux.*-UPDATE\\.zip$",
           "format": "zip",
-          "preservePaths": ["user.env", "data/**"]
+          "preservePaths": [
+            "user.env",
+            "data/**"
+          ]
         },
-        "checksums": ["SHA256SUMS.txt", "sha256.txt"]
+        "checksums": [
+          "SHA256SUMS.txt",
+          "sha256.txt"
+        ]
       }
     }
   ],
   "detection": {
     "priority": 100,
-    "markersAny": ["FRAME-GENERATION.md", "user.example.ps1", "bin/streamline", "linux/run.sh"],
+    "markersAny": [
+      "FRAME-GENERATION.md",
+      "user.example.ps1",
+      "bin/streamline",
+      "linux/run.sh"
+    ],
     "buildTextRegex": "LarpCity",
     "versionRegex": "v\\d+\\.\\d+\\.\\d+(?:-(?:amd|arc|linux))?(?:-rc\\.\\d+)?"
   },
@@ -104,10 +151,21 @@
   "launch": {
     "primary": {
       "mode": "direct-cli",
-      "executableCandidates": ["bin/larp.exe", "larp.exe"],
+      "executableCandidates": [
+        "bin/larp.exe",
+        "larp.exe"
+      ],
       "workingDir": "{installDir}",
-      "args": ["run", "{gameExe}", "--execute", "--console", "{opt:console}"],
-      "clearEnvPrefixes": ["LARP_"],
+      "args": [
+        "run",
+        "{gameExe}",
+        "--execute",
+        "--console",
+        "{opt:console}"
+      ],
+      "clearEnvPrefixes": [
+        "LARP_"
+      ],
       "userEnvFile": "user.env",
       "env": {
         "LARP_DATA_DIR": "{dataDir}",
@@ -123,9 +181,14 @@
         "id": "console",
         "section": "graphics",
         "type": "enum",
-        "choices": ["series-x", "series-s"],
+        "choices": [
+          "series-x",
+          "series-s"
+        ],
         "default": "series-x",
-        "target": { "kind": "template" },
+        "target": {
+          "kind": "template"
+        },
         "labelKey": "opt.console"
       },
       {
@@ -135,7 +198,10 @@
         "min": 1024,
         "max": 65536,
         "optional": true,
-        "target": { "kind": "cli-flag", "flag": "--card-budget" },
+        "target": {
+          "kind": "cli-flag",
+          "flag": "--card-budget"
+        },
         "labelKey": "opt.card_budget"
       },
       {
@@ -143,7 +209,12 @@
         "section": "graphics",
         "type": "bool",
         "default": false,
-        "target": { "kind": "env", "key": "LARP_NO_TEARING", "trueValue": "1", "falseValue": "0" },
+        "target": {
+          "kind": "env",
+          "key": "LARP_NO_TEARING",
+          "trueValue": "1",
+          "falseValue": "0"
+        },
         "labelKey": "opt.no_tearing"
       },
       {
@@ -151,8 +222,15 @@
         "section": "graphics",
         "type": "bool",
         "default": false,
-        "gpu": ["nvidia"],
-        "target": { "kind": "env", "key": "LARP_CVV", "trueValue": "1", "falseValue": "0" },
+        "gpu": [
+          "nvidia"
+        ],
+        "target": {
+          "kind": "env",
+          "key": "LARP_CVV",
+          "trueValue": "1",
+          "falseValue": "0"
+        },
         "labelKey": "opt.nv_cvv"
       },
       {
@@ -160,8 +238,15 @@
         "section": "graphics",
         "type": "bool",
         "default": true,
-        "gpu": ["amd"],
-        "target": { "kind": "env", "key": "LARP_PACK_COPIES", "trueValue": "1", "falseValue": "0" },
+        "gpu": [
+          "amd"
+        ],
+        "target": {
+          "kind": "env",
+          "key": "LARP_PACK_COPIES",
+          "trueValue": "1",
+          "falseValue": "0"
+        },
         "labelKey": "opt.pack_copies"
       },
       {
@@ -169,8 +254,15 @@
         "section": "advanced",
         "type": "bool",
         "default": true,
-        "os": ["linux"],
-        "target": { "kind": "env", "key": "LARP_WIN11", "trueValue": "1", "falseValue": "0" },
+        "os": [
+          "linux"
+        ],
+        "target": {
+          "kind": "env",
+          "key": "LARP_WIN11",
+          "trueValue": "1",
+          "falseValue": "0"
+        },
         "labelKey": "opt.proton_win11"
       }
     ]
